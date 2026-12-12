@@ -1,0 +1,2544 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "terra-blade",
+      "title": "泰拉刃",
+      "englishTitle": "Terra Blade",
+      "kind": "Item",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "泰拉剑"
+      ],
+      "primaryIcon": {
+        "kind": "Item",
+        "vanillaId": 757
+      },
+      "summary": "困难模式近战武器。挥砍同时向前释放宽阔的绿色剑气，适合穿过成群的敌怪。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Terra_Blade",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "取得",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Item",
+                        "vanillaId": 757
+                      },
+                      "fallbackText": "泰拉刃"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 泰拉刃"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Terra Blade"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "在秘银砧或山铜砧旁，用原版断钢剑、原版永夜刃与断裂英雄剑制作。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "实战",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "table",
+              "headers": [
+                "时机",
+                "行动"
+              ],
+              "rows": [
+                [
+                  [
+                    {
+                      "type": "text",
+                      "text": "实战"
+                    }
+                  ],
+                  [
+                    {
+                      "type": "text",
+                      "text": "沿平台水平挥剑可以同时覆盖近身和中距离目标。断裂英雄剑来自击败世纪之花后的日食蛾怪。"
+                    }
+                  ]
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "世纪之花",
+                  "target": {
+                    "entryId": "plantera"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 262
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "天顶剑",
+                  "target": {
+                    "entryId": "zenith"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 4956
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zenith",
+      "title": "天顶剑",
+      "englishTitle": "Zenith",
+      "kind": "Item",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "天顶"
+      ],
+      "primaryIcon": {
+        "kind": "Item",
+        "vanillaId": 4956
+      },
+      "summary": "月亮领主之后的近战武器。挥动时，多把组成它的剑会在光标附近飞舞。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Zenith",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "合成",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Item",
+                        "vanillaId": 4956
+                      },
+                      "fallbackText": "天顶剑"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 天顶剑"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Zenith"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "在秘银砧或山铜砧合成。泰拉刃、彩虹猫之刃和狂星之怒都是原料，打开配方可查看其余成员。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "收集",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                [
+                  {
+                    "type": "text",
+                    "text": "从早期就保留铜短剑、附魔剑和养蜂人。为合成准备材料时，可从每把剑的词条反查来源。"
+                  }
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "泰拉刃",
+                  "target": {
+                    "entryId": "terra-blade"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 757
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "月亮领主",
+                  "target": {
+                    "entryId": "moon-lord"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 398
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chlorophyte-bar",
+      "title": "叶绿锭",
+      "englishTitle": "Chlorophyte Bar",
+      "kind": "Item",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "叶绿条",
+        "绿锭"
+      ],
+      "primaryIcon": {
+        "kind": "Item",
+        "vanillaId": 1006
+      },
+      "summary": "由地下丛林的叶绿矿熔炼而成，用于制作叶绿装备，并通向后期护甲配方。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Chlorophyte_Bar",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "熔炼",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Item",
+                        "vanillaId": 1006
+                      },
+                      "fallbackText": "叶绿锭"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 叶绿锭"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Chlorophyte Bar"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "将叶绿矿带到精金熔炉或钛金熔炉。普通熔炉和地狱熔炉不能完成这一步。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "开采",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "callout",
+              "kind": "Tip",
+              "title": "开采",
+              "body": [
+                {
+                  "type": "paragraph",
+                  "inlines": [
+                    {
+                      "type": "text",
+                      "text": "叶绿矿需要至少 200% 镐力，三种机械 Boss 的材料可合成镐斧或斧钻。"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "世纪之花",
+                  "target": {
+                    "entryId": "plantera"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 262
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "铁砧",
+                  "target": {
+                    "entryId": "iron-anvil"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 35
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hellstone",
+      "title": "狱石",
+      "englishTitle": "Hellstone",
+      "kind": "Item",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "地狱石",
+        "狱岩矿"
+      ],
+      "primaryIcon": {
+        "kind": "Item",
+        "vanillaId": 174
+      },
+      "summary": "地狱灰烬中的矿石。在普通世界开采时会释放熔岩，挖矿前值得先安排好退路。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Hellstone",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "处理",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Item",
+                        "vanillaId": 174
+                      },
+                      "fallbackText": "狱石"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 狱石"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Hellstone"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "在地狱熔炉将三块狱石与一块黑曜石熔成狱石锭。狱石锭可用于制作熔岩镐。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "采集",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "table",
+              "headers": [
+                "时机",
+                "行动"
+              ],
+              "rows": [
+                [
+                  [
+                    {
+                      "type": "text",
+                      "text": "采集"
+                    }
+                  ],
+                  [
+                    {
+                      "type": "text",
+                      "text": "用梦魇镐、死亡使者镐或更强的工具。黑曜石皮药水能让玩家在熔岩中争取安全的采矿时间。"
+                    }
+                  ]
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "血肉墙",
+                  "target": {
+                    "entryId": "wall-of-flesh"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 113
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "铁砧",
+                  "target": {
+                    "entryId": "iron-anvil"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 35
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "regen-potion",
+      "title": "再生药水",
+      "englishTitle": "Regeneration Potion",
+      "kind": "Item",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "回血药水",
+        "再生药剂"
+      ],
+      "primaryIcon": {
+        "kind": "Item",
+        "vanillaId": 289
+      },
+      "summary": "提供持续的生命再生增益。它适合在漫长的 Boss 战开始前饮用。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Regeneration_Potion",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "制作",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Item",
+                        "vanillaId": 289
+                      },
+                      "fallbackText": "再生药水"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 再生药水"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Regeneration Potion"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "在放置的瓶子或炼药桌旁使用水瓶、太阳花和蘑菇。太阳花开花时收获还能取得种子。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "使用",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                [
+                  {
+                    "type": "text",
+                    "text": "增益逐步回血，受伤后仍需躲避下一轮攻击。需要立刻恢复生命时使用治疗药水。"
+                  }
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "护士",
+                  "target": {
+                    "entryId": "nurse"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 18
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "克苏鲁之眼",
+                  "target": {
+                    "entryId": "eye"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 4
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "iron-anvil",
+      "title": "铁砧",
+      "englishTitle": "Iron Anvil",
+      "kind": "Item",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "砧"
+      ],
+      "primaryIcon": {
+        "kind": "Item",
+        "vanillaId": 35
+      },
+      "summary": "早期制作站。站在它附近可制作一系列金属工具、武器和护甲。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Iron_Anvil",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "放置",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Item",
+                        "vanillaId": 35
+                      },
+                      "fallbackText": "铁砧"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 铁砧"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Iron Anvil"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "在工作台处用铁锭制作铁砧。铅砧提供同等级的制作能力；使用世界里较易获得的矿即可。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "排查",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "callout",
+              "kind": "Tip",
+              "title": "排查",
+              "body": [
+                {
+                  "type": "paragraph",
+                  "inlines": [
+                    {
+                      "type": "text",
+                      "text": "向向导展示带有“材料”标记的物品，可以查看配方和所需制作站。后期还会用到秘银砧或山铜砧。"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "向导",
+                  "target": {
+                    "entryId": "guide"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 22
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "叶绿锭",
+                  "target": {
+                    "entryId": "chlorophyte-bar"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 1006
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shimmer",
+      "title": "微光",
+      "englishTitle": "Shimmer",
+      "kind": "Mechanic",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "以太液",
+        "微光液"
+      ],
+      "primaryIcon": null,
+      "summary": "以太中的液体。某些物品投入后会变成另一种物品，部分可制作物品会拆回原料。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Shimmer",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "寻找",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "在 1.4.4 生成的普通世界，在丛林一侧的地下或洞穴层寻找以太。旧世界不会自动生成这个区域。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "试验",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "table",
+              "headers": [
+                "时机",
+                "行动"
+              ],
+              "rows": [
+                [
+                  [
+                    {
+                      "type": "text",
+                      "text": "试验"
+                    }
+                  ],
+                  [
+                    {
+                      "type": "text",
+                      "text": "先投入一个物品观察结果。部分转化受世界进度限制；玩家接触微光还可能穿过地形。"
+                    }
+                  ]
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "向导",
+                  "target": {
+                    "entryId": "guide"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 22
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "泰拉刃",
+                  "target": {
+                    "entryId": "terra-blade"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 757
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eye",
+      "title": "克苏鲁之眼",
+      "englishTitle": "Eye of Cthulhu",
+      "kind": "Boss",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "克眼",
+        "眼球"
+      ],
+      "primaryIcon": {
+        "kind": "Npc",
+        "vanillaId": 4
+      },
+      "summary": "夜间出现的早期 Boss。第一阶段会召唤仆从，变形后以冲撞为主。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Eye_of_Cthulhu",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "召唤",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Npc",
+                        "vanillaId": 4
+                      },
+                      "fallbackText": "克苏鲁之眼"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 克苏鲁之眼"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Eye of Cthulhu"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "夜晚使用可疑眼球。准备几层可穿过的平台来切换高度，提前清理影响奔跑的障碍。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "转阶段",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                [
+                  {
+                    "type": "text",
+                    "text": "变形时拉开距离。专家及以上难度的后段会有连续冲刺，保持侧向移动并观察下一次转向。"
+                  }
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "再生药水",
+                  "target": {
+                    "entryId": "regen-potion"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 289
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "腐化之地",
+                  "target": {
+                    "entryId": "corruption"
+                  },
+                  "leadingIcon": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "king-slime",
+      "title": "史莱姆王",
+      "englishTitle": "King Slime",
+      "kind": "Boss",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "史王",
+        "史莱姆国王"
+      ],
+      "primaryIcon": {
+        "kind": "Npc",
+        "vanillaId": 50
+      },
+      "summary": "巨型史莱姆 Boss，会跳向玩家，在难以接近目标时还会传送。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/King_Slime",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "遇见",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Npc",
+                        "vanillaId": 50
+                      },
+                      "fallbackText": "史莱姆王"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 史莱姆王"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "King Slime"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "可使用史莱姆王冠召唤，也可能在史莱姆雨中消灭足够的史莱姆后出现。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "走位",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "callout",
+              "kind": "Tip",
+              "title": "走位",
+              "body": [
+                {
+                  "type": "paragraph",
+                  "inlines": [
+                    {
+                      "type": "text",
+                      "text": "留出纵向高度以越过它的跳跃。当王冠消失时移动到空旷位置，避开它传送落地的位置。"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "再生药水",
+                  "target": {
+                    "entryId": "regen-potion"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 289
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "克苏鲁之眼",
+                  "target": {
+                    "entryId": "eye"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 4
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wall-of-flesh",
+      "title": "血肉墙",
+      "englishTitle": "Wall of Flesh",
+      "kind": "Boss",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "肉山",
+        "肉墙"
+      ],
+      "primaryIcon": {
+        "kind": "Npc",
+        "vanillaId": 113
+      },
+      "summary": "沿地狱水平推进的 Boss。击败它会让该世界进入困难模式。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Wall_of_Flesh",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "召唤",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Npc",
+                        "vanillaId": 113
+                      },
+                      "fallbackText": "血肉墙"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 血肉墙"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Wall of Flesh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "向导存活时，把向导巫毒娃娃丢入地狱熔岩。先准备足够长的通道，再选择起点与前进方向。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "战斗",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "table",
+              "headers": [
+                "时机",
+                "行动"
+              ],
+              "rows": [
+                [
+                  [
+                    {
+                      "type": "text",
+                      "text": "战斗"
+                    }
+                  ],
+                  [
+                    {
+                      "type": "text",
+                      "text": "留在肉墙前方，攻击眼睛或嘴部。它在低生命时加快推进，走廊末端要留出余量。"
+                    }
+                  ]
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "向导",
+                  "target": {
+                    "entryId": "guide"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 22
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "狱石",
+                  "target": {
+                    "entryId": "hellstone"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 174
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "plantera",
+      "title": "世纪之花",
+      "englishTitle": "Plantera",
+      "kind": "Boss",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "世花",
+        "花后",
+        "花王"
+      ],
+      "primaryIcon": {
+        "kind": "Npc",
+        "vanillaId": 262
+      },
+      "summary": "击败三种机械 Boss 后，地下丛林开始长出粉色花苞。破坏花苞会召唤世纪之花。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Plantera",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "场地",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Npc",
+                        "vanillaId": 262
+                      },
+                      "fallbackText": "世纪之花"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 世纪之花"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Plantera"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "在花苞附近先清理一块能绕圈的空间，保留地下丛林环境。离开地下丛林会激怒它。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "转阶段",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                [
+                  {
+                    "type": "text",
+                    "text": "花瓣脱落后会放出触手并加紧追击。绕行方向保持一致，提前准备通往下一块空地的通道。"
+                  }
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "叶绿锭",
+                  "target": {
+                    "entryId": "chlorophyte-bar"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 1006
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "泰拉刃",
+                  "target": {
+                    "entryId": "terra-blade"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 757
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "moon-lord",
+      "title": "月亮领主",
+      "englishTitle": "Moon Lord",
+      "kind": "Boss",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "月总",
+        "月亮领主核心"
+      ],
+      "primaryIcon": {
+        "kind": "Npc",
+        "vanillaId": 398
+      },
+      "summary": "末期 Boss。击败手掌与额头的三只眼后，胸前核心才会暴露。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Moon_Lord",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "出现",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Npc",
+                        "vanillaId": 398
+                      },
+                      "fallbackText": "月亮领主"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 月亮领主"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Moon Lord"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "摧毁四座天界柱后会迎来月亮领主；满足进度条件后也可用天界符重新召唤。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "处理",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "callout",
+              "kind": "Tip",
+              "title": "处理",
+              "body": [
+                {
+                  "type": "paragraph",
+                  "inlines": [
+                    {
+                      "type": "text",
+                      "text": "观察额头眼睛开启时的死亡射线，预留越过头部的移动空间。尽量协调三只眼的击破时间。"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "天顶剑",
+                  "target": {
+                    "entryId": "zenith"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 4956
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "护士",
+                  "target": {
+                    "entryId": "nurse"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 18
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guide",
+      "title": "向导",
+      "englishTitle": "Guide",
+      "kind": "Npc",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "指南",
+        "导游"
+      ],
+      "primaryIcon": {
+        "kind": "Npc",
+        "vanillaId": 22
+      },
+      "summary": "起始城镇 NPC。把材料交到制作查询栏，可以查看以该材料为原料的配方。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Guide",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "查询",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Npc",
+                        "vanillaId": 22
+                      },
+                      "fallbackText": "向导"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 向导"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Guide"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "与向导对话，选择制作，把材料放入查询槽。结果会列出所需材料和制作站，查询不会消耗物品。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "住房",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "table",
+              "headers": [
+                "时机",
+                "行动"
+              ],
+              "rows": [
+                [
+                  [
+                    {
+                      "type": "text",
+                      "text": "住房"
+                    }
+                  ],
+                  [
+                    {
+                      "type": "text",
+                      "text": "为向导保留有效空房。普通世界召唤血肉墙前，应确认当前有向导存活。"
+                    }
+                  ]
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "铁砧",
+                  "target": {
+                    "entryId": "iron-anvil"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 35
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "血肉墙",
+                  "target": {
+                    "entryId": "wall-of-flesh"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 113
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tinkerer",
+      "title": "哥布林工匠",
+      "englishTitle": "Goblin Tinkerer",
+      "kind": "Npc",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "哥工",
+        "哥布林修补匠"
+      ],
+      "primaryIcon": {
+        "kind": "Npc",
+        "vanillaId": 107
+      },
+      "summary": "击退哥布林军队后，可以在洞穴层寻找受缚的哥布林。解救后便能使用重铸服务。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Goblin_Tinkerer",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "服务",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Npc",
+                        "vanillaId": 107
+                      },
+                      "fallbackText": "哥布林工匠"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 哥布林工匠"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Goblin Tinkerer"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "重铸给可重铸装备重新分配修饰语，每次收费。工匠还出售火箭靴和工匠作坊。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "价格",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                [
+                  {
+                    "type": "text",
+                    "text": "改善居住环境会影响交易价格。把常用重铸装备集中后再前往，可减少反复往返。"
+                  }
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "NPC 快乐度指南",
+                  "target": {
+                    "entryId": "happiness"
+                  },
+                  "leadingIcon": null
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "向导",
+                  "target": {
+                    "entryId": "guide"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 22
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nurse",
+      "title": "护士",
+      "englishTitle": "Nurse",
+      "kind": "Npc",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "奶妈"
+      ],
+      "primaryIcon": {
+        "kind": "Npc",
+        "vanillaId": 18
+      },
+      "summary": "收费恢复生命并移除可治疗的负面效果。使用过生命水晶且商人已在城镇时，可为她准备空房。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Nurse",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "治疗",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "infobox",
+              "rows": [
+                {
+                  "key": "游戏实体",
+                  "value": [
+                    {
+                      "type": "icon",
+                      "icon": {
+                        "kind": "Npc",
+                        "vanillaId": 18
+                      },
+                      "fallbackText": "护士"
+                    },
+                    {
+                      "type": "text",
+                      "text": " 护士"
+                    }
+                  ]
+                },
+                {
+                  "key": "英文名",
+                  "value": [
+                    {
+                      "type": "text",
+                      "text": "Nurse"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "与护士对话时会显示治疗价格。受到持续攻击时，先脱离危险，再打开对话。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "安置",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "callout",
+              "kind": "Tip",
+              "title": "安置",
+              "body": [
+                {
+                  "type": "paragraph",
+                  "inlines": [
+                    {
+                      "type": "text",
+                      "text": "把护士安置在易于抵达的住房，同时让出入口远离主要敌群。城镇邻居也会影响她的价格。"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "NPC 快乐度指南",
+                  "target": {
+                    "entryId": "happiness"
+                  },
+                  "leadingIcon": null
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "再生药水",
+                  "target": {
+                    "entryId": "regen-potion"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 289
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "corruption",
+      "title": "腐化之地",
+      "englishTitle": "The Corruption",
+      "kind": "Biome",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "腐地",
+        "腐化"
+      ],
+      "primaryIcon": null,
+      "summary": "紫色邪恶生物群落，以黑檀石和深裂隙为识别特征，地下可能发现暗影珠。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/The_Corruption",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "探索",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "带上绳子或平台再下降裂隙。每摧毁第三个暗影珠会召唤世界吞噬怪。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "困难模式",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "table",
+              "headers": [
+                "时机",
+                "行动"
+              ],
+              "rows": [
+                [
+                  [
+                    {
+                      "type": "text",
+                      "text": "困难模式"
+                    }
+                  ],
+                  [
+                    {
+                      "type": "text",
+                      "text": "击败血肉墙后，世界会新增邪恶条带，腐化也能沿易受感染的方块继续扩张。"
+                    }
+                  ]
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "猩红之地",
+                  "target": {
+                    "entryId": "crimson"
+                  },
+                  "leadingIcon": null
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "血肉墙",
+                  "target": {
+                    "entryId": "wall-of-flesh"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 113
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crimson",
+      "title": "猩红之地",
+      "englishTitle": "The Crimson",
+      "kind": "Biome",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "血腥之地",
+        "猩红"
+      ],
+      "primaryIcon": null,
+      "summary": "红色邪恶生物群落，地下洞穴常有分叉的通道与猩红之心。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/The_Crimson",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "探索",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "在破坏第三颗猩红之心前准备好战斗区。克苏鲁之脑出现后，先处理围绕它的飞眼怪。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "对照",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                [
+                  {
+                    "type": "text",
+                    "text": "同一普通世界开局通常自然生成腐化或猩红之一。两者有各自的敌怪、材料与早期 Boss。"
+                  }
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "腐化之地",
+                  "target": {
+                    "entryId": "corruption"
+                  },
+                  "leadingIcon": null
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "克苏鲁之眼",
+                  "target": {
+                    "entryId": "eye"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 4
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blood-moon",
+      "title": "血月",
+      "englishTitle": "Blood Moon",
+      "kind": "Event",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "红月"
+      ],
+      "primaryIcon": null,
+      "summary": "夜间事件。天空和水面呈红色，地表敌怪增多，部分敌怪可以打开门。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Blood_Moon",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "防守",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "保护好城镇住宅和入口。若不打算战斗，可封住入口或从安全位置远程清怪。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "钓鱼",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "callout",
+              "kind": "Tip",
+              "title": "钓鱼",
+              "body": [
+                {
+                  "type": "paragraph",
+                  "inlines": [
+                    {
+                      "type": "text",
+                      "text": "血月期间钓鱼可能钓出特殊敌怪。为被拉上岸的敌怪预留战斗空间，随时准备切换武器。"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "护士",
+                  "target": {
+                    "entryId": "nurse"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 18
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "再生药水",
+                  "target": {
+                    "entryId": "regen-potion"
+                  },
+                  "leadingIcon": {
+                    "kind": "Item",
+                    "vanillaId": 289
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "martians",
+      "title": "火星暴乱",
+      "englishTitle": "Martian Madness",
+      "kind": "Event",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "火星入侵",
+        "外星人入侵"
+      ],
+      "primaryIcon": null,
+      "summary": "石巨人之后可触发的入侵事件。让火星探测器发现玩家并成功逃走，即可能招来火星军队。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/Martian_Madness",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "触发",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "前往世界外围寻找探测器，在太空区域更容易遇见。避免在探测器逃离前将它击毁。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "应对",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "table",
+              "headers": [
+                "时机",
+                "行动"
+              ],
+              "rows": [
+                [
+                  [
+                    {
+                      "type": "text",
+                      "text": "应对"
+                    }
+                  ],
+                  [
+                    {
+                      "type": "text",
+                      "text": "飞碟的不同攻击需要不同走位。保持横向机动，在主炮射线扫过前先确认撤离方向。"
+                    }
+                  ]
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "世纪之花",
+                  "target": {
+                    "entryId": "plantera"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 262
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "月亮领主",
+                  "target": {
+                    "entryId": "moon-lord"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 398
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "happiness",
+      "title": "NPC 快乐度指南",
+      "englishTitle": "NPC happiness",
+      "kind": "Guide",
+      "sourceMod": "Terraria",
+      "aliases": [
+        "幸福度",
+        "快乐度",
+        "NPC幸福度"
+      ],
+      "primaryIcon": null,
+      "summary": "城镇 NPC 的邻居、居住群落和拥挤程度会影响快乐度，进而影响部分商品与服务的价格。",
+      "source": {
+        "origin": "Offline",
+        "wikiUrl": "https://terraria.wiki.gg/wiki/NPCs#Happiness",
+        "version": "1.4.4.9"
+      },
+      "sections": [
+        {
+          "id": "basics",
+          "heading": "观察",
+          "level": 2,
+          "blocks": [
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "text",
+                  "text": "选择 NPC 对话里的快乐度选项，结合它对群落和邻居的评价调整住房。相邻 NPC 的喜好可能不同。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "practical",
+          "heading": "布置",
+          "level": 2,
+          "defaultCollapsed": false,
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                [
+                  {
+                    "type": "text",
+                    "text": "将大型集中住宅拆成几处小聚落，再比较商店价格。优先照顾经常使用的商人和重铸服务。"
+                  }
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "inlines": [
+                {
+                  "type": "badge",
+                  "label": "相关",
+                  "hexColor": "#9FCDF0"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "displayText": "哥布林工匠",
+                  "target": {
+                    "entryId": "tinkerer"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 107
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " · "
+                },
+                {
+                  "type": "link",
+                  "displayText": "护士",
+                  "target": {
+                    "entryId": "nurse"
+                  },
+                  "leadingIcon": {
+                    "kind": "Npc",
+                    "vanillaId": 18
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

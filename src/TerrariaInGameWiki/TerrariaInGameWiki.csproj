@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <TmlTargets Condition="'$(TmlTargets)' == '' and Exists('$(USERPROFILE)/Documents/My Games/Terraria/tModLoader/ModSources/tModLoader.targets')">$(USERPROFILE)/Documents/My Games/Terraria/tModLoader/ModSources/tModLoader.targets</TmlTargets>
+    <TmlTargets Condition="'$(TmlTargets)' == '' and Exists('$(ProgramFiles(x86))/Steam/steamapps/common/tModLoader/tMLMod.targets')">$(ProgramFiles(x86))/Steam/steamapps/common/tModLoader/tMLMod.targets</TmlTargets>
+  </PropertyGroup>
+  <Import Project="$(TmlTargets)" Condition="Exists('$(TmlTargets)')" />
+  <Target Name="CheckTmlPath" BeforeTargets="PrepareForBuild" Condition="!Exists('$(TmlTargets)')">
+    <Error Text="Set -p:TmlTargets=path/to/tMLMod.targets to your installed tModLoader targets." />
+  </Target>
+</Project>

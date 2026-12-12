@@ -1,0 +1,21 @@
+# .NET / Visual Studio / Rider
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.pdb
+*.cache
+
+# tModLoader build artifacts
+*.tmod
+*.tmod.bak*
+
+# OS & Python
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

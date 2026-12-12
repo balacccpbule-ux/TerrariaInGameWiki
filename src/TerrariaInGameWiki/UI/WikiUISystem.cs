@@ -1,0 +1,684 @@
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+using Terraria;
+using Terraria.Audio;
+using Terraria.GameInput;
+using Terraria.ID;
+using Terraria.ModLoader;
+using Terraria.UI;
+
+namespace TerrariaInGameWiki.UI;
+
+public sealed class WikiUISystem : ModSystem
+{
+    internal static bool ApplyingAgentPage {get;private set;}
+    private AgentPage? lastNonChatPage;
+    private string agentEpoch=Guid.NewGuid().ToString("N");
+    private UserInterface? wikiInterface;
+    private WikiMainUIState? mainState;
+    private UserInterface? quickInterface;
+    private QuickSearchUIState? quickState;
+    private UserInterface? aiInterface;
+    private AiPlannerUIState? aiState;
+    private UserInterface? todoHudInterface;
+    private TodoHudUIState? todoHudState;
+
+    private WikiFacade? boundFacade;
+    private GameTime? lastUpdateTime;
+    private bool isOpen;
+    private bool isQuickOpen;
+    private bool isAiOpen;
+    private bool prevEscDown;
+    private int suppressInventoryFrames;
+    private bool savedPlayerInventory;
+    private bool savedOptionsWindow;
+
+    internal void ObserveFullVisit()=>AiVisitPlayer.Current?.Observe(isOpen,isOpen && mainState?.ShowsChat==true && AdventureChat.Settings.AiEnabled,AiVisitPlayer.Now);
+    private static long FullWait=>AiVisitPlayer.Current?.WaitSeconds(AiVisitPlayer.Now)??0;
+    public bool IsWikiOpen => isOpen || isQuickOpen || isAiOpen;
+
+    public override void Load()
+    {
+        if (Main.dedServ)
+            return;
+
+        AdventureChat.ViewBoard+=ShowChatBoard;
+        On_UserInterface.Update+=GuardOtherInterface;
+        On_LegacyGameInterfaceLayer.DrawSelf+=GuardInventoryLayer;
+        wikiInterface = new UserInterface();
+        mainState = new WikiMainUIState();
+        mainState.OnCloseRequested += CloseWiki;
+        mainState.OnOpenAiPlannerRequested += ToggleAiPlanner;
+        mainState.OnOpenAiPlannerNodeRequested += OpenAiPlannerForNode;
+        mainState.OnKeyword += WorkspaceKeyword;
+        mainState.Activate();
+
+        quickInterface = new UserInterface();
+        quickState = new QuickSearchUIState();
+        quickState.OnCloseRequested += CloseQuickSearch;
+        quickState.OnOpenInFullWindow += HandleOpenFullFromQuick;
+        quickState.OnOpenTodoTab += HandleOpenTodoTabFromHud;
+        quickState.Activate();
+
+        aiInterface = new UserInterface();
+        aiState = new AiPlannerUIState();
+        aiState.OnCloseRequested += CloseAiPlanner;
+        aiState.OpenEntry += PlannerKeyword;
+        aiState.BoardReference=()=>mainState?.BoardReference()??"";
+        aiState.Activate();
+
+        todoHudInterface = new UserInterface();
+        todoHudState = new TodoHudUIState();
+        todoHudState.OnOpenWikiEntry += HandleOpenWikiFromHud;
+        todoHudState.OnOpenTodoTab += HandleOpenTodoTabFromHud;
+        todoHudState.Activate();
+        todoHudInterface.SetState(todoHudState);
+
+        WikiSystem.Ready += HandleFacadeReady;
+        if (WikiFacade.Instance is { } existing)
+            HandleFacadeReady(existing);
+    }
+
+    public override void Unload()
+    {
+        WikiTextField.Active?.Blur();
+        AdventureChat.ViewBoard-=ShowChatBoard;
+        if(!Main.dedServ)
+        {
+            On_UserInterface.Update-=GuardOtherInterface;
+            On_LegacyGameInterfaceLayer.DrawSelf-=GuardInventoryLayer;
+        }
+        WikiSystem.Ready -= HandleFacadeReady;
+        UnbindFacade();
+        if (mainState is not null)
+        {
+            mainState.OnCloseRequested -= CloseWiki;
+            mainState.OnOpenAiPlannerRequested -= ToggleAiPlanner;
+            mainState.OnOpenAiPlannerNodeRequested -= OpenAiPlannerForNode;
+            mainState.OnKeyword -= WorkspaceKeyword;
+            mainState.OnClosed();
+            mainState.UnbindFacade();
+        }
+        if (quickState is not null)
+        {
+            quickState.OnCloseRequested -= CloseQuickSearch;
+            quickState.OnOpenInFullWindow -= HandleOpenFullFromQuick;
+            quickState.OnOpenTodoTab -= HandleOpenTodoTabFromHud;
+            quickState.OnClosed();
+        }
+        if (aiState is not null)
+        {
+            aiState.OnCloseRequested -= CloseAiPlanner;
+            aiState.OpenEntry -= PlannerKeyword;
+            aiState.OnClosed();
+        }
+        if (todoHudState is not null)
+        {
+            todoHudState.OnOpenWikiEntry -= HandleOpenWikiFromHud;
+            todoHudState.OnOpenTodoTab -= HandleOpenTodoTabFromHud;
+            todoHudState.Unbind();
+        }
+        wikiInterface = null;
+        mainState = null;
+        quickInterface = null;
+        quickState = null;
+        aiInterface = null;
+        aiState = null;
+        todoHudInterface = null;
+        todoHudState = null;
+        isOpen = false;
+        isQuickOpen = false;
+        isAiOpen = false;
+    }
+
+    public override void OnWorldUnload()
+    {
+        WikiTextField.Active?.Blur();
+        CloseAiPlanner();
+        agentEpoch=Guid.NewGuid().ToString("N");lastNonChatPage=null;mainState?.AgentTrailView.ClearTrail();
+        AdventureChat.Clear();WikiHover.Clear();pointerCapture=null;inputFilter.Clear();shieldedUis.Clear();pointerShield.Clear();
+        CloseWiki();
+        CloseQuickSearch();
+    }
+
+    private void HandleFacadeReady(WikiFacade facade)
+    {
+        if (ReferenceEquals(boundFacade, facade))
+            return;
+        UnbindFacade();
+        boundFacade = facade;
+        boundFacade.OnToggleWikiRequested += ToggleWiki;
+        boundFacade.OnQuickSearchRequested += ToggleQuickSearch;
+        boundFacade.OnInspectRequested += HandleInspectRequested;
+        boundFacade.OnEntryNavigated += HandleEntryNavigated;
+        mainState?.BindFacade(facade);
+        quickState?.BindFacade(facade);
+        if(mainState!=null)
+        {
+            facade.Agent.GetTrail=()=>mainState.AgentTrailView.CaptureAgentTrail(agentEpoch);
+            facade.Agent.SetTrail=t=>mainState.AgentTrailView.RestoreAgentTrail(t);
+            facade.Agent.GetPage=CaptureAgentPage;facade.Agent.SetPage=RestoreAgentPage;
+            facade.Agent.ViewingReceiptFrom=hash=>CaptureAgentPage().Page is ("ai" or "quick_ai" or "portable_ai" or "planner_popup") && lastNonChatPage!=null && AgentJson.Hash(AgentJson.Of(lastNonChatPage))==hash;
+        }
+        AdventureChat.Bind(facade);
+        todoHudState?.BindFacade(facade);
+    }
+
+    private AgentPage CaptureAgentPage()
+    {
+        string main=mainState?.PageName??"encyclopedia";
+        var entry=main=="encyclopedia"?mainState?.DisplayedEntry:null;
+        if(isQuickOpen)return new(agentEpoch,quickState?.ShowsAi==true?"portable_ai":"portable",quickState?.PreviewId,
+            isOpen?main:null,isOpen?entry:null);
+        return isAiOpen?new(agentEpoch,"planner_popup",null):isOpen?new(agentEpoch,main,entry):new(agentEpoch,"closed",null);
+    }
+    private void RestoreAgentPage(AgentPage page)
+    {
+        if(page.InstanceId!=agentEpoch)throw new InvalidOperationException("页面会话已结束。");
+        void MainPage(string name,string? id)
+        {
+            if(!isOpen)OpenWiki(false);
+            mainState!.SwitchTab(name switch {"todo"=>WikiMainUIState.MainTab.Todo,"planner" or "planner_popup"=>WikiMainUIState.MainTab.Planner,
+                "progression"=>WikiMainUIState.MainTab.Progression,"ai"=>WikiMainUIState.MainTab.Ai,"quick_ai"=>WikiMainUIState.MainTab.QuickAi,"settings"=>WikiMainUIState.MainTab.Settings,_=>WikiMainUIState.MainTab.Wiki});
+            if(name=="encyclopedia"){
+                if(id!=null && boundFacade?.Repository.GetById(id) is {} e)mainState.ShowEntry(e);else mainState.ShowWelcomeScreen();}
+            if(name=="planner_popup")OpenAiPlanner();
+        }
+        ApplyingAgentPage=true;
+        try{
+            CloseAiPlanner();CloseQuickSearch();
+            if(page.Page=="closed"){CloseWiki();return;}
+            if(page.Page is "portable" or "portable_ai"){
+                if(page.BasePage!=null)MainPage(page.BasePage,page.BaseEntry);else CloseWiki();
+                isQuickOpen=true;quickInterface!.SetState(quickState!);
+                if(page.EntryId!=null && boundFacade?.Repository.GetById(page.EntryId) is {} entry)quickState!.OpenPreview(entry);
+                else {quickState!.OnOpened();if(page.Page=="portable_ai")quickState.OpenAi();}
+            }else MainPage(page.Page,page.EntryId);
+        }
+        finally{ApplyingAgentPage=false;}
+    }
+
+    private void UnbindFacade()
+    {
+        if (boundFacade is null)
+            return;
+        boundFacade.OnToggleWikiRequested -= ToggleWiki;
+        boundFacade.OnQuickSearchRequested -= ToggleQuickSearch;
+        boundFacade.OnInspectRequested -= HandleInspectRequested;
+        boundFacade.OnEntryNavigated -= HandleEntryNavigated;
+        boundFacade = null;
+    }
+
+    private void ToggleWiki()
+    {
+        if (isOpen)
+            CloseWiki();
+        else
+            OpenWiki(autoFocusSearch: true);
+    }
+
+    private void ShowChatBoard(AiChatMode source,string id,string[] nodes)
+    {
+        if(boundFacade?.Planner is not {} planner || !planner.BoardHeaders.Any(b=>b.Id==id))
+        {AdventureChat.Notify("这张画板已移除。");return;}
+        if(planner.ActiveBoardId!=id && !planner.SwitchBoard(id)){AdventureChat.Notify("画板未能打开。");return;}
+        CloseAiPlanner();CloseQuickSearch();if(!isOpen)OpenWiki(false);
+        mainState?.FocusChatBoard(nodes,()=>{
+            if(source==AiChatMode.MinimalL){OpenQuickSearch();quickState?.OpenAi();}
+            else if(source==AiChatMode.PlannerPopup)OpenAiPlanner();
+            else mainState.SwitchTab(source==AiChatMode.QuickTab?WikiMainUIState.MainTab.QuickAi:WikiMainUIState.MainTab.Ai);
+        });
+    }
+
+    private void OpenWiki(bool autoFocusSearch)
+    {
+        if (mainState is null || wikiInterface is null)
+            return;
+        if (boundFacade is null && WikiFacade.Instance is { } ready)
+            HandleFacadeReady(ready);
+
+        CloseQuickSearch();
+        isOpen = true;
+        wikiInterface.SetState(mainState);
+        mainState.OnOpened(autoFocusSearch);
+        SoundEngine.PlaySound(SoundID.MenuOpen);
+    }
+
+    private void CloseWiki()
+    {
+        if (!isOpen)
+            return;
+        if(isQuickOpen)CloseQuickSearch();
+        CloseAiPlanner();isOpen = false;
+        ObserveFullVisit();mainState?.OnClosed();
+        wikiInterface?.SetState(null);
+        SoundEngine.PlaySound(SoundID.MenuClose);
+    }
+
+    private void ToggleQuickSearch()
+    {
+        if (isQuickOpen)
+            CloseQuickSearch();
+        else
+            OpenQuickSearch();
+    }
+
+    private void OpenQuickSearch()
+    {
+        if (quickState is null || quickInterface is null)
+            return;
+        if (boundFacade is null && WikiFacade.Instance is { } ready)
+            HandleFacadeReady(ready);
+
+        CloseWiki();
+        isQuickOpen = true;
+        quickInterface.SetState(quickState);
+        quickState.OnOpened();
+        SoundEngine.PlaySound(SoundID.MenuOpen);
+    }
+
+    private void CloseQuickSearch()
+    {
+        if (!isQuickOpen)
+            return;
+        pointerCapture=null;WikiHover.Clear();isQuickOpen = false;
+        quickState?.OnClosed();
+        quickInterface?.SetState(null);
+        SoundEngine.PlaySound(SoundID.MenuClose);
+    }
+
+    private void ToggleAiPlanner()
+    {
+        if (isAiOpen)
+            CloseAiPlanner();
+        else
+            OpenAiPlanner(null);
+    }
+
+    private void OpenAiPlannerForNode(PlannerNode? node)
+    {
+        OpenAiPlanner(node);
+    }
+
+    private void OpenAiPlanner(PlannerNode? focusedNode = null)
+    {
+        if (!AdventureChat.Settings.AiEnabled || aiState is null || aiInterface is null)
+            return;
+        if (boundFacade is null && WikiFacade.Instance is { } ready)
+            HandleFacadeReady(ready);
+
+        mainState?.BlurSearch();
+        aiState.SetFocusedNode(focusedNode);
+        isAiOpen = true;
+        aiInterface.SetState(aiState);
+        aiState.OnOpened();
+        SoundEngine.PlaySound(SoundID.MenuOpen);
+    }
+
+    private void CloseAiPlanner()
+    {
+        if (!isAiOpen)
+            return;
+        WikiHover.Clear();pointerCapture=null;isAiOpen = false;
+        aiState?.OnClosed();
+        aiInterface?.SetState(null);
+        SoundEngine.PlaySound(SoundID.MenuClose);
+    }
+
+    private void HandleJumpToPlannerFromAi()
+    {
+        CloseAiPlanner();
+        if (!isOpen)
+            OpenWiki(autoFocusSearch: false);
+        mainState?.FocusPlannerAndFit();
+    }
+
+    private void HandleJumpToTodoFromAi()
+    {
+        CloseAiPlanner();
+        OpenQuickSearch();
+    }
+
+    internal static bool ShiftDown=>Main.keyState.IsKeyDown(Keys.LeftShift) || Main.keyState.IsKeyDown(Keys.RightShift);
+
+    private void PlannerKeyword(WikiLinkTarget target)
+    {
+        if(WikiInteraction.Keyword(true,ShiftDown)==KeywordAction.Encyclopedia){HandleOpenFullFromQuick(target);return;}
+        if(boundFacade?.Repository.ResolveLink(target)==null)return;
+        CloseAiPlanner();mainState?.PlaceKeyword(target);
+    }
+    private void WorkspaceKeyword(WikiLinkTarget target)
+    {
+        if(WikiInteraction.Keyword(false,ShiftDown)==KeywordAction.Encyclopedia){HandleOpenFullFromQuick(target);return;}
+        if(quickState==null || quickInterface==null || boundFacade?.Repository.ResolveLink(target) is not {} entry)return;
+        mainState?.BlurSearch();WikiHover.Clear();pointerCapture=null;
+        isQuickOpen=true;quickInterface.SetState(quickState);quickState.OpenPreview(entry);
+    }
+
+    private void HandleOpenFullFromQuick(WikiLinkTarget target)
+    {
+        CloseAiPlanner();CloseQuickSearch();
+        if(!isOpen)OpenWiki(autoFocusSearch: false);
+        mainState?.SwitchTab(WikiMainUIState.MainTab.Wiki);
+        mainState?.NavigateTo(target);
+    }
+
+    private void HandleInspectRequested(ContextResolveResult result)
+    {
+        if (!isOpen)
+            OpenWiki(autoFocusSearch: false);
+        mainState?.SwitchTab(WikiMainUIState.MainTab.Wiki);
+        mainState?.NavigateTo(result.Target);
+    }
+
+    private void HandleOpenWikiFromHud(WikiLinkTarget target)=>WorkspaceKeyword(target);
+
+    private void HandleOpenTodoTabFromHud()
+    {
+        CloseQuickSearch();
+        if (!isOpen)
+            OpenWiki(autoFocusSearch: false);
+        mainState?.SwitchTab(WikiMainUIState.MainTab.Todo);
+    }
+
+    internal void ChooseRecipe(WikiRecipe recipe, bool toTodo,string? signature=null,int goalCount=1)
+    {
+        if (boundFacade == null || mainState == null) return;
+        try
+        {
+            if(signature!=null && new RecipeTree(boundFacade.Repository,GoalEntities.Item(boundFacade.Repository,recipe.ResultId),recipe,goalCount).Signature!=signature)
+                throw new InvalidOperationException("这条多级路线已变更，请重新核验。");
+            if (toTodo)
+            {
+                var task=boundFacade.TrackRecipe(recipe,goalCount);
+                HandleOpenTodoTabFromHud();
+                mainState.ShowStatusMessage($"已按所选配方追踪「{task.Title}」及 {task.SubTasks.Count} 项材料。");
+            }
+            else
+            {
+                var nodes=boundFacade.PlanRecipe(recipe,goalCount);
+                CloseQuickSearch();
+                if (!isOpen) OpenWiki(false);
+                mainState.FocusRecipePlan(nodes);
+                mainState.ShowStatusMessage($"已按所选配方生成「{nodes[0].Title}」的材料树。");
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            Main.NewText(ex.Message, Color.Orange);
+        }
+    }
+
+    private readonly WikiInputFilter inputFilter=new();
+    private readonly WikiPointerShield pointerShield=new();
+    private readonly HashSet<UserInterface> shieldedUis=[];
+    private bool HitsWindow(Point p)=>
+        isOpen && mainState!=null && (mainState.IsMaximized || mainState.Bounds.Contains(p)) ||
+        isQuickOpen && quickState?.Bounds.Contains(p)==true ||
+        isAiOpen && aiState?.Bounds.Contains(p)==true ||
+        ShouldShowTodoHud() && todoHudState?.Hits(p)==true ||
+        ShowCapsule && CapsuleBounds().Contains(p);
+    // These vanilla layers handle clicks while drawing, after the trigger sets have
+    // already been filtered. DrawSelf runs after tML has applied the layer's UI scale.
+    private bool GuardInventoryLayer(On_LegacyGameInterfaceLayer.orig_DrawSelf orig,LegacyGameInterfaceLayer layer)
+    {
+        if(!pointerShield.ShouldGuardLayer(layer.Name,Main.gameMenu,HitsWindow(Main.MouseScreen.ToPoint())))
+            return orig(layer);
+
+        int x=Main.mouseX,y=Main.mouseY;
+        bool left=Main.mouseLeft,right=Main.mouseRight,middle=Main.mouseMiddle,x1=Main.mouseXButton1,x2=Main.mouseXButton2;
+        bool leftRelease=Main.mouseLeftRelease,rightRelease=Main.mouseRightRelease;
+        int wheel=PlayerInput.ScrollWheelDelta,uiWheel=PlayerInput.ScrollWheelDeltaForUI;
+        try
+        {
+            Main.mouseX=Main.mouseY=-1;
+            Main.mouseLeft=Main.mouseRight=Main.mouseMiddle=Main.mouseXButton1=Main.mouseXButton2=false;
+            Main.mouseLeftRelease=Main.mouseRightRelease=false;
+            PlayerInput.ScrollWheelDelta=PlayerInput.ScrollWheelDeltaForUI=0;
+            return orig(layer);
+        }
+        finally
+        {
+            Main.mouseX=x;Main.mouseY=y;
+            Main.mouseLeft=left;Main.mouseRight=right;Main.mouseMiddle=middle;Main.mouseXButton1=x1;Main.mouseXButton2=x2;
+            Main.mouseLeftRelease=leftRelease;Main.mouseRightRelease=rightRelease;
+            PlayerInput.ScrollWheelDelta=wheel;PlayerInput.ScrollWheelDeltaForUI=uiWheel;
+        }
+    }
+
+    private void GuardOtherInterface(On_UserInterface.orig_Update orig,UserInterface other,GameTime time)
+    {
+        if(!pointerShield.Active || other==wikiInterface || other==quickInterface || other==aiInterface || other==todoHudInterface)
+        {shieldedUis.Remove(other);orig(other,time);return;}
+        if(shieldedUis.Add(other))other.ResetLasts();
+        bool left=Main.mouseLeft,right=Main.mouseRight,middle=Main.mouseMiddle,x1=Main.mouseXButton1,x2=Main.mouseXButton2;
+        int wheel=PlayerInput.ScrollWheelDeltaForUI;
+        try
+        {
+            Main.mouseLeft=Main.mouseRight=Main.mouseMiddle=Main.mouseXButton1=Main.mouseXButton2=false;
+            PlayerInput.ScrollWheelDeltaForUI=0;
+            orig(other,time);
+        }
+        finally
+        {
+            Main.mouseLeft=left;Main.mouseRight=right;Main.mouseMiddle=middle;Main.mouseXButton1=x1;Main.mouseXButton2=x2;
+            PlayerInput.ScrollWheelDeltaForUI=wheel;
+        }
+    }
+    private void FilterWorldInput()
+    {
+        // PostUpdateInput sees unscaled MouseX/Y. Window bounds are in UI coordinates.
+        float scale=Math.Max(0.01f,Main.UIScale);
+        var p=new Point((int)(PlayerInput.MouseX/scale),(int)(PlayerInput.MouseY/scale));
+        bool hit=HitsWindow(p);
+        bool pressed=Main.mouseLeft || Main.mouseRight || Main.mouseMiddle || Main.mouseXButton1 || Main.mouseXButton2;
+        // A press that started on a panel stays owned by it through drag, close and
+        // release. The next independent press outside a window is normal game input.
+        bool shielded=pointerShield.Update(hit,pressed);
+        if(pressed && !shielded && WikiTextField.Active!=null)
+            WikiTextField.Active.Blur();
+        bool typing=IsWikiOpen && (WikiTextField.Active!=null || mainState?.CapturingKey==true);
+        var keys=PlayerInput.Triggers;
+        inputFilter.Apply(keys.Current.KeyStatus,keys.JustPressed.KeyStatus,keys.JustReleased.KeyStatus,keys.Old.KeyStatus,shielded,typing);
+        if(!shielded)shieldedUis.Clear();
+        if(shielded)
+        {
+            Main.LocalPlayer.mouseInterface=true;
+            PlayerInput.LockVanillaMouseScroll("TerrariaInGameWiki: Window");
+        }
+    }
+    public override void PostUpdateInput()
+    {
+        if (Main.dedServ || Main.gameMenu)
+            return;
+
+        if(WikiTextField.Active is {} field)
+        {
+            UIElement owner=field;
+            while(owner.Parent!=null)owner=owner.Parent;
+            if(owner==wikiInterface?.CurrentState || owner==quickInterface?.CurrentState || owner==aiInterface?.CurrentState)
+                field.ClaimTextInput();
+            else field.Blur();
+        }
+        FilterWorldInput();
+        if (suppressInventoryFrames > 0)
+        {
+            suppressInventoryFrames--;
+            PlayerInput.Triggers.JustPressed.Inventory = false;
+            PlayerInput.Triggers.Current.Inventory = false;
+            PlayerInput.Triggers.JustReleased.Inventory = false;
+            Main.playerInventory = savedPlayerInventory;
+            Main.ingameOptionsWindow = savedOptionsWindow;
+        }
+
+        if (!isOpen && !isQuickOpen && !isAiOpen)
+        {
+            prevEscDown = Keyboard.GetState().IsKeyDown(Keys.Escape);
+            return;
+        }
+
+        KeyboardState kb = Keyboard.GetState();
+        bool escDown = kb.IsKeyDown(Keys.Escape);
+        bool escTriggered = (escDown && !prevEscDown) || PlayerInput.Triggers.JustPressed.Inventory;
+        prevEscDown = escDown;
+
+        if (escTriggered)
+        {
+            // Swallow vanilla Esc/Inventory trigger completely so Terraria NEVER opens backpack or options menu!
+            savedPlayerInventory = Main.playerInventory;
+            savedOptionsWindow = Main.ingameOptionsWindow;
+            suppressInventoryFrames = 3;
+            PlayerInput.Triggers.JustPressed.Inventory = false;
+            PlayerInput.Triggers.Current.Inventory = false;
+            PlayerInput.Triggers.Old.Inventory = true;
+            if(WikiTextField.Active?.ImeOwnsKeys==true)return;
+            Main.clrInput();
+            HandleLayeredEscapeClose();
+        }
+    }
+
+    private void HandleLayeredEscapeClose()
+    {
+        if(WikiTextField.Active is {} input){input.CancelEditing();return;}
+        if (isAiOpen)
+        {
+            CloseAiPlanner();
+            return;
+        }
+        if (isQuickOpen)
+        {
+            if(quickState?.BackFromEntry()==true)return;
+            CloseQuickSearch();
+            return;
+        }
+        if (isOpen)
+        {
+            if (mainState?.TryCancelTransientMode() == true)
+                return;
+            CloseWiki();
+        }
+    }
+
+    private void HandleEntryNavigated(WikiEntry entry)
+    {
+        mainState?.ShowEntry(entry);
+    }
+
+    private bool ShouldShowTodoHud()
+    {
+        return !Main.dedServ
+            && !Main.gameMenu
+            && !isOpen
+            && !isQuickOpen
+            && !isAiOpen
+            && boundFacade is not null
+            && ModContent.GetInstance<WikiClientConfig>().ShowTodoHud;
+    }
+
+    public override void UpdateUI(GameTime gameTime)
+    {
+        lastUpdateTime = gameTime;
+        if (Main.dedServ || Main.gameMenu)
+            return;
+
+        if (boundFacade is null && WikiFacade.Instance is { } ready)
+            HandleFacadeReady(ready);
+
+        if(refreshWorld && boundFacade!=null){AdventureChat.Refresh();refreshWorld=string.IsNullOrWhiteSpace(AdventureChat.Snapshot?.WorldKey);}
+        var observed=CaptureAgentPage();if(observed.Page is not ("ai" or "quick_ai" or "portable_ai" or "planner_popup"))lastNonChatPage=observed;
+        ObserveFullVisit();WikiTextField.Active?.DeliverSubmit();
+        AdventureChat.Pump();
+        UpdateCapsule();
+        if(ShouldShowTodoHud())todoHudInterface?.Update(gameTime);
+
+        if (!isOpen && !isQuickOpen && !isAiOpen)
+            return;
+
+        if (suppressInventoryFrames > 0)
+        {
+            Main.playerInventory = savedPlayerInventory;
+            Main.ingameOptionsWindow = savedOptionsWindow;
+        }
+
+        if(isAiOpen && (!AdventureChat.Settings.AiEnabled || mainState?.ShowsPlanner!=true))CloseAiPlanner();
+        var active=ActiveInterface();
+        if((Main.mouseLeft || Main.mouseRight) && pointerCapture==null && HitsWindow(Main.MouseScreen.ToPoint()))
+        {
+            pointerCapture=active;
+            if(WikiTextField.Active is {} focused)
+            {
+                UIElement? owner=focused;while(owner?.Parent!=null)owner=owner.Parent;
+                if(owner!=active?.CurrentState)focused.Blur();
+            }
+        }
+        (pointerCapture??active)?.Update(gameTime);
+        ObserveFullVisit();
+        if(!Main.mouseLeft && !Main.mouseRight)pointerCapture=null;
+
+        if ((isOpen || isQuickOpen || isAiOpen) &&
+            Main.netMode == NetmodeID.SinglePlayer &&
+            ModContent.GetInstance<WikiClientConfig>().AutoPauseInSingleplayer)
+        {
+            Main.gamePaused = true;
+        }
+    }
+
+    private UserInterface? pointerCapture;
+    private bool capsuleDown;
+    private bool refreshWorld;
+    public override void OnWorldLoad()=>refreshWorld=true;
+    private UserInterface? ActiveInterface()=>isAiOpen && aiState!=null &&
+        (aiState.CapturesMouse || aiState.Bounds.Contains(Main.MouseScreen.ToPoint()))?aiInterface:
+        isQuickOpen?quickInterface:isOpen?wikiInterface:ShouldShowTodoHud()?todoHudInterface:null;
+    private bool ShowCapsule=>AdventureChat.Settings.AiEnabled && (AdventureChat.Working || AdventureChat.ShowUntil>DateTimeOffset.UtcNow)
+        && !isAiOpen && !(isOpen && (mainState?.ShowsChat==true || mainState?.ShowsQuickAi==true)) && !(isQuickOpen && quickState?.ShowsAi==true);
+    private static Rectangle CapsuleBounds()=>new(12,Math.Max(4,Main.screenHeight-68),212,30);
+    private void UpdateCapsule()
+    {
+        bool pressed=Main.mouseLeft && !capsuleDown;capsuleDown=Main.mouseLeft;
+        if(!ShowCapsule || !CapsuleBounds().Contains(Main.MouseScreen.ToPoint()))return;
+        Main.LocalPlayer.mouseInterface=true;
+        if(!pressed || FullWait>0)return;
+        if(AdventureChat.Mode==AiChatMode.MinimalL){if(!isQuickOpen)OpenQuickSearch();quickState?.OpenAi();}
+        else if(AdventureChat.Mode==AiChatMode.PlannerPopup){if(!isOpen)OpenWiki(false);mainState?.SwitchTab(WikiMainUIState.MainTab.Planner);OpenAiPlanner();}
+        else {if(!isOpen)OpenWiki(false);mainState?.SwitchTab(WikiMainUIState.MainTab.Ai);}
+    }
+    public override void ModifyInterfaceLayers(List<GameInterfaceLayer> layers)
+    {
+        if(Main.dedServ || Main.gameMenu)return;
+        WikiHover.Clear();WikiHover.Active=(pointerCapture??ActiveInterface())?.CurrentState;
+        // Vanilla's chat draw reconciles the IME enabled state even when player chat is closed.
+        // A nonmodal wiki input can still own the keyboard while the pointer is over another UI.
+        if(WikiTextField.Active!=null)
+        {
+            int chatLayer=layers.FindIndex(l=>l.Name=="Vanilla: Player Chat");
+            if(chatLayer>=0)layers.Insert(chatLayer,new LegacyGameInterfaceLayer("TerrariaInGameWiki: Text Input",
+                ()=>{WikiTextField.Active?.ClaimTextInput();return true;},InterfaceScaleType.UI));
+        }
+        int mouseText=layers.FindIndex(l=>l.Name=="Vanilla: Mouse Text");
+        if(ShouldShowTodoHud())layers.Insert(mouseText<0?layers.Count:mouseText,Layer("Todo HUD",todoHudInterface));
+        int cursor=layers.FindIndex(l=>l.Name=="Vanilla: Cursor");
+        if(cursor<0)cursor=layers.Count;
+        if(isOpen)layers.Insert(cursor++,Layer("Main Panel",wikiInterface));
+        if(isQuickOpen)layers.Insert(cursor++,Layer("Quick Search",quickInterface));
+        if(isAiOpen)layers.Insert(cursor++,Layer("AI Planner",aiInterface));
+        if(!isOpen && !isQuickOpen && !isAiOpen && !ShouldShowTodoHud() && !ShowCapsule)return;
+        layers.Insert(cursor,new LegacyGameInterfaceLayer("TerrariaInGameWiki: Activity and Tooltip",()=>{
+            if(ShowCapsule)
+            {
+                var rect=CapsuleBounds();
+                long wait=FullWait;
+                VanillaWikiTheme.DrawVanillaBox(Main.spriteBatch,rect,VanillaWikiTheme.WindowBg,wait>0?VanillaWikiTheme.WindowBorder:VanillaWikiTheme.AccentGold);
+                string text=wait>0?$"完整 AI · {AiVisitLimit.Countdown(wait)} 后解锁":AdventureChat.Working?"✦ "+AdventureChat.Status:AdventureChat.Notice+"（点击查看）";
+                float fade=AdventureChat.Working?1:Math.Clamp((float)(AdventureChat.ShowUntil-DateTimeOffset.UtcNow).TotalSeconds,0,1);
+                VanillaWikiTheme.DrawCenteredButtonText(Main.spriteBatch,text,rect,(wait>0?VanillaWikiTheme.TextMuted:VanillaWikiTheme.AccentGold)*fade,0.72f);
+            }
+            WikiHover.Draw();WikiTextField.Active?.DrawCandidates();return true;
+        },InterfaceScaleType.UI));
+    }
+    private GameInterfaceLayer Layer(string name,UserInterface? ui)=>new LegacyGameInterfaceLayer("TerrariaInGameWiki: "+name,()=>{
+        if(ui?.CurrentState!=null && lastUpdateTime!=null)ui.Draw(Main.spriteBatch,lastUpdateTime);
+        return true;
+    },InterfaceScaleType.UI);
+}

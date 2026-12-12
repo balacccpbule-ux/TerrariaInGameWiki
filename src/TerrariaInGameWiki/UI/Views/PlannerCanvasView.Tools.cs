@@ -1,0 +1,1044 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using Terraria;
+using Terraria.Audio;
+using Terraria.GameContent;
+using Terraria.GameInput;
+using Terraria.ID;
+
+namespace TerrariaInGameWiki.UI;
+
+internal sealed partial class PlannerCanvasView
+{
+    private enum CanvasToolMode { Select, Pen, Eraser, Text }
+    private enum EraserMode { WholeStroke, CircleArea }
+
+    private static readonly (string Name, string Hex, Color Col)[] TextColorPresets =
+    [
+        ("淡黄", "#FFF4CC", new Color(255, 244, 204)),
+        ("纯白", "#F4F7FF", new Color(244, 247, 255)),
+        ("亮金", "#FFE745", new Color(255, 231, 69)),
+        ("天蓝", "#84DCFF", new Color(132, 220, 255)),
+        ("翠绿", "#78F09C", new Color(120, 240, 156)),
+        ("浅红", "#FF9E9E", new Color(255, 158, 158))
+    ];
+
+    private static readonly (string Hex, Color Col)[] PenPalette =
+    [
+        ("#FFE745", new Color(255, 231, 69)),
+        ("#84DCFF", new Color(132, 220, 255)),
+        ("#78F09C", new Color(120, 240, 156)),
+        ("#FF7B7B", new Color(255, 123, 123)),
+        ("#F4F7FF", new Color(244, 247, 255))
+    ];
+
+    private CanvasToolMode toolMode = CanvasToolMode.Select;
+    private PlannerStrokeStyle penStyle = PlannerStrokeStyle.Freehand;
+    private string penColorHex = "#FFE745";
+    private float penThickness = 2.6f;
+    private EraserMode eraserMode = EraserMode.WholeStroke;
+    private float eraserRadiusWorld = 24f;
+
+    private List<PlannerStrokePoint>? activeStrokePoints;
+    private bool erasingDrag;
+    private bool erasedAnyInDrag;
+
+    private string? draggingTextId;
+    private Vector2 dragTextStartMouseWorld;
+    private Vector2 dragTextInitialPos;
+    private Vector2 dragTextPreviewPos;
+    private string? lastClickedTextId;
+    private double lastTextClickTime;
+
+    // Direct in-place canvas text editing (NO modal popup box, 100% native Chinese IME support!)
+    private string? inlineEditFreeTextId;
+    private string? inlineEditNoteNodeId;
+    private string inlineBuffer = "";
+    private int inlineCaret;
+    private int inlineBlink;
+    private Rectangle inlineLastRect;
+    private bool inlineSavePending;
+    private Keys inlineHeldKey;
+    private float inlineRepeatTimer;
+    private bool inlinePrevEnter;
+
+    private readonly List<(Rectangle Rect, Action OnClick, string? Tip)> toolDockZones = [];
+    private Rectangle toolDockRect;
+    private bool prevV, prevP, prevE, prevT, prevF;
+    private bool highlightFrontier;
+    private ulong liveProgressTick = ulong.MaxValue;
+    private WorldProgressSnapshot? cachedWorldProgress;
+
+    private readonly record struct NodeLiveStatus(
+        bool IsEntity,
+        bool OwnedEnough,
+        bool Craftable,
+        bool BossDefeated,
+        int OwnedCount,
+        int RequiredCount,
+        string? LiveBadge,
+        Color BadgeColor);
+
+    private WorldProgressSnapshot? GetCachedProgress()
+    {
+        if (facade is null) return null;
+        if (cachedWorldProgress is null || liveProgressTick == ulong.MaxValue || Main.GameUpdateCount - liveProgressTick >= 30)
+        {
+            liveProgressTick = Main.GameUpdateCount;
+            cachedWorldProgress = facade.Progression.CaptureCurrentProgress();
+        }
+        return cachedWorldProgress;
+    }
+
+    private PlannerBoard? liveBoard;
+    private IReadOnlyDictionary<int,int>? liveMaterials;
+    private WorldProgressSnapshot? liveProgress;
+    private Dictionary<string,NodeLiveStatus> nodeStatuses=[];
+    private HashSet<string>? cachedFrontier;
+
+    private Dictionary<string,NodeLiveStatus> LiveStatuses(PlannerBoard board)
+    {
+        var inventory=TerrariaInventory.Counts;
+        var progress=GetCachedProgress();
+        if(!ReferenceEquals(liveBoard,board) || !ReferenceEquals(liveMaterials,inventory) || !ReferenceEquals(liveProgress,progress))
+        {
+            nodeStatuses=board.Nodes.ToDictionary(n=>n.Id,n=>EvaluateNodeLiveStatus(n,inventory));
+            liveBoard=board;liveMaterials=inventory;liveProgress=progress;cachedFrontier=null;
+        }
+        return nodeStatuses;
+    }
+
+    private NodeLiveStatus EvaluateNodeLiveStatus(PlannerNode node,IReadOnlyDictionary<int,int> inventory)
+    {
+        if (facade is null)
+            return default;
+
+        int req = Math.Max(1, node.Count);
+        int? itemId = node.ItemId;
+        if (!string.IsNullOrEmpty(node.ModItemFullName))
+            itemId=Terraria.ModLoader.ModContent.TryFind<Terraria.ModLoader.ModItem>(node.ModItemFullName,out var modItem)?modItem.Type:null;
+
+        if (itemId is int id && id > 0)
+        {
+            int owned = inventory.GetValueOrDefault(id);
+            RecipeTree.State? allocation=null;
+            if(node.MaterialRequirement is {Position:not null} nested)
+            {
+                allocation=RecipeTree.Progress(facade.Repository,nested,inventory);
+                if(allocation==null)return new(true,false,false,false,0,req,"所选路线已失效",Color.Orange);
+                req=allocation.Needed;owned=allocation.Owned;
+                if(req==0)return new(true,true,false,false,0,0,"上级已满足",VanillaWikiTheme.TextMuted);
+            }
+            else if (node.MaterialRequirement is { } source)
+            {
+                int? credit = RecipeRoute.Credit(facade.Repository,source,inventory);
+                if (!credit.HasValue) return new(true,false,false,false,0,req,"所选配方已失效",Color.Orange);
+                owned = credit.Value;
+            }
+            bool enough = owned >= req;
+            bool craftable = false;
+            var itemInfo = facade.Repository.ResolveLink(new WikiLinkTarget(ItemId: id))?.RuntimeData?.Item;
+            var selected = node.SelectedRecipe == null ? null : RecipeRoute.Find(itemInfo,node.SelectedRecipe);
+            if (node.SelectedRecipe != null && selected == null)
+                return new(true,enough,false,false,owned,req,"所选配方已失效",Color.Orange);
+            if(allocation!=null)craftable=allocation.DirectReady;
+            else if (!enough && itemInfo is { CraftedFrom.Count: > 0 })
+            {
+                foreach (WikiRecipe r in selected == null ? itemInfo.CraftedFrom : (IEnumerable<WikiRecipe>)[selected])
+                {
+                    if(r.Stack<=0)continue;
+                    int crafts=(int)(((long)req-owned+r.Stack-1)/r.Stack);
+                    if(RecipeMaterials.Covers(r.Ingredients,inventory,crafts)){craftable=true;break;}
+                }
+            }
+
+            if (enough)
+                return new(true, true, false, false, owned, req, req > 1 ? WikiL10n.T($"✓ 已有 {owned}/{req}", $"✓ {owned}/{req}") : WikiL10n.T($"✓ 已有 {owned}", $"✓ Owned {owned}"), new Color(118, 242, 156));
+            if (craftable)
+                return new(true, false, true, false, owned, req, WikiL10n.T("✦ 目标材料齐", "✦ Craftable"), VanillaWikiTheme.AccentGold);
+            var scope=KnownMaterialCounts.Scope(inventory);
+            if(scope!=ChestCoverage.Complete)return new(true,false,false,false,owned,req,WikiL10n.T($"已核实 {owned}/{req} · {KnownMaterialCounts.Label(scope)}",$"Verified {owned}/{req}"),Color.Khaki);
+            return new(true, false, false, false, owned, req, node.MaterialRequirement != null ? WikiL10n.T($"还缺 {req-owned}（{owned}/{req}）", $"Need {req-owned} ({owned}/{req})") : WikiL10n.T($"库存 {owned}/{req}", $"Stock {owned}/{req}"), VanillaWikiTheme.TextMuted);
+        }
+
+        if (node.NpcId is int npcId && npcId > 0 && node.Icon?.ModFullName is null)
+        {
+            bool defeated = GetCachedProgress()?.Defeated(npcId) == true;
+            if (defeated)
+                return new(true, false, false, true, 0, 1, WikiL10n.T("✦ 世界已击败", "✦ Defeated"), VanillaWikiTheme.AccentGold);
+        }
+
+        return default;
+    }
+
+    private HashSet<string> ComputeActionableFrontier(PlannerBoard board, Dictionary<string, NodeLiveStatus> liveMap)
+    {
+        var upstreamByTarget = new Dictionary<string, List<string>>();
+        foreach (PlannerEdge e in board.Edges)
+        {
+            if (e.Style != PlannerEdgeStyle.Arrow) continue;
+            if (!upstreamByTarget.TryGetValue(e.ToNodeId, out var list))
+                upstreamByTarget[e.ToNodeId] = list = [];
+            list.Add(e.FromNodeId);
+        }
+
+        var nodeById = board.Nodes.ToDictionary(n => n.Id);
+        var frontier = new HashSet<string>();
+        foreach (PlannerNode node in board.Nodes)
+        {
+            if (node.Status == PlannerNodeStatus.Done)
+                continue;
+            NodeLiveStatus live = liveMap.GetValueOrDefault(node.Id);
+            if (live.Craftable || live.OwnedEnough || live.BossDefeated)
+            {
+                frontier.Add(node.Id);
+                continue;
+            }
+            if (!upstreamByTarget.TryGetValue(node.Id, out var prereqs) || prereqs.Count == 0)
+            {
+                frontier.Add(node.Id);
+                continue;
+            }
+            bool allPrereqsReady = true;
+            foreach (string pid in prereqs)
+            {
+                if (!nodeById.TryGetValue(pid, out var pNode)) continue;
+                NodeLiveStatus pLive = liveMap.GetValueOrDefault(pid);
+                if (pNode.Status != PlannerNodeStatus.Done && !pLive.OwnedEnough && !pLive.BossDefeated)
+                {
+                    allPrereqsReady = false;
+                    break;
+                }
+            }
+            if (allPrereqsReady)
+                frontier.Add(node.Id);
+        }
+        return frontier;
+    }
+
+    private bool IsInlineEditingText => inlineEditFreeTextId is not null || inlineEditNoteNodeId is not null;
+
+    protected override Rectangle CandidateAnchor=>inlineLastRect.Width>0?inlineLastRect:GetDimensions().ToRectangle();
+    public override void Blur()
+    {
+        if(IsInlineEditingText)CommitInlineTextEdit();
+        else base.Blur();
+    }
+    internal override void DeliverSubmit(){if(inlineSavePending)CommitInlineTextEdit();}
+
+    private void BeginInlineEdit(string? freeTextId, string? noteNodeId, string initial)
+    {
+        CommitInlineTextEdit();
+        BeginInput();
+        inlineEditFreeTextId = freeTextId;
+        inlineEditNoteNodeId = noteNodeId;
+        inlineBuffer = (initial ?? "").Replace("\\r\\n", "\n").Replace("\\n", "\n").Replace("\r\n", "\n").Replace('\r', '\n');
+        inlineCaret = inlineBuffer.Length;
+        inlineBlink = 0;
+        inlineHeldKey = Keys.None;
+        inlinePrevEnter = Keyboard.GetState().IsKeyDown(Keys.Enter);
+
+        onStatusMessage("原地编辑文本中（支持中文输入法 · Enter 换行 · 点击空白/Esc/Ctrl+Enter 完成）");
+    }
+
+    private void CommitInlineTextEdit()
+    {
+        if (!IsInlineEditingText) return;
+        string? freeId = inlineEditFreeTextId;
+        string? noteId = inlineEditNoteNodeId;
+        string finalText = inlineBuffer.TrimEnd();
+
+        inlineEditFreeTextId = null;
+        inlineEditNoteNodeId = null;
+        inlineBuffer = "";
+        inlineSavePending=false;base.Blur();
+
+        if (facade is null) return;
+        if (freeId is not null)
+        {
+            if (string.IsNullOrWhiteSpace(finalText))
+                facade.Planner.RemoveText(freeId);
+            else
+                facade.Planner.UpdateText(freeId, text: finalText);
+        }
+        else if (noteId is not null)
+        {
+            facade.Planner.UpdateNode(noteId, note: finalText);
+        }
+    }
+
+    private void OpenFreeTextEditor(PlannerTextAnnotation item) => BeginInlineEdit(item.Id, null, item.Text);
+    private void OpenNodeNoteMultilineEditor(PlannerNode node) => BeginInlineEdit(null, node.Id, node.Note);
+
+    private void CreateFreeTextAt(Vector2 worldPos, string? boundNodeId = null)
+    {
+        if (facade is null) return;
+        float x = worldPos.X;
+        float y = worldPos.Y;
+        if (boundNodeId is not null)
+        {
+            var b = GetCachedBoard(out var nm);
+            if (nm.TryGetValue(boundNodeId, out var owner))
+            {
+                x = worldPos.X - owner.X;
+                y = worldPos.Y - owner.Y;
+            }
+        }
+        PlannerTextAnnotation created = facade.Planner.AddText("", x, y, boundNodeId);
+        toolMode = CanvasToolMode.Select;
+        BeginInlineEdit(created.Id, null, "");
+    }
+
+    private void MoveInlineCaretVertical(int dir)
+    {
+        int lineStart = inlineCaret==0?-1:inlineBuffer.LastIndexOf('\n',inlineCaret-1);
+        int col = lineStart < 0 ? inlineCaret : inlineCaret - (lineStart + 1);
+        if (dir < 0)
+        {
+            if (lineStart < 0) { inlineCaret = 0; return; }
+            int prevEnd = lineStart;
+            int prevStart = prevEnd > 0 ? inlineBuffer.LastIndexOf('\n', prevEnd - 1) : -1;
+            int prevLen = prevEnd - (prevStart + 1);
+            inlineCaret = (prevStart + 1) + Math.Min(col, prevLen);
+        }
+        else
+        {
+            int nextNl = inlineBuffer.IndexOf('\n', inlineCaret);
+            if (nextNl < 0) { inlineCaret = inlineBuffer.Length; return; }
+            int nextStart = nextNl + 1;
+            int nextEnd = inlineBuffer.IndexOf('\n', nextStart);
+            if (nextEnd < 0) nextEnd = inlineBuffer.Length;
+            inlineCaret = nextStart + Math.Min(col, nextEnd - nextStart);
+        }
+    }
+
+    private void ApplyInlineNavKey(Keys key)
+    {
+        inlineBlink = 0;
+        switch (key)
+        {
+            case Keys.Left: if (inlineCaret > 0) inlineCaret--; break;
+            case Keys.Right: if (inlineCaret < inlineBuffer.Length) inlineCaret++; break;
+            case Keys.Up: MoveInlineCaretVertical(-1); break;
+            case Keys.Down: MoveInlineCaretVertical(1); break;
+            case Keys.Home:
+                {
+                    int ls = inlineCaret==0?-1:inlineBuffer.LastIndexOf('\n',inlineCaret-1);
+                    inlineCaret = ls < 0 ? 0 : ls + 1;
+                    break;
+                }
+            case Keys.End:
+                {
+                    int le = inlineBuffer.IndexOf('\n', inlineCaret);
+                    inlineCaret = le < 0 ? inlineBuffer.Length : le;
+                    break;
+                }
+            case Keys.Delete:
+                if (inlineCaret < inlineBuffer.Length) inlineBuffer = inlineBuffer.Remove(inlineCaret, 1);
+                break;
+        }
+    }
+
+    private void UpdateInlineTextInput(GameTime gameTime, bool leftPressed, bool rightPressed, Point mouse)
+    {
+        if (!IsInlineEditingText) return;
+        inlineBlink++;
+        ClaimTextInput();
+
+        // Click outside active text area commits and exits cleanly
+        if ((leftPressed || rightPressed) && !inlineLastRect.Contains(mouse))
+        {
+            CommitInlineTextEdit();
+            return;
+        }
+
+        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        KeyboardState kb = Keyboard.GetState();
+        if (!ImeOwnsKeys)
+        {
+            Keys nav = Keys.None;
+            if (kb.IsKeyDown(Keys.Left)) nav = Keys.Left;
+            else if (kb.IsKeyDown(Keys.Right)) nav = Keys.Right;
+            else if (kb.IsKeyDown(Keys.Up)) nav = Keys.Up;
+            else if (kb.IsKeyDown(Keys.Down)) nav = Keys.Down;
+            else if (kb.IsKeyDown(Keys.Home)) nav = Keys.Home;
+            else if (kb.IsKeyDown(Keys.End)) nav = Keys.End;
+            else if (kb.IsKeyDown(Keys.Delete)) nav = Keys.Delete;
+
+            if (nav != Keys.None)
+            {
+                if (nav != inlineHeldKey)
+                {
+                    inlineHeldKey = nav;
+                    inlineRepeatTimer = 0.35f;
+                    ApplyInlineNavKey(nav);
+                }
+                else
+                {
+                    inlineRepeatTimer -= dt;
+                    if (inlineRepeatTimer <= 0f)
+                    {
+                        inlineRepeatTimer = 0.045f;
+                        ApplyInlineNavKey(nav);
+                    }
+                }
+            }
+            else inlineHeldKey = Keys.None;
+        }
+    }
+
+    private void PollInlineImeInDraw()
+    {
+        if (!IsInlineEditingText) return;
+        ClaimTextInput();
+        inlineCaret=Math.Clamp(inlineCaret,0,inlineBuffer.Length);
+        var keys=Keyboard.GetState();
+        bool composing=Editing,enter=keys.IsKeyDown(Keys.Enter);
+        bool ctrl=keys.IsKeyDown(Keys.LeftControl) || keys.IsKeyDown(Keys.RightControl);
+        string prefix=inlineBuffer[..inlineCaret],suffix=inlineBuffer[inlineCaret..];
+        string next=Main.GetInputText(prefix,allowMultiLine:true).Replace("\r\n","\n").Replace('\r','\n');
+        if(next!=prefix && !((composing || ImeOwnsKeys) && next.Length<prefix.Length && keys.IsKeyDown(Keys.Back)))
+        {
+            inlineBuffer=next+suffix;inlineCaret=next.Length;inlineBlink=0;
+        }
+        if(imeState.Consume(composing || Editing,Main.inputTextEnter || ctrl && enter && !inlinePrevEnter,
+            enter,ImeTextEntryState.CommittedNonAscii(prefix,next)))
+        {
+            if(ctrl)inlineSavePending=true;
+            else{inlineBuffer=inlineBuffer.Insert(inlineCaret,"\n");inlineCaret++;inlineBlink=0;}
+        }
+        inlinePrevEnter=enter;
+    }
+
+    private Vector2 GetTextWorldPos(PlannerTextAnnotation item, Dictionary<string, PlannerNode> nodeMap)
+    {
+        Vector2 raw = draggingTextId == item.Id ? dragTextPreviewPos : new Vector2(item.X, item.Y);
+        if (item.BoundNodeId is not null && nodeMap.TryGetValue(item.BoundNodeId, out PlannerNode? owner))
+            return GetNodeEffectiveWorldPos(owner) + raw;
+        return raw;
+    }
+
+    private Rectangle GetTextScreenBounds(PlannerTextAnnotation item, Dictionary<string, PlannerNode> nodeMap, Rectangle canvas, out string[] lines, out float fontScale)
+    {
+        fontScale = Math.Clamp(0.76f * item.Scale * viewZoom, 0.44f, 1.80f);
+        bool editingThis = inlineEditFreeTextId == item.Id;
+        string raw = editingThis ? inlineBuffer : item.Text;
+        string preedit = editingThis ? (Ime.CompositionString ?? "") : "";
+        if (editingThis)
+        {
+            int c = Math.Clamp(inlineCaret, 0, raw.Length);
+            raw = raw[..c] + preedit + raw[c..];
+        }
+        string content = string.IsNullOrEmpty(raw)
+            ? (editingThis ? " " : " ")
+            : raw.Replace("\\r\\n", "\n").Replace("\\n", "\n").Replace("\r\n", "\n").Replace('\r', '\n');
+        lines = content.Split('\n');
+        float maxW = editingThis ? 60f : 24f;
+        foreach (string line in lines)
+        {
+            float w = VanillaWikiTheme.MeasureText(line, fontScale).X;
+            if (w > maxW) maxW = w;
+        }
+        float lineH = Math.Max(14f, VanillaWikiTheme.MeasureText("测A", fontScale).Y + 2f);
+        float totalH = Math.Max(lineH, lines.Length * lineH);
+        Vector2 screen = WorldToScreen(GetTextWorldPos(item, nodeMap), canvas);
+        return new Rectangle((int)Math.Round(screen.X - 4), (int)Math.Round(screen.Y - 3), (int)Math.Ceiling(maxW + 14), (int)Math.Ceiling(totalH + 6));
+    }
+
+    private Rectangle GetPureNoteScreenBounds(PlannerNode node, Rectangle canvas, out string[] lines, out float fontScale)
+    {
+        fontScale = Math.Clamp(0.70f * viewZoom, 0.42f, 1.30f);
+        bool editingThis = inlineEditNoteNodeId == node.Id;
+        var (cw, _, _, _) = GetCardMetrics();
+        float wrapW = Math.Max(90f, (cw * GetSafeNodeScale(node) - 8f) * viewZoom);
+        string raw = editingThis ? inlineBuffer : (node.Note ?? "");
+        if (editingThis)
+        {
+            string preedit = Ime.CompositionString ?? "";
+            int c = Math.Clamp(inlineCaret, 0, raw.Length);
+            raw = raw[..c] + preedit + raw[c..];
+        }
+        string normalized = raw.Replace("\\r\\n", "\n").Replace("\\n", "\n").Replace("\r\n", "\n").Replace('\r', '\n');
+        if (editingThis)
+        {
+            lines = normalized.Split('\n');
+        }
+        else
+        {
+            List<string> wrapped = [];
+            foreach (string para in normalized.Split('\n'))
+            {
+                if (string.IsNullOrEmpty(para)) wrapped.Add("");
+                else wrapped.AddRange(AdventureLayout.Wrap(para, wrapW, fontScale));
+            }
+            lines = wrapped.Count > 0 ? wrapped.ToArray() : [""];
+        }
+        float maxW = editingThis ? 60f : 24f;
+        foreach (string line in lines)
+        {
+            float w = VanillaWikiTheme.MeasureText(line, fontScale).X;
+            if (w > maxW) maxW = w;
+        }
+        float lineH = Math.Max(13f, VanillaWikiTheme.MeasureText("测A", fontScale).Y + 2f);
+        float totalH = Math.Max(lineH, lines.Length * lineH);
+        Vector2 nodeWorld = GetNodeEffectiveWorldPos(node);
+        Vector2 offset = draggingNoteNodeId == node.Id ? dragNotePreviewOffset : new Vector2(node.NoteOffsetX, node.NoteOffsetY);
+        Vector2 screen = WorldToScreen(nodeWorld + offset, canvas);
+        return new Rectangle((int)Math.Round(screen.X - 3), (int)Math.Round(screen.Y - 2), (int)Math.Ceiling(maxW + 12), (int)Math.Ceiling(totalH + 4));
+    }
+
+    private void DrawInlineCaretInLines(SpriteBatch sb, Rectangle bounds, string[] lines, float fontScale, float lineH, int padX, int padY)
+    {
+        if ((inlineBlink / 26) % 2 != 0) return;
+        int caretWithPreedit = Math.Clamp(inlineCaret, 0, inlineBuffer.Length) + (Ime.CompositionString?.Length ?? 0);
+        int cursor = 0;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            int end = cursor + lines[i].Length;
+            if (caretWithPreedit >= cursor && caretWithPreedit <= end)
+            {
+                int col = Math.Clamp(caretWithPreedit - cursor, 0, lines[i].Length);
+                float cx = bounds.X + padX + VanillaWikiTheme.MeasureText(lines[i][..col], fontScale).X;
+                float cy = bounds.Y + padY + i * lineH;
+                sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle((int)Math.Round(cx), (int)Math.Round(cy), 2, Math.Max(12, (int)lineH - 2)), VanillaWikiTheme.AccentGold);
+                return;
+            }
+            cursor = end + 1;
+        }
+    }
+
+    private PlannerTextAnnotation? FindHitFreeText(PlannerBoard board, Dictionary<string, PlannerNode> nodeMap, Rectangle canvas, Point mouse)
+    {
+        var texts = board.Texts;
+        if (texts is null || texts.Count == 0) return null;
+        for (int i = texts.Count - 1; i >= 0; i--)
+        {
+            if (GetTextScreenBounds(texts[i], nodeMap, canvas, out _, out _).Contains(mouse))
+                return texts[i];
+        }
+        return null;
+    }
+
+    private void HandleToolModeHotkeys()
+    {
+        KeyboardState kb = Keyboard.GetState();
+        bool ctrl = kb.IsKeyDown(Keys.LeftControl) || kb.IsKeyDown(Keys.RightControl);
+        bool kV = kb.IsKeyDown(Keys.V);
+        bool kP = kb.IsKeyDown(Keys.P);
+        bool kE = kb.IsKeyDown(Keys.E);
+        bool kT = kb.IsKeyDown(Keys.T);
+        bool kF = kb.IsKeyDown(Keys.F);
+
+        if (!IsAnyInputFocused && !contextMenuOpen && !ctrl)
+        {
+            if (kV && !prevV) { toolMode = CanvasToolMode.Select; activeStrokePoints = null; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage("切换工具：选择 / 拖拽 (V)"); }
+            else if (kP && !prevP) { toolMode = CanvasToolMode.Pen; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage("切换工具：画笔 (P) · 左键绘画，右键或 V 返回选择"); }
+            else if (kE && !prevE) { toolMode = CanvasToolMode.Eraser; activeStrokePoints = null; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage("切换工具：橡皮擦 (E) · 支持整线/圆形区域擦除"); }
+            else if (kT && !prevT) { toolMode = CanvasToolMode.Text; activeStrokePoints = null; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage("切换工具：原地插入文本 (T) · 点击画布任意位置直接打字"); }
+            else if (kF && !prevF) { highlightFrontier = !highlightFrontier; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage(highlightFrontier ? "已开启「高亮可推进前沿」：脉动金框标出当前可立即执行的节点！" : "已关闭前沿高亮。"); }
+        }
+
+        prevV = kV; prevP = kP; prevE = kE; prevT = kT; prevF = kF;
+    }
+
+    private bool HandleToolDockAndCanvasTools(
+        GameTime gameTime,
+        PlannerBoard board,
+        Dictionary<string, PlannerNode> nodeMap,
+        Rectangle canvas,
+        Point mouse,
+        bool inCanvas,
+        bool leftDown, bool leftPressed, bool leftReleased,
+        bool rightPressed)
+    {
+        if (facade is null) return false;
+
+        if (IsInlineEditingText)
+        {
+            UpdateInlineTextInput(gameTime, leftPressed, rightPressed, mouse);
+            return true;
+        }
+
+        // 1. Click inside floating tool dock
+        if (leftPressed && toolDockRect.Contains(mouse))
+        {
+            for (int i = toolDockZones.Count - 1; i >= 0; i--)
+            {
+                if (toolDockZones[i].Rect.Contains(mouse))
+                {
+                    toolDockZones[i].OnClick();
+                    return true;
+                }
+            }
+            return true;
+        }
+        if (toolDockRect.Contains(mouse))
+            return false;
+
+        // 2. Active Text tool: click anywhere in canvas to start direct in-place typing (no popup box!)
+        if (toolMode == CanvasToolMode.Text)
+        {
+            if (rightPressed) { toolMode = CanvasToolMode.Select; onStatusMessage("已切回选择模式。"); return true; }
+            if (leftPressed && inCanvas)
+            {
+                PlannerNode? hitNode = FindHitNode(board, canvas, mouse);
+                CreateFreeTextAt(ScreenToWorld(Main.MouseScreen, canvas), hitNode?.Id);
+                return true;
+            }
+            return inCanvas && (leftDown || leftPressed);
+        }
+
+        // 3. Active Pen tool
+        if (toolMode == CanvasToolMode.Pen)
+        {
+            if (rightPressed) { activeStrokePoints = null; toolMode = CanvasToolMode.Select; onStatusMessage("已切回选择模式。"); return true; }
+            if (leftPressed && inCanvas)
+            {
+                Vector2 wp = ScreenToWorld(Main.MouseScreen, canvas);
+                activeStrokePoints = [new PlannerStrokePoint(wp.X, wp.Y), new PlannerStrokePoint(wp.X, wp.Y)];
+                return true;
+            }
+            if (activeStrokePoints is not null && leftDown)
+            {
+                Vector2 wp = ScreenToWorld(Main.MouseScreen, canvas);
+                if (penStyle == PlannerStrokeStyle.Freehand)
+                {
+                    var last = activeStrokePoints[^1];
+                    if (Vector2.DistanceSquared(new Vector2(last.X, last.Y), wp) >= 9f)
+                        activeStrokePoints.Add(new PlannerStrokePoint(wp.X, wp.Y));
+                }
+                else
+                {
+                    activeStrokePoints[^1] = new PlannerStrokePoint(wp.X, wp.Y);
+                }
+                return true;
+            }
+            if (activeStrokePoints is not null && leftReleased)
+            {
+                if (activeStrokePoints.Count >= 2)
+                {
+                    facade.Planner.AddStroke(new PlannerStroke
+                    {
+                        Style = penStyle,
+                        ColorHex = penColorHex,
+                        Thickness = penThickness,
+                        Points = activeStrokePoints
+                    });
+                }
+                activeStrokePoints = null;
+                return true;
+            }
+            return false;
+        }
+
+        // 4. Active Eraser tool (Whole-Stroke OR Circular Area erase)
+        if (toolMode == CanvasToolMode.Eraser)
+        {
+            if (rightPressed) { erasingDrag = false; toolMode = CanvasToolMode.Select; onStatusMessage("已切回选择模式。"); return true; }
+            if (leftPressed && inCanvas) { erasingDrag = true; erasedAnyInDrag = false; }
+            if (erasingDrag && leftDown && inCanvas)
+            {
+                ApplyEraserAt(board, ScreenToWorld(Main.MouseScreen, canvas));
+                return true;
+            }
+            if (erasingDrag && leftReleased)
+            {
+                erasingDrag = false;
+                if (erasedAnyInDrag) SoundEngine.PlaySound(SoundID.MenuTick);
+                return true;
+            }
+            return false;
+        }
+
+        // 5. Select mode: dragging / double-clicking free text annotations
+        if (draggingTextId is not null)
+        {
+            if (leftDown)
+            {
+                Vector2 curW = ScreenToWorld(Main.MouseScreen, canvas);
+                dragTextPreviewPos = dragTextInitialPos + (curW - dragTextStartMouseWorld);
+                return true;
+            }
+            if (leftReleased)
+            {
+                string id = draggingTextId;
+                draggingTextId = null;
+                facade.Planner.UpdateText(id, x: dragTextPreviewPos.X, y: dragTextPreviewPos.Y);
+                return true;
+            }
+        }
+
+        if (leftPressed && inCanvas && linkingFromNodeId is null && pasteNodes is null && draggingMaterialBlock is null)
+        {
+            if (FindHitFreeText(board, nodeMap, canvas, mouse) is { } hitText)
+            {
+                double now = gameTime.TotalGameTime.TotalSeconds;
+                if (lastClickedTextId == hitText.Id && now - lastTextClickTime < 0.35)
+                {
+                    lastClickedTextId = null;
+                    OpenFreeTextEditor(hitText);
+                    return true;
+                }
+                lastClickedTextId = hitText.Id;
+                lastTextClickTime = now;
+                draggingTextId = hitText.Id;
+                dragTextStartMouseWorld = ScreenToWorld(Main.MouseScreen, canvas);
+                dragTextInitialPos = new Vector2(hitText.X, hitText.Y);
+                dragTextPreviewPos = dragTextInitialPos;
+                return true;
+            }
+        }
+
+        if (rightPressed && inCanvas && linkingFromNodeId is null && pasteNodes is null && draggingMaterialBlock is null)
+        {
+            if (FindHitFreeText(board, nodeMap, canvas, mouse) is { } hitText)
+            {
+                OpenFreeTextContextMenu(hitText, board, nodeMap, Main.MouseScreen);
+                SoundEngine.PlaySound(SoundID.MenuTick);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void OpenFreeTextContextMenu(PlannerTextAnnotation item, PlannerBoard board, Dictionary<string, PlannerNode> nodeMap, Vector2 screenPos)
+    {
+        if (facade is null) return;
+        contextMenuItems.Clear();
+        contextMenuItems.Add(new MenuAction("✎ 原地编辑文本", () => OpenFreeTextEditor(item)));
+        foreach (var (name, hex, _) in TextColorPresets)
+        {
+            string capturedHex = hex;
+            string mark = string.Equals(item.ColorHex, hex, StringComparison.OrdinalIgnoreCase) ? "● " : "○ ";
+            contextMenuItems.Add(new MenuAction($"{mark}换色：{name}", () => facade.Planner.UpdateText(item.Id, colorHex: capturedHex)));
+        }
+        contextMenuItems.Add(new MenuAction("A+ 放大字号", () => facade.Planner.UpdateText(item.Id, scale: Math.Clamp(item.Scale + 0.15f, 0.6f, 2.4f))));
+        contextMenuItems.Add(new MenuAction("A- 缩小字号", () => facade.Planner.UpdateText(item.Id, scale: Math.Clamp(item.Scale - 0.15f, 0.6f, 2.4f))));
+        if (item.BoundNodeId is not null)
+        {
+            contextMenuItems.Add(new MenuAction("🔓 解除节点绑定（变为独立文本）", () =>
+            {
+                Vector2 abs = GetTextWorldPos(item, nodeMap);
+                facade.Planner.UpdateText(item.Id, x: abs.X, y: abs.Y, clearBinding: true);
+                onStatusMessage("已解除文本绑定，现可独立摆放。");
+            }));
+        }
+        else if (board.Nodes.Count > 0)
+        {
+            Vector2 pos = new(item.X, item.Y);
+            PlannerNode nearest = board.Nodes.OrderBy(n => Vector2.DistanceSquared(new Vector2(n.X, n.Y), pos)).First();
+            contextMenuItems.Add(new MenuAction($"🔗 绑定到最近节点「{nearest.Title}」", () =>
+            {
+                facade.Planner.UpdateText(item.Id, x: item.X - nearest.X, y: item.Y - nearest.Y, boundNodeId: nearest.Id);
+                onStatusMessage($"已绑定到「{nearest.Title}」，拖动节点时文字自动随动。");
+            }));
+        }
+        contextMenuItems.Add(new MenuAction("🗑 删除此文本", () =>
+        {
+            facade.Planner.RemoveText(item.Id);
+            onStatusMessage("已删除画布文本。");
+        }));
+        contextMenuPos = screenPos;
+        contextMenuOpen = true;
+    }
+
+    private void ApplyEraserAt(PlannerBoard board, Vector2 worldPt)
+    {
+        if (facade is null || board.Strokes is null || board.Strokes.Count == 0)
+            return;
+        float r = eraserMode == EraserMode.WholeStroke ? Math.Max(12f, 14f / Math.Max(0.25f, viewZoom)) : eraserRadiusWorld;
+
+        if (eraserMode == EraserMode.WholeStroke)
+        {
+            foreach (PlannerStroke s in board.Strokes)
+            {
+                for (int i = 0; i < s.Points.Count - 1; i++)
+                {
+                    Vector2 a = new(s.Points[i].X, s.Points[i].Y);
+                    Vector2 b = new(s.Points[i + 1].X, s.Points[i + 1].Y);
+                    if (DistanceToSegment(worldPt, a, b) <= r)
+                    {
+                        facade.Planner.RemoveStroke(s.Id);
+                        erasedAnyInDrag = true;
+                        return;
+                    }
+                }
+            }
+        }
+        else
+        {
+            float rSq = r * r;
+            bool changed = false;
+            var nextStrokes = new List<PlannerStroke>(board.Strokes.Count);
+            foreach (PlannerStroke s in board.Strokes)
+            {
+                if (s.Style != PlannerStrokeStyle.Freehand || s.Points.Count <= 2)
+                {
+                    bool hit = false;
+                    for (int i = 0; i < s.Points.Count - 1; i++)
+                    {
+                        if (DistanceToSegment(worldPt, new Vector2(s.Points[i].X, s.Points[i].Y), new Vector2(s.Points[i + 1].X, s.Points[i + 1].Y)) <= r)
+                        {
+                            hit = true;
+                            break;
+                        }
+                    }
+                    if (hit) changed = true;
+                    else nextStrokes.Add(s);
+                }
+                else
+                {
+                    List<PlannerStrokePoint> curRun = [];
+                    bool touched = false;
+                    foreach (var pt in s.Points)
+                    {
+                        if (Vector2.DistanceSquared(new Vector2(pt.X, pt.Y), worldPt) <= rSq)
+                        {
+                            touched = true;
+                            if (curRun.Count >= 2)
+                                nextStrokes.Add(new PlannerStroke { Style = s.Style, ColorHex = s.ColorHex, Thickness = s.Thickness, Points = curRun });
+                            curRun = [];
+                        }
+                        else
+                        {
+                            curRun.Add(pt);
+                        }
+                    }
+                    if (!touched) nextStrokes.Add(s);
+                    else
+                    {
+                        changed = true;
+                        if (curRun.Count >= 2)
+                            nextStrokes.Add(new PlannerStroke { Style = s.Style, ColorHex = s.ColorHex, Thickness = s.Thickness, Points = curRun });
+                    }
+                }
+            }
+            if (changed)
+            {
+                facade.Planner.ReplaceStrokes(nextStrokes);
+                erasedAnyInDrag = true;
+            }
+        }
+    }
+
+    private void DrawStrokesAndFreeTexts(SpriteBatch sb, Texture2D px, PlannerBoard board, Dictionary<string, PlannerNode> nodeMap, Rectangle canvas, Point mouse)
+    {
+        PollInlineImeInDraw();
+
+        // 1. Saved strokes + active live stroke
+        if (board.Strokes is not null)
+        {
+            foreach (PlannerStroke s in board.Strokes)
+                DrawStroke(sb, px, s.Points, s.Style, VanillaWikiTheme.ParseHexColor(s.ColorHex, VanillaWikiTheme.AccentGold), s.Thickness, canvas);
+        }
+        if (activeStrokePoints is not null && activeStrokePoints.Count >= 2)
+            DrawStroke(sb, px, activeStrokePoints, penStyle, VanillaWikiTheme.ParseHexColor(penColorHex, VanillaWikiTheme.AccentGold), penThickness, canvas);
+
+        // 2. Pure borderless free text annotations (with direct in-place caret when editing!)
+        if (board.Texts is not null && viewZoom >= LodZoomThreshold * 0.8f)
+        {
+            foreach (PlannerTextAnnotation item in board.Texts)
+            {
+                bool editingThis = inlineEditFreeTextId == item.Id;
+                Rectangle tr = GetTextScreenBounds(item, nodeMap, canvas, out string[] lines, out float fs);
+                if (editingThis) inlineLastRect = tr;
+                if (!tr.Intersects(canvas))
+                    continue;
+                bool hover = !IsInlineEditingText && toolMode == CanvasToolMode.Select && canvas.Contains(mouse) && tr.Contains(mouse) && !contextMenuOpen;
+                if (hover || draggingTextId == item.Id)
+                    VanillaWikiTheme.DrawVanillaBox(sb, tr, new Color(24, 34, 68) * 0.30f, VanillaWikiTheme.AccentGold * 0.55f);
+
+                Color col = VanillaWikiTheme.ParseHexColor(item.ColorHex, VanillaWikiTheme.TextPrimary);
+                float lineH = Math.Max(14f, VanillaWikiTheme.MeasureText("测A", fs).Y + 2f);
+                for (int i = 0; i < lines.Length; i++)
+                    VanillaWikiTheme.DrawBorderedText(sb, lines[i], new Vector2(tr.X + 4, tr.Y + 3 + i * lineH), col, fs);
+
+                if (editingThis)
+                    DrawInlineCaretInLines(sb, tr, lines, fs, lineH, 4, 3);
+            }
+        }
+
+        // 3. Eraser circular preview cursor
+        if (toolMode == CanvasToolMode.Eraser && eraserMode == EraserMode.CircleArea && canvas.Contains(mouse))
+        {
+            float sr = Math.Max(6f, eraserRadiusWorld * viewZoom);
+            int segs = 24;
+            Vector2 center = new(mouse.X, mouse.Y);
+            for (int i = 0; i < segs; i++)
+            {
+                float a0 = i * MathHelper.TwoPi / segs;
+                float a1 = (i + 1) * MathHelper.TwoPi / segs;
+                Vector2 p0 = center + new Vector2(MathF.Cos(a0), MathF.Sin(a0)) * sr;
+                Vector2 p1 = center + new Vector2(MathF.Cos(a1), MathF.Sin(a1)) * sr;
+                DrawConnection(sb, px, p0, p1, new Color(255, 130, 130) * 0.85f, 1.5f, arrow: false);
+            }
+        }
+    }
+
+    private void DrawStroke(SpriteBatch sb, Texture2D px, IReadOnlyList<PlannerStrokePoint> pts, PlannerStrokeStyle style, Color col, float thickness, Rectangle canvas)
+    {
+        if (pts.Count < 2) return;
+        float thick = Math.Clamp(thickness * Math.Max(0.6f, viewZoom), 1.4f, 8f);
+        if (style == PlannerStrokeStyle.Freehand)
+        {
+            for (int i = 0; i < pts.Count - 1; i++)
+            {
+                Vector2 a = WorldToScreen(new Vector2(pts[i].X, pts[i].Y), canvas);
+                Vector2 b = WorldToScreen(new Vector2(pts[i + 1].X, pts[i + 1].Y), canvas);
+                DrawConnection(sb, px, a, b, col, thick, arrow: false);
+            }
+            return;
+        }
+
+        Vector2 start = WorldToScreen(new Vector2(pts[0].X, pts[0].Y), canvas);
+        Vector2 end = WorldToScreen(new Vector2(pts[^1].X, pts[^1].Y), canvas);
+        if (style is PlannerStrokeStyle.Line or PlannerStrokeStyle.Arrow)
+        {
+            DrawConnection(sb, px, start, end, col, thick, arrow: style == PlannerStrokeStyle.Arrow);
+            return;
+        }
+
+        Vector2 diff = end - start;
+        float len = diff.Length();
+        if (len < 2f) return;
+        Vector2 dir = diff / len;
+        float dashLen = style == PlannerStrokeStyle.Dashed ? Math.Max(8f, 12f * viewZoom) : Math.Max(2.5f, 3.5f * viewZoom);
+        float gapLen = style == PlannerStrokeStyle.Dashed ? Math.Max(5f, 7f * viewZoom) : Math.Max(5f, 7f * viewZoom);
+        for (float d = 0f; d < len; d += dashLen + gapLen)
+        {
+            float dEnd = Math.Min(len, d + dashLen);
+            DrawConnection(sb, px, start + dir * d, start + dir * dEnd, col, thick, arrow: false);
+        }
+    }
+
+    private void ToggleSelectedRecipeTree(string nodeId)
+    {
+        if (facade?.Planner is not PlannerService ps)
+            return;
+        var (_, _, msg) = ps.ToggleNodeRecipeTree(nodeId);
+        GetCachedBoard(out var visibleNodes);
+        selectedNodeIds.RemoveWhere(id=>!visibleNodes.ContainsKey(id));
+        if(selectedNodeId!=null && !visibleNodes.ContainsKey(selectedNodeId))selectedNodeId=nodeId;
+        if(quickInspector!=null && !visibleNodes.ContainsKey(quickInspector.NodeId))CloseQuickInspector();
+        SoundEngine.PlaySound(SoundID.MenuTick);
+        onStatusMessage(msg);
+    }
+
+    private void DrawFloatingToolDock(SpriteBatch sb, Rectangle canvas, Point mouse)
+    {
+        toolDockZones.Clear();
+        int dockH = 30;
+        int extraW = toolMode == CanvasToolMode.Pen ? 348 : (toolMode == CanvasToolMode.Eraser ? 186 : 0);
+        int mpExtra = WikiMultiplayerSync.CanOfferShare ? 68 : 0;
+        int baseW = 382 + mpExtra;
+        int totalW = Math.Min(canvas.Width - 16, baseW + extraW);
+        toolDockRect = new Rectangle(canvas.X + 10, canvas.Bottom - dockH - 10, totalW, dockH);
+
+        VanillaWikiTheme.DrawShadow(sb, toolDockRect, spread: 4, alpha: 0.30f);
+        VanillaWikiTheme.DrawVanillaBox(sb, toolDockRect, VanillaWikiTheme.HeaderBg * 0.96f, VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder);
+
+        int x = toolDockRect.X + 4;
+        int y = toolDockRect.Y + 4;
+        void AddToolBtn(string label, int w, bool active, Action onClick, string tip)
+        {
+            if (x + w > toolDockRect.Right - 4) return;
+            Rectangle r = new(x, y, w, 22);
+            bool h = r.Contains(mouse);
+            Color fill = active ? VanillaWikiTheme.CardSelected : (h ? VanillaWikiTheme.ButtonHover : VanillaWikiTheme.ButtonBg);
+            Color bd = active ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.WindowBorder;
+            VanillaWikiTheme.DrawVanillaBox(sb, r, fill, bd);
+            VanillaWikiTheme.DrawCenteredButtonText(sb, label, r, active || h ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, 0.66f);
+            toolDockZones.Add((r, onClick, tip));
+            x += w + 3;
+        }
+
+        AddToolBtn(WikiL10n.T("V选择", "V Sel"), 52, toolMode == CanvasToolMode.Select, () => { toolMode = CanvasToolMode.Select; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("选择 / 拖拽画布与节点 (快捷键 V)", "Select / pan canvas & nodes (V)"));
+        AddToolBtn(WikiL10n.T("P画笔", "P Pen"), 52, toolMode == CanvasToolMode.Pen, () => { toolMode = CanvasToolMode.Pen; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("自由绘画 / 虚线 / 箭头 (快捷键 P)", "Freehand / dashed / arrow pen (P)"));
+        AddToolBtn(WikiL10n.T("E橡皮", "E Era"), 52, toolMode == CanvasToolMode.Eraser, () => { toolMode = CanvasToolMode.Eraser; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("擦除笔迹：支持整线与圆形区域 (快捷键 E)", "Erase strokes: whole or circular area (E)"));
+        AddToolBtn(WikiL10n.T("T文本", "T Txt"), 52, toolMode == CanvasToolMode.Text, () => { toolMode = CanvasToolMode.Text; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("点击画布任意位置原地直接打字（支持中文输入法，右键换色）", "Click anywhere on canvas to type in place (right-click for color)"));
+        AddToolBtn(WikiL10n.T("✦前沿", "✦Next"), 58, highlightFrontier, () =>
+        {
+            highlightFrontier = !highlightFrontier;
+            SoundEngine.PlaySound(SoundID.MenuTick);
+            onStatusMessage(highlightFrontier
+                ? WikiL10n.T("已开启「高亮可推进前沿」：脉动金框标出当前可立即执行的节点！", "Frontier highlight ON: pulsing gold border marks actionable nodes!")
+                : WikiL10n.T("已关闭前沿高亮。", "Frontier highlight OFF."));
+        }, WikiL10n.T("高亮当前可立即推进的前沿节点（材料已齐 / 前置已完成，快捷键 F）", "Highlight actionable frontier nodes (craftable or ready, F)"));
+        bool treeExpanded = selectedNodeId != null && facade?.Planner is PlannerService psDock && psDock.IsRecipeTreeExpanded(selectedNodeId);
+        AddToolBtn(treeExpanded ? WikiL10n.T("▾收起树", "▾Fold") : WikiL10n.T("▸合成树", "▸Tree"), 66, treeExpanded, () =>
+        {
+            if (selectedNodeId == null)
+            {
+                SoundEngine.PlaySound(SoundID.MenuTick);
+                onStatusMessage(WikiL10n.T("请先单击选中画板上的物品节点，再点击开关展开/收起合成树。", "Select an item node first to toggle its crafting tree."));
+                return;
+            }
+            ToggleSelectedRecipeTree(selectedNodeId);
+        }, WikiL10n.T("一键开关选中节点的真实合成树（原地展开/收起，无需召唤 AI）", "Toggle crafting tree for selected node in place (expand/collapse)"));
+        if (WikiMultiplayerSync.CanOfferShare)
+        {
+            AddToolBtn(WikiL10n.T("⇄同步", "⇄Sync"), 58, false, () =>
+            {
+                if (facade is null) return;
+                string result = WikiMultiplayerSync.BroadcastBoard(GetCachedBoard(out _));
+                SoundEngine.PlaySound(SoundID.MenuTick);
+                onStatusMessage(result);
+            }, WikiL10n.T("联机专属：将当前规划板分享给同队队友（需加入同色队伍，单人不显示）", "Multiplayer only: share current board with teammates on the same team"));
+        }
+        x += 4;
+
+        if (toolMode == CanvasToolMode.Pen)
+        {
+            AddToolBtn(WikiL10n.T("自由", "Free"), 36, penStyle == PlannerStrokeStyle.Freehand, () => { penStyle = PlannerStrokeStyle.Freehand; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("自由手绘", "Freehand"));
+            AddToolBtn(WikiL10n.T("直线", "Line"), 36, penStyle == PlannerStrokeStyle.Line, () => { penStyle = PlannerStrokeStyle.Line; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("直线预设", "Line"));
+            AddToolBtn(WikiL10n.T("箭头", "Arrw"), 36, penStyle == PlannerStrokeStyle.Arrow, () => { penStyle = PlannerStrokeStyle.Arrow; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("箭头预设", "Arrow"));
+            AddToolBtn(WikiL10n.T("虚线", "Dash"), 36, penStyle == PlannerStrokeStyle.Dashed, () => { penStyle = PlannerStrokeStyle.Dashed; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("虚线预设", "Dashed"));
+            AddToolBtn(WikiL10n.T("点线", "Dot"), 36, penStyle == PlannerStrokeStyle.Dotted, () => { penStyle = PlannerStrokeStyle.Dotted; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("点线预设", "Dotted"));
+            foreach (var (hex, col) in PenPalette)
+            {
+                if (x + 18 > toolDockRect.Right - 4) break;
+                Rectangle sw = new(x, y + 3, 16, 16);
+                bool sel = string.Equals(penColorHex, hex, StringComparison.OrdinalIgnoreCase);
+                VanillaWikiTheme.DrawVanillaBox(sb, sw, col, sel ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.WindowBorder);
+                string captured = hex;
+                toolDockZones.Add((sw, () => { penColorHex = captured; SoundEngine.PlaySound(SoundID.MenuTick); }, "切换画笔颜色"));
+                x += 19;
+            }
+            AddToolBtn(penThickness <= 2f ? "细" : penThickness <= 3.2f ? "中" : "粗", 26, false, () =>
+            {
+                penThickness = penThickness <= 2f ? 2.8f : (penThickness <= 3.2f ? 4.4f : 1.6f);
+                SoundEngine.PlaySound(SoundID.MenuTick);
+            }, "切换画笔粗细（细 / 中 / 粗）");
+        }
+        else if (toolMode == CanvasToolMode.Eraser)
+        {
+            AddToolBtn("整线擦", 54, eraserMode == EraserMode.WholeStroke, () => { eraserMode = EraserMode.WholeStroke; SoundEngine.PlaySound(SoundID.MenuTick); }, "点击或划过即整条删除笔迹");
+            AddToolBtn("圆形擦", 54, eraserMode == EraserMode.CircleArea, () => { eraserMode = EraserMode.CircleArea; SoundEngine.PlaySound(SoundID.MenuTick); }, "按圆形范围精确擦断/清除笔迹");
+            if (eraserMode == EraserMode.CircleArea)
+            {
+                AddToolBtn(eraserRadiusWorld <= 18f ? "小" : eraserRadiusWorld <= 30f ? "中" : "大", 28, false, () =>
+                {
+                    eraserRadiusWorld = eraserRadiusWorld <= 18f ? 26f : (eraserRadiusWorld <= 30f ? 44f : 14f);
+                    SoundEngine.PlaySound(SoundID.MenuTick);
+                }, "切换圆形橡皮半径（小 / 中 / 大）");
+            }
+        }
+
+        if (toolDockRect.Contains(mouse))
+        {
+            for (int i = toolDockZones.Count - 1; i >= 0; i--)
+            {
+                if (toolDockZones[i].Rect.Contains(mouse) && !string.IsNullOrEmpty(toolDockZones[i].Tip))
+                {
+                    WikiHover.Offer(this, null, toolDockZones[i].Tip);
+                    break;
+                }
+            }
+        }
+    }
+}

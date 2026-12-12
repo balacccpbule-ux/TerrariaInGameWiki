@@ -1,0 +1,60 @@
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace TerrariaInGameWiki.UI;
+
+// Each portable surface owns its pending request and most recent answer.
+internal sealed class PortableChat(AiChatMode mode)
+{
+    private static readonly PortableChat minimal=new(AiChatMode.MinimalL),popup=new(AiChatMode.PlannerPopup),tab=new(AiChatMode.QuickTab);
+    internal static PortableChat For(AiChatMode mode)=>mode switch{AiChatMode.MinimalL=>minimal,AiChatMode.PlannerPopup=>popup,_=>tab};
+    private CancellationTokenSource? request;
+    private AiPlannerService? service;
+    internal AiConversationSession? Session {get;private set;}
+    internal int Revision {get;private set;}
+    internal string? Question {get;private set;}
+    internal string Status {get;private set;}="";
+    internal bool Working=>request!=null;
+
+    internal static void ResetAll(){minimal.Reset();popup.Reset();tab.Reset();}
+    internal void Reset()
+    {
+        var old=request;request=null;old?.Cancel();
+        service?.ClearPortable();service=null;Session=null;Question=null;Status="";Revision++;
+    }
+    internal bool Send(string text,string? displayText=null)
+    {
+        if(string.IsNullOrWhiteSpace(text) || !AdventureChat.Settings.AiEnabled || AdventureChat.Facade is not {} facade)return false;
+        Reset();
+        var ai=facade.ChatService.ForMode(mode);service=ai;
+        var source=new CancellationTokenSource();request=source;Question=displayText??text;Status=WikiL10n.T("正在查询…","Querying...");Revision++;
+        _=Run();return true;
+        async Task Run()
+        {
+            string status;
+            try
+            {
+                var result=await ai.ChatAsync(AdventureChat.Settings,text,mode,cancellationToken:source.Token).ConfigureAwait(false);
+                status=result.Success?"AI 已回复":result.ErrorMessage??"请求未完成。";
+            }
+            catch(OperationCanceledException){status="请求已取消。";}
+            catch(Exception){status="本轮请求未完成，请检查 AI 配置。";}
+            AdventureChat.Post(()=>{
+                if(ReferenceEquals(request,source)){request=null;Question=null;Status=status;Session=ai.ViewSession();Revision++;}
+                source.Dispose();
+            });
+        }
+    }
+    internal void Action(string id,bool? confirm)
+    {
+        if(service==null)return;
+        var result=confirm is bool execute?service.ResolveAgentConfirmation(id,execute):service.UndoAgentAction(id);
+        Status=result.Message;Session=service.ViewSession();Revision++;
+    }
+    internal void Apply(AiPlanProposal plan,bool board,bool todos)
+    {
+        if(service==null)return;
+        var result=service.ApplyProposal(plan,board,todos);Status=result.ErrorMessage??"方案已应用。";
+        Session=service.ViewSession();Revision++;
+    }
+}

@@ -1,0 +1,59 @@
+Keybinds: {
+	ToggleWiki.DisplayName: 打开或关闭百科
+	QuickSearch.DisplayName: 便携百科
+	InspectUnderCursor.DisplayName: 查询光标处的实体
+}
+
+Configs: {
+	WikiHotkeyConfig: {
+		DisplayName: 百科快捷键
+		Shortcuts: {
+			Label: 键盘快捷键
+			Tooltip: 点击键位后按新键即可保存。Esc 取消。若键位冲突，请选择其他键。
+		}
+	}
+
+	WikiClientConfig: {
+		DisplayName: 百科设置
+
+		ShowTodoHud: {
+			Label: 常驻显示边角待办
+			Tooltip: 待办默认整合在便携百科。开启后，游玩时屏幕边角也会显示置顶任务与持有量。
+		}
+
+		TodoHudScale: {
+			Label: 待办面板缩放
+			Tooltip: 调整边角待办面板的显示比例。
+		}
+
+		CombineWorldWorkstations: {
+			Label: 合成建议汇总各基地箱子
+			Tooltip: 单人模式下合并各基地制作站 60×60 格内的家园仓储。默认只统计当前工作区。容器附近须有连通住房墙，并有住宅或工坊设施。
+		}
+
+		AutoPauseInSingleplayer: {
+			Label: 单人模式自动暂停
+			Tooltip: 打开百科面板时暂停单人游戏。
+		}
+
+		EnableOnlineFallback: {
+			Label: 启用联网查询
+			Tooltip: 在线数据源可用时允许补查缺失词条。
+		}
+
+		ShowModContent: {
+			Label: 显示模组内容
+			Tooltip: 搜索结果中包含已加载模组的内容。
+		}
+
+		MaxHistoryEntries: {
+			Label: 历史记录上限
+			Tooltip: 设置前进和后退所保留的最大词条数。
+		}
+
+		DefaultPanelScale: {
+			Label: 面板缩放
+			Tooltip: 设置百科面板的初始缩放比例。
+		}
+	}
+}

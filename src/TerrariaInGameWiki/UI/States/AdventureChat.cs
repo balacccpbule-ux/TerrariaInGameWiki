@@ -1,0 +1,151 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace TerrariaInGameWiki.UI;
+
+// Views are transient. One world-bound controller owns the request and pumps completions on the game thread.
+internal static class AdventureChat
+{
+    private sealed class StageSink(Action<AiActivityStage> publish):IProgress<AiActivityStage>
+    { public void Report(AiActivityStage stage)=>publish(stage); }
+    private static readonly ConcurrentQueue<Action> pending=new();
+    private static CancellationTokenSource? cancellation;
+    private static long generation;
+    private static string? inFlight;
+    private static bool regenerating;
+    private static readonly Stopwatch clock=new();
+    internal static WikiFacade? Facade {get;private set;}
+    internal static AiPlannerSettings Settings {get;private set;}=new();
+    internal static AiConversationSession? Session {get;private set;}
+    internal static AiContextSnapshot? Snapshot {get;private set;}
+    internal static int Revision {get;private set;}
+    internal static string Notice {get;private set;}="";
+    internal static AiChatMode Mode {get;private set;}
+    internal static AiActivityStage Stage {get;private set;}
+    internal static bool Working=>cancellation!=null;
+    internal static string? PendingQuestion=>inFlight;
+    internal static DateTimeOffset ShowUntil {get;private set;}
+    private static long lastTool;
+    private static string toolLabel="正在查询百科…";
+    internal static string Status=>Stage switch {
+        AiActivityStage.CapturingContext=>"分析存档态势…",AiActivityStage.CompactingMemory=>"整理冒险记忆…",
+        AiActivityStage.UsingTool=>toolLabel,
+        AiActivityStage.Parsing=>"解析规划…",AiActivityStage.Thinking when lastTool!=0 && Stopwatch.GetElapsedTime(lastTool).TotalSeconds<0.7=>toolLabel,
+        AiActivityStage.Thinking=>$"思考规划中（{clock.Elapsed.TotalSeconds:F1}s）",
+        _=>Working?"准备请求…":Notice};
+    internal static void Bind(WikiFacade facade)
+    {
+        if(Facade!=null)Facade.AiPlanner.ToolProgress-=OnTool;
+        Facade=facade;facade.AiPlanner.ToolProgress+=OnTool;
+        try{Settings=facade.AiPlanner.LoadSettings();Refresh();}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
+        {Notice="AI 配置或会话无法读取。";Revision++;}
+    }
+    private static void OnTool(AiActivityProgress p){if(Working){Stage=p.Stage;toolLabel=p.DetailLabel;lastTool=Stopwatch.GetTimestamp();}}
+    internal static void AgentAction(string id,bool? confirm)
+    {
+        if(Facade==null)return;
+        var result=confirm is bool execute?Facade.AiPlanner.ResolveAgentConfirmation(id,execute):Facade.AiPlanner.UndoAgentAction(id);
+        Refresh();Notify(result.Message);
+    }
+    internal static void Clear()
+    {
+        PortableChat.ResetAll();
+        Cancel();Session=null;Snapshot=null;Notice="";ShowUntil=default;Revision++;
+    }
+    internal static void Refresh()
+    {
+        if(Facade is null)return;
+        Session=Facade.ChatService.ViewSession();Snapshot=Facade.AiPlanner.CaptureContext();Revision++;
+    }
+    internal static void Notify(string text){Notice=text;Revision++;}
+    internal static void Save(AiPlannerSettings settings,bool clear=false)
+    {
+        if(Facade is null)return;
+        var previous=Settings;
+        Facade.AiPlanner.SaveSettings(settings,clear);
+        Settings=Facade.AiPlanner.LoadSettings();Revision++;
+        SettingsChanged(previous);
+    }
+    private static void SettingsChanged(AiPlannerSettings previous)
+    {
+        if(!Settings.AiEnabled || previous.StoryPlayMode!=Settings.StoryPlayMode){PortableChat.ResetAll();Cancel();ShowUntil=default;return;}
+        if(!Working || Settings.ActivePersonaId==previous.ActivePersonaId)return;
+        if(inFlight!=null || regenerating)Send(inFlight??"",Mode,regenerating);
+        else Cancel();
+    }
+    internal static void ReloadSettings()
+    {
+        if(Facade==null)return;
+        var previous=Settings;Settings=Facade.AiPlanner.LoadSettings();Revision++;SettingsChanged(previous);
+    }
+    internal static void ChangeSession(Action<IAiPlannerService> change)
+    {
+        if(Facade is null)return; Cancel();change(Facade.AiPlanner);Notice="";Refresh();
+    }
+    internal static void Cancel()
+    {
+        generation++;var old=cancellation;cancellation=null;old?.Cancel();
+        inFlight=null;regenerating=false;Stage=AiActivityStage.Idle;clock.Reset();lastTool=0;
+    }
+    internal static void Post(Action action)=>pending.Enqueue(action);
+    internal static void Pump(){while(pending.TryDequeue(out var apply))apply();}
+    internal static bool Send(string text,AiChatMode mode,bool regenerate=false,bool compact=false,string? displayText=null)
+    {
+        if(mode!=AiChatMode.FullK)return !compact && !regenerate && PortableChat.For(mode).Send(text,displayText);
+        if(AiVisitPlayer.Current is {} visits && (!visits.CanUse || visits.Inviting))return false;
+        if(Facade is null || !Settings.AiEnabled || (!compact && !regenerate && string.IsNullOrWhiteSpace(text)))return false;
+        if(regenerate && inFlight is {} question){text=question;regenerate=false;}
+        Cancel();long seq=generation; Mode=mode;inFlight=compact||regenerate?null:text;regenerating=regenerate;
+        var cts=new CancellationTokenSource();cancellation=cts;ShowUntil=default;Notice="";clock.Restart();Revision++;
+        var progress=new StageSink(s=>pending.Enqueue(()=>{if(seq==generation && Working && s!=AiActivityStage.Idle)Stage=s;}));
+        _=Execute(Facade.AiPlanner);
+        return true;
+        async Task Execute(IAiPlannerService ai)
+        {
+            string result;
+            try
+            {
+                if(compact)
+                    result=await ai.CompactActiveSessionAsync(Settings,progress,cts.Token).ConfigureAwait(false)?"记忆已整理":"暂无可整理的早期对话，或本轮未能压缩。";
+                else
+                {
+                    var turn=await (regenerate?ai.RegenerateAsync(Settings,mode,progress,cts.Token):
+                        ai.ChatAsync(Settings,text,mode,progress,cts.Token)).ConfigureAwait(false);
+                    result=turn.Success?"AI 已回复":turn.ErrorMessage??"请求未完成。";
+                }
+            }
+            catch(OperationCanceledException){result="请求已中断。";}
+            catch(Exception){result="本轮请求未完成，请检查本地配置或会话。";}
+            pending.Enqueue(()=>{
+                if(seq==generation){cancellation=null;inFlight=null;regenerating=false;Stage=AiActivityStage.Idle;
+                    clock.Stop();Notice=result;ShowUntil=DateTimeOffset.UtcNow.AddSeconds(5);Refresh();}
+                cts.Dispose();
+            });
+        }
+    }
+    internal static event Action<AiChatMode,string,string[]>? ViewBoard;
+    internal static void Locate(AiChatMode source,string id,string[] nodes)=>ViewBoard?.Invoke(source,id,nodes);
+
+    internal static void Apply(AiPlanProposal plan,bool board,bool todos)
+    {
+        if(Facade is null)return;
+        var r=Facade.AiPlanner.ApplyProposal(plan,board,todos);
+        Notify(r.ErrorMessage??$"已落地 {r.CreatedNodeCount} 个规划节点、{r.CreatedTodoCount} 条待办。");Refresh();
+    }
+    internal static void Test(AiPlannerSettings settings)
+    {
+        if(Facade is null)return;
+        var ai=Facade.AiPlanner; Notify("正在测试连接…");
+        _=Run();
+        async Task Run()
+        {
+            string text;
+            try{var r=await ai.TestConnectionAsync(settings).ConfigureAwait(false);text=r.Message+"（"+r.ElapsedMilliseconds+" ms）";}
+            catch(Exception){text="连接测试失败。";}
+            pending.Enqueue(()=>Notify(text));
+        }
+    }
+}

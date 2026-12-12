@@ -1,0 +1,59 @@
+Keybinds: {
+	ToggleWiki.DisplayName: Open or close the Encyclopedia
+	QuickSearch.DisplayName: Open the Portable Encyclopedia
+	InspectUnderCursor.DisplayName: Inspect under cursor
+}
+
+Configs: {
+	WikiHotkeyConfig: {
+		DisplayName: Wiki key bindings
+		Shortcuts: {
+			Label: Keyboard shortcuts
+			Tooltip: Click a binding and press a key to save. Esc cancels. Choose a free key to avoid conflicts.
+		}
+	}
+
+	WikiClientConfig: {
+		DisplayName: Wiki preferences
+
+		ShowTodoHud: {
+			Label: Keep pinned tasks on screen
+			Tooltip: View tasks in the Portable Encyclopedia. Enable this to also show pinned tasks and item counts in the corner during play.
+		}
+
+		TodoHudScale: {
+			Label: Task HUD scale
+			Tooltip: Adjust the size of the pinned task display.
+		}
+
+		CombineWorldWorkstations: {
+			Label: Combine storage across crafting bases
+			Tooltip: In single player, combine home storage within 60-by-60 tiles of stations across bases. By default use the current workshop. Storage needs connected housing walls and nearby residential or workshop facilities.
+		}
+
+		AutoPauseInSingleplayer: {
+			Label: Pause in single player
+			Tooltip: Pause the game while the Wiki is open.
+		}
+
+		EnableOnlineFallback: {
+			Label: Online fallback
+			Tooltip: Allow the Wiki to use an online provider when available.
+		}
+
+		ShowModContent: {
+			Label: Show mod content
+			Tooltip: Include loaded mods in search results.
+		}
+
+		MaxHistoryEntries: {
+			Label: History size
+			Tooltip: Maximum number of pages kept in the navigation history.
+		}
+
+		DefaultPanelScale: {
+			Label: Panel scale
+			Tooltip: Initial scale of the Wiki panel.
+		}
+	}
+}

@@ -1,0 +1,10 @@
+Terraria 中文 Wiki 离线节选
+
+zh_vanilla_full.json.gz 中源自 Terraria 中文 Wiki 的文字及其改编内容，作者为各页面的 Terraria 中文 Wiki 贡献者，按知识共享署名—非商业性使用—相同方式共享 4.0 国际许可协议提供。
+https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans
+
+来源：https://terraria.wiki.gg/zh/
+各词条的 source.wikiUrl 指向原页，source.version 为原页修订号。页面历史可查询贡献者名单。游戏内的“来源与许可”也列出修订链接。
+语言转换表来自 https://terraria.wiki.gg/zh/wiki/Module:Tr/db.json ，具体修订记录在构建快照清单中。
+
+此版本对来源文字做了节选、清洗、模板展开、结构化排版、链接转换与游戏实体对齐。源站页面可能涉及不同游戏版本；实时配方、属性和掉落以当前游戏加载的内容为准。
