@@ -87,8 +87,19 @@ public sealed class WikiInputPlayer : ModPlayer
         var facade=WikiFacade.Instance;
         if(facade is null || PlayerInput.CurrentlyRebinding || Main.inFancyUI || Main.ingameOptionsWindow || Main.drawingPlayerChat || Main.editSign ||
             Main.editChest || UI.WikiTextField.Active!=null || Main.CurrentInputTextTakerOverride is not null) return;
-        if(WikiKeybinds.ToggleWiki?.JustPressed==true) facade.RequestToggle();
-        if(WikiKeybinds.QuickSearch?.JustPressed==true) facade.RequestQuickSearch();
-        if(WikiKeybinds.InspectUnderCursor?.JustPressed==true) facade.RequestInspect();
+        bool toggle=WikiKeybinds.ToggleWiki?.JustPressed==true;
+        bool quick=WikiKeybinds.QuickSearch?.JustPressed==true;
+        bool inspect=WikiKeybinds.InspectUnderCursor?.JustPressed==true;
+        if(!toggle && !quick && !inspect)return;
+        var ui=ModContent.GetInstance<UI.WikiUISystem>();
+        if(inspect && WikiFieldNote.IsNote(Main.HoverItem))
+        {
+            ui.ReadFieldNote();
+            return;
+        }
+        ui.CloseFieldNote();
+        if(toggle)facade.RequestToggle();
+        if(quick)facade.RequestQuickSearch();
+        if(inspect)facade.RequestInspect();
     }
 }

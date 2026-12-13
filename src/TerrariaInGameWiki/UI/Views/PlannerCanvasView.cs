@@ -34,15 +34,14 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     public int SizeTier
     {
         get => sizeTier;
-        set => sizeTier = Math.Clamp(value, 1, 3);
+        set
+        {
+            sizeTier = Math.Clamp(value, 1, 3);
+            if (facade?.Planner is PlannerService planner) planner.CardTier = sizeTier;
+        }
     }
 
-    private (float W, float H, float StepX, float StepY) GetCardMetrics() => sizeTier switch
-    {
-        1 => (148f, 54f, 182f, 92f),
-        3 => (242f, 86f, 282f, 134f),
-        _ => (192f, 68f, 230f, 114f)
-    };
+    private (float W, float H, float StepX, float StepY) GetCardMetrics() => PlannerLayout.Metrics(sizeTier);
 
     private static float GetSafeNodeScale(PlannerNode node) =>
         float.IsFinite(node.Scale) && node.Scale > 0.01f ? Math.Clamp(node.Scale, 0.65f, 1.80f) : 1f;
@@ -251,7 +250,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         addBlankBtn.Top.Set(y, 0f); addBlankBtn.Width.Set(82f, 0f); addBlankBtn.Height.Set(30f, 0f);
         Append(addBlankBtn);
 
-        relayoutBtn = new ToolbarBtn("⊞ 均匀重排", "按父子层级与并列分支均匀重新分布当前画板中的所有树", RelayoutCurrentBoardUniform);
+        relayoutBtn = new ToolbarBtn("⊞ 均匀重排", "沿当前主要方向按层级重排整张画板，紫色表示共享材料的额外连线", RelayoutCurrentBoardUniform);
         relayoutBtn.Top.Set(y, 0f); relayoutBtn.Width.Set(86f, 0f); relayoutBtn.Height.Set(30f, 0f);
         Append(relayoutBtn);
 
@@ -306,6 +305,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         if (facade is not null)
             facade.Planner.Changed -= SyncViewportFromBoard;
         facade = wikiFacade;cachedBoard=null;cachedNodeMap=null;
+        if (facade.Planner is PlannerService planner) planner.CardTier = sizeTier;
         facade.Planner.Changed += SyncViewportFromBoard;
         SyncViewportFromBoard();
     }
@@ -336,6 +336,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         pasteNodes = subgraph.Nodes;
         pasteEdges = subgraph.Edges;
         pasteOffsets = subgraph.RelativeOffsets;
+        previewRoutes = null;
         onStatusMessage($"选位粘贴模式：移动鼠标预览 2D 分支树，左键点击画布放置（共 {subgraph.Nodes.Count} 节点），右键/Esc 取消。");
     }
 
@@ -344,6 +345,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         pasteNodes = null;
         pasteEdges = null;
         pasteOffsets = null;
+        previewRoutes = null;
     }
 
     public void RelayoutCurrentBoardUniform()
@@ -354,29 +356,12 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         if (board.Nodes.Count == 0)
             return;
 
-        var (cw, ch, stepX, stepY) = GetCardMetrics();
-        float maxScale = board.Nodes.Max(GetSafeNodeScale);
-        float effW = cw * maxScale;
-        float effH = ch * maxScale;
-        float effStepX = effW + (stepX - cw);
-        float effStepY = effH + (stepY - ch);
-
-        var keys = board.Nodes.Select(n => n.Id).ToList();
-        var keySet = new HashSet<string>(keys);
-        var arrowEdges = board.Edges
-            .Where(e => e.Style == PlannerEdgeStyle.Arrow && e.FromNodeId != e.ToNodeId && keySet.Contains(e.FromNodeId) && keySet.Contains(e.ToNodeId))
-            .Select(e => (e.FromNodeId, e.ToNodeId))
-            .ToList();
-
-        IReadOnlyDictionary<string, (float X, float Y)> layout = facade.Planner.ComputeUniformTreeLayout(keys, arrowEdges, effW, effH, effStepX, effStepY, topDown: true);
-        var batch = new Dictionary<string, (float X, float Y)>(layout.Count);
-        foreach (var (id, pos) in layout)
-            batch[id] = (pos.X + 80f, pos.Y + 80f);
-
-        facade.Planner.MoveNodes(batch);
+        var (cw, ch, _, _) = GetCardMetrics();
+        bool vertical = PlannerRoutes.PreferVertical(board, cw, ch);
+        facade.Planner.RelayoutBoardUniform(vertical);
         FitAllNodes();
         SoundEngine.PlaySound(SoundID.MenuTick);
-        onStatusMessage($"已按 {sizeTier} 级框体与最大缩放外框原子均匀重排全部 {board.Nodes.Count} 个节点！");
+        onStatusMessage($"已按材料层级重排 {board.Nodes.Count} 个节点，Ctrl+Z 可撤销。");
     }
 
     private void CloseMenusAndPopups()
@@ -865,12 +850,21 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             Math.Max(14, (int)Math.Round(ch * s * viewZoom)));
     }
 
+    private Vector2 NoteOffset(PlannerNode node)
+    {
+        // The default starts six units below a medium card. Keep that gap on
+        // other card sizes, but leave individually placed notes where they are.
+        if (node.NoteOffsetX == 0f && node.NoteOffsetY == 74f)
+            return new Vector2(0f, GetCardMetrics().H * GetSafeNodeScale(node) + 6f);
+        return new Vector2(node.NoteOffsetX, node.NoteOffsetY);
+    }
+
     private Rectangle GetNoteScreenRect(PlannerNode node, Rectangle canvas)
     {
         Vector2 nodeWorld = GetNodeEffectiveWorldPos(node);
         Vector2 offset = draggingNoteNodeId == node.Id
             ? dragNotePreviewOffset
-            : new Vector2(node.NoteOffsetX, node.NoteOffsetY);
+            : NoteOffset(node);
         Vector2 screen = WorldToScreen(nodeWorld + offset, canvas);
         return new Rectangle(
             (int)Math.Round(screen.X),
@@ -1014,7 +1008,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                 {
                     if (sizeTier != tier)
                     {
-                        sizeTier = tier;
+                        SizeTier = tier;
                         OnSizeTierChanged?.Invoke(sizeTier);
                         SoundEngine.PlaySound(SoundID.MenuTick);
                         onStatusMessage($"规划板卡片尺寸已切换为 {sizeTier} 级。");
@@ -1157,7 +1151,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             }
             if(!leftDown)waitPlacementRelease=false;
             if (!waitPlacementRelease && leftPressed && inCanvas && FindHitNode(board,canvas,mouse)==null &&
-                FindHitNote(board,canvas,mouse)==null && FindHitEdge(board,nodeMap,canvas,mouse)==null)
+                FindHitNote(board,canvas,mouse)==null && FindHitEdge(board,canvas,mouse)==null)
             {
                 Vector2 dropWorld = ScreenToWorld(Main.MouseScreen, canvas);
                 var (cw,ch,_,_)=GetCardMetrics();
@@ -1235,7 +1229,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                     selectedNodeId = hitNode.Id;
                     OpenNodeContextMenu(hitNode, Main.MouseScreen);
                 }
-                else if (FindHitEdge(board, nodeMap, canvas, mouse) is PlannerEdge hitEdge)
+                else if (FindHitEdge(board, canvas, mouse) is PlannerEdge hitEdge)
                 {
                     OpenEdgeContextMenu(hitEdge, Main.MouseScreen);
                 }
@@ -1356,7 +1350,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                     selectedNodeId = hitNoteOwner.Id;
                     draggingNoteNodeId = hitNoteOwner.Id;
                     dragNoteStartMouseWorld = ScreenToWorld(Main.MouseScreen, canvas);
-                    dragNoteInitialOffset = new Vector2(hitNoteOwner.NoteOffsetX, hitNoteOwner.NoteOffsetY);
+                    dragNoteInitialOffset = NoteOffset(hitNoteOwner);
                     dragNotePreviewOffset = dragNoteInitialOffset;
                 }
             }
@@ -1618,81 +1612,6 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         return null;
     }
 
-    private PlannerEdge? FindHitEdge(PlannerBoard board, Dictionary<string, PlannerNode> nodeMap, Rectangle canvas, Point mouse)
-    {
-        Vector2 p = new(mouse.X, mouse.Y);
-        var busGroups = BuildOrthogonalBusGroups(board, nodeMap, canvas);
-        var busEdgeIds = new HashSet<string>();
-
-        foreach (var group in busGroups)
-        {
-            foreach (var item in group.Items)
-            {
-                busEdgeIds.Add(item.Edge.Id);
-                Vector2 childTop = new(item.ChildRect.Center.X, item.ChildRect.Top);
-                Vector2 childBus = new(item.ChildRect.Center.X, group.BusY);
-                Vector2 parentBus = new(group.ParentRect.Center.X, group.BusY);
-                Vector2 parentBot = new(group.ParentRect.Center.X, group.ParentRect.Bottom);
-                if (DistanceToSegment(p, childTop, childBus) <= 9f ||
-                    DistanceToSegment(p, childBus, parentBus) <= 9f ||
-                    DistanceToSegment(p, parentBus, parentBot) <= 9f)
-                {
-                    return item.Edge;
-                }
-            }
-        }
-
-        foreach (PlannerEdge edge in board.Edges)
-        {
-            if (busEdgeIds.Contains(edge.Id))
-                continue;
-            if (!nodeMap.TryGetValue(edge.FromNodeId, out PlannerNode? from) ||
-                !nodeMap.TryGetValue(edge.ToNodeId, out PlannerNode? to))
-                continue;
-            (Vector2 a, Vector2 b) = GetSmartEdgeEndpoints(GetNodeScreenRect(from, canvas), GetNodeScreenRect(to, canvas));
-            if (DistanceToSegment(p, a, b) <= 9f)
-                return edge;
-        }
-        return null;
-    }
-
-    private sealed record BusGroupItem(PlannerEdge Edge, PlannerNode Child, Rectangle ChildRect);
-    private sealed record BusGroup(PlannerNode Parent, Rectangle ParentRect, float BusY, List<BusGroupItem> Items);
-
-    private List<BusGroup> BuildOrthogonalBusGroups(PlannerBoard board, Dictionary<string, PlannerNode> nodeMap, Rectangle canvas)
-    {
-        var byParent = new Dictionary<string, List<BusGroupItem>>();
-        foreach (PlannerEdge edge in board.Edges)
-        {
-            if (edge.Style != PlannerEdgeStyle.Arrow)
-                continue;
-            if (!nodeMap.TryGetValue(edge.FromNodeId, out PlannerNode? from) ||
-                !nodeMap.TryGetValue(edge.ToNodeId, out PlannerNode? to))
-                continue;
-            Rectangle rChild = GetNodeScreenRect(from, canvas);
-            Rectangle rParent = GetNodeScreenRect(to, canvas);
-            if (rChild.Top < rParent.Bottom + 10)
-                continue;
-            if (!byParent.TryGetValue(to.Id, out var list))
-            {
-                list = [];
-                byParent[to.Id] = list;
-            }
-            list.Add(new BusGroupItem(edge, from, rChild));
-        }
-
-        var result = new List<BusGroup>(byParent.Count);
-        foreach (var (parentId, items) in byParent)
-        {
-            PlannerNode parent = nodeMap[parentId];
-            Rectangle pr = GetNodeScreenRect(parent, canvas);
-            int minChildTop = items.Min(i => i.ChildRect.Top);
-            float rawMid = (pr.Bottom + minChildTop) * 0.5f;
-            float busY = Math.Clamp(rawMid, pr.Bottom + 8f, Math.Max(pr.Bottom + 8f, minChildTop - 6f));
-            result.Add(new BusGroup(parent, pr, busY, items));
-        }
-        return result;
-    }
 
     private static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
     {
@@ -1889,7 +1808,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         Point mouse = Main.MouseScreen.ToPoint();
         bool isLodBirdEye = viewZoom < LodZoomThreshold;
 
-        // 1. Draw crisp 1x1-source connections (Orthogonal tree-trunk bus for top-down Arrows + smart direct lines for Plain/custom layouts)
+        // 1. Draw crisp 1x1-source connections (world-space routes shared with hit testing and previews)
         bool allowEdgeHover = !contextMenuOpen && entityPicker is null && nodeEditor is null && boardRenamer is null && (quickInspector is null || !quickInspector.ContainsScreenPoint(mouse));
         PlannerNode? preHoveredNode = (allowEdgeHover && canvas.Contains(mouse) && draggingNodeId is null) ? FindHitNode(board, canvas, mouse) : null;
         HashSet<string>? highlightChain = preHoveredNode is not null && board.Edges.Count > 0 ? CollectConnectedChain(board, preHoveredNode.Id) : null;
@@ -1909,75 +1828,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             }
         }
 
-        var busGroups = BuildOrthogonalBusGroups(board, nodeMap, canvas);
-        var busEdgeIds = new HashSet<string>();
-        Vector2 mouseVec = new(mouse.X, mouse.Y);
-
-        foreach (BusGroup group in busGroups)
-        {
-            float parentCX = group.ParentRect.Center.X;
-            float minX = parentCX;
-            float maxX = parentCX;
-            bool anyHover = false;
-            bool allDone = true;
-
-            foreach (BusGroupItem item in group.Items)
-            {
-                busEdgeIds.Add(item.Edge.Id);
-                float cx = item.ChildRect.Center.X;
-                if (cx < minX) minX = cx;
-                if (cx > maxX) maxX = cx;
-                if (item.Child.Status != PlannerNodeStatus.Done) allDone = false;
-
-                Vector2 cTop = new(cx, item.ChildRect.Top);
-                Vector2 cBus = new(cx, group.BusY);
-                bool segHover = allowEdgeHover && DistanceToSegment(mouseVec, cTop, cBus) <= 9f;
-                if (segHover) anyHover = true;
-
-                Color segCol = segHover
-                    ? VanillaWikiTheme.AccentGold
-                    : (item.Child.Status == PlannerNodeStatus.Done
-                        ? new Color(112, 232, 152)
-                        : (group.Parent.Status == PlannerNodeStatus.InProgress ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.LinkColor * 0.9f));
-                float segThick = Math.Clamp((segHover ? 3.5f : 2.3f) * Math.Max(0.75f, viewZoom), 1.6f, 4.0f);
-                DrawConnection(spriteBatch, px, cTop, cBus, segCol, segThick, arrow: false);
-            }
-
-            Vector2 busLeft = new(minX, group.BusY);
-            Vector2 busRight = new(maxX, group.BusY);
-            Vector2 trunkStart = new(parentCX, group.BusY);
-            Vector2 trunkEnd = new(parentCX, group.ParentRect.Bottom + 1);
-            if (allowEdgeHover && (DistanceToSegment(mouseVec, busLeft, busRight) <= 9f || DistanceToSegment(mouseVec, trunkStart, trunkEnd) <= 9f))
-                anyHover = true;
-
-            Color trunkCol = anyHover
-                ? VanillaWikiTheme.AccentGold
-                : (allDone
-                    ? new Color(112, 232, 152)
-                    : (group.Parent.Status == PlannerNodeStatus.InProgress ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.LinkColor * 0.92f));
-            float trunkThick = Math.Clamp((anyHover ? 3.5f : 2.4f) * Math.Max(0.75f, viewZoom), 1.6f, 4.2f);
-            if (maxX - minX >= 2f)
-                DrawConnection(spriteBatch, px, busLeft, busRight, trunkCol, trunkThick, arrow: false);
-            DrawConnection(spriteBatch, px, trunkStart, trunkEnd, trunkCol, trunkThick, arrow: true);
-        }
-
-        foreach (PlannerEdge edge in board.Edges)
-        {
-            if (busEdgeIds.Contains(edge.Id))
-                continue;
-            if (!nodeMap.TryGetValue(edge.FromNodeId, out PlannerNode? from) ||
-                !nodeMap.TryGetValue(edge.ToNodeId, out PlannerNode? to))
-                continue;
-            (Vector2 start, Vector2 end) = GetSmartEdgeEndpoints(GetNodeScreenRect(from, canvas), GetNodeScreenRect(to, canvas));
-            bool edgeHover = allowEdgeHover && DistanceToSegment(mouseVec, start, end) <= 9f;
-            Color edgeCol = edgeHover
-                ? VanillaWikiTheme.AccentGold
-                : (from.Status == PlannerNodeStatus.Done
-                    ? new Color(112, 232, 152)
-                    : (to.Status == PlannerNodeStatus.InProgress ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.LinkColor * 0.9f));
-            float thickness = Math.Clamp((edgeHover ? 3.5f : 2.4f) * Math.Max(0.75f, viewZoom), 1.6f, 4.2f);
-            DrawConnection(spriteBatch, px, start, end, edgeCol, thickness, edge.Style == PlannerEdgeStyle.Arrow);
-        }
+        DrawBoardRoutes(spriteBatch, px, board, nodeMap, canvas, mouse, allowEdgeHover, highlightChain);
 
         // Preview line while connecting
         if (linkingFromNodeId is not null && nodeMap.TryGetValue(linkingFromNodeId, out PlannerNode? src))
@@ -2158,17 +2009,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                 Vector2 sc = WorldToScreen(new Vector2(baseX + rel.X, baseY + rel.Y), canvas);
                 ghostRects[pNodes[i].LocalKey] = new Rectangle((int)sc.X, (int)sc.Y, (int)(cw * viewZoom), (int)(ch * viewZoom));
             }
-            if (pasteEdges is { } pEdges)
-            {
-                foreach (PlannerImportEdge e in pEdges)
-                {
-                    if (ghostRects.TryGetValue(e.FromKey, out Rectangle rf) && ghostRects.TryGetValue(e.ToKey, out Rectangle rt))
-                    {
-                        (Vector2 s, Vector2 t) = GetSmartEdgeEndpoints(rf, rt);
-                        DrawConnection(spriteBatch, px, s, t, VanillaWikiTheme.AccentGold * 0.85f, 2.2f, e.Style == PlannerEdgeStyle.Arrow);
-                    }
-                }
-            }
+            DrawPasteRoutes(spriteBatch, px, canvas, baseX, baseY);
             for (int i = 0; i < pNodes.Count; i++)
             {
                 Rectangle ghost = ghostRects[pNodes[i].LocalKey];
@@ -2315,14 +2156,14 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     {
         Vector2 diff = end - start;
         float len = diff.Length();
-        if (len < 2f)
+        if (len < 0.5f)
             return;
         float angle = MathF.Atan2(diff.Y, diff.X);
         sb.Draw(px, start, OnePixel, color, angle, new Vector2(0f, 0.5f), new Vector2(len, thickness), SpriteEffects.None, 0f);
 
         if (arrow)
         {
-            float headLen = Math.Min(11f, Math.Max(4f, len * 0.35f));
+            float headLen = Math.Min(len, Math.Clamp(len * 0.45f, 4f, 11f));
             sb.Draw(px, end, OnePixel, color, angle + 2.65f, new Vector2(0f, 0.5f), new Vector2(headLen, thickness), SpriteEffects.None, 0f);
             sb.Draw(px, end, OnePixel, color, angle - 2.65f, new Vector2(0f, 0.5f), new Vector2(headLen, thickness), SpriteEffects.None, 0f);
         }

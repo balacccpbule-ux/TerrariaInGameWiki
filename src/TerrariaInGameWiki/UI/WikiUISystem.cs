@@ -10,7 +10,7 @@ using Terraria.UI;
 
 namespace TerrariaInGameWiki.UI;
 
-public sealed class WikiUISystem : ModSystem
+public sealed partial class WikiUISystem : ModSystem
 {
     internal static bool ApplyingAgentPage {get;private set;}
     private AgentPage? lastNonChatPage;
@@ -36,13 +36,15 @@ public sealed class WikiUISystem : ModSystem
 
     internal void ObserveFullVisit()=>AiVisitPlayer.Current?.Observe(isOpen,isOpen && mainState?.ShowsChat==true && AdventureChat.Settings.AiEnabled,AiVisitPlayer.Now);
     private static long FullWait=>AiVisitPlayer.Current?.WaitSeconds(AiVisitPlayer.Now)??0;
-    public bool IsWikiOpen => isOpen || isQuickOpen || isAiOpen;
+    public bool IsWikiOpen => readingNote || isOpen || isQuickOpen || isAiOpen;
 
     public override void Load()
     {
         if (Main.dedServ)
             return;
 
+        // UI labels are created here, before Mod.Load on some loaders.
+        WikiL10n.IsChineseProvider??=static ()=>RuntimeNames.Chinese;
         AdventureChat.ViewBoard+=ShowChatBoard;
         On_UserInterface.Update+=GuardOtherInterface;
         On_LegacyGameInterfaceLayer.DrawSelf+=GuardInventoryLayer;
@@ -136,6 +138,7 @@ public sealed class WikiUISystem : ModSystem
     {
         WikiTextField.Active?.Blur();
         CloseAiPlanner();
+        readingNote=false;
         agentEpoch=Guid.NewGuid().ToString("N");lastNonChatPage=null;mainState?.AgentTrailView.ClearTrail();
         AdventureChat.Clear();WikiHover.Clear();pointerCapture=null;inputFilter.Clear();shieldedUis.Clear();pointerShield.Clear();
         CloseWiki();
@@ -228,6 +231,27 @@ public sealed class WikiUISystem : ModSystem
             if(source==AiChatMode.MinimalL){OpenQuickSearch();quickState?.OpenAi();}
             else if(source==AiChatMode.PlannerPopup)OpenAiPlanner();
             else mainState.SwitchTab(source==AiChatMode.QuickTab?WikiMainUIState.MainTab.QuickAi:WikiMainUIState.MainTab.Ai);
+        });
+    }
+
+    internal void OpenHotkeyConfig()
+    {
+        if(Main.gameMenu || Main.inFancyUI || Main.ingameOptionsWindow)return;
+        bool fromNote=readingNote,inventory=Main.playerInventory;
+        var world=agentEpoch;
+        readingNote=false;
+        CloseQuickSearch();
+        CloseAiPlanner();
+        CloseWiki();
+        pointerCapture=null;
+        suppressInventoryFrames=0;
+        // tML owns the entire input surface until the native config page closes.
+        ModContent.GetInstance<WikiHotkeyConfig>().Open(onClose:()=>{
+            if(Main.gameMenu || world!=agentEpoch || Main.LocalPlayer.dead)return;
+            Main.playerInventory=inventory;
+            prevEscDown=Keyboard.GetState().IsKeyDown(Keys.Escape);
+            if(fromNote)ReadFieldNote();
+            else OpenWiki(false);
         });
     }
 
@@ -413,7 +437,7 @@ public sealed class WikiUISystem : ModSystem
     private readonly WikiInputFilter inputFilter=new();
     private readonly WikiPointerShield pointerShield=new();
     private readonly HashSet<UserInterface> shieldedUis=[];
-    private bool HitsWindow(Point p)=>
+    private bool HitsWindow(Point p)=>readingNote ||
         isOpen && mainState!=null && (mainState.IsMaximized || mainState.Bounds.Contains(p)) ||
         isQuickOpen && quickState?.Bounds.Contains(p)==true ||
         isAiOpen && aiState?.Bounds.Contains(p)==true ||
@@ -478,7 +502,7 @@ public sealed class WikiUISystem : ModSystem
         bool shielded=pointerShield.Update(hit,pressed);
         if(pressed && !shielded && WikiTextField.Active!=null)
             WikiTextField.Active.Blur();
-        bool typing=IsWikiOpen && (WikiTextField.Active!=null || mainState?.CapturingKey==true);
+        bool typing=IsWikiOpen && WikiTextField.Active!=null;
         var keys=PlayerInput.Triggers;
         inputFilter.Apply(keys.Current.KeyStatus,keys.JustPressed.KeyStatus,keys.JustReleased.KeyStatus,keys.Old.KeyStatus,shielded,typing);
         if(!shielded)shieldedUis.Clear();
@@ -512,7 +536,7 @@ public sealed class WikiUISystem : ModSystem
             Main.ingameOptionsWindow = savedOptionsWindow;
         }
 
-        if (!isOpen && !isQuickOpen && !isAiOpen)
+        if (!IsWikiOpen)
         {
             prevEscDown = Keyboard.GetState().IsKeyDown(Keys.Escape);
             return;
@@ -540,6 +564,7 @@ public sealed class WikiUISystem : ModSystem
 
     private void HandleLayeredEscapeClose()
     {
+        if(readingNote){readingNote=false;return;}
         if(WikiTextField.Active is {} input){input.CancelEditing();return;}
         if (isAiOpen)
         {
@@ -569,6 +594,7 @@ public sealed class WikiUISystem : ModSystem
     {
         return !Main.dedServ
             && !Main.gameMenu
+            && !Main.inFancyUI
             && !isOpen
             && !isQuickOpen
             && !isAiOpen
@@ -589,10 +615,15 @@ public sealed class WikiUISystem : ModSystem
         var observed=CaptureAgentPage();if(observed.Page is not ("ai" or "quick_ai" or "portable_ai" or "planner_popup"))lastNonChatPage=observed;
         ObserveFullVisit();WikiTextField.Active?.DeliverSubmit();
         AdventureChat.Pump();
+        if(readingNote)
+        {
+            UpdateFieldNote();
+            return;
+        }
         UpdateCapsule();
         if(ShouldShowTodoHud())todoHudInterface?.Update(gameTime);
 
-        if (!isOpen && !isQuickOpen && !isAiOpen)
+        if (!IsWikiOpen)
             return;
 
         if (suppressInventoryFrames > 0)
@@ -631,7 +662,7 @@ public sealed class WikiUISystem : ModSystem
     private UserInterface? ActiveInterface()=>isAiOpen && aiState!=null &&
         (aiState.CapturesMouse || aiState.Bounds.Contains(Main.MouseScreen.ToPoint()))?aiInterface:
         isQuickOpen?quickInterface:isOpen?wikiInterface:ShouldShowTodoHud()?todoHudInterface:null;
-    private bool ShowCapsule=>AdventureChat.Settings.AiEnabled && (AdventureChat.Working || AdventureChat.ShowUntil>DateTimeOffset.UtcNow)
+    private bool ShowCapsule=>!Main.inFancyUI && AdventureChat.Settings.AiEnabled && (AdventureChat.Working || AdventureChat.ShowUntil>DateTimeOffset.UtcNow)
         && !isAiOpen && !(isOpen && (mainState?.ShowsChat==true || mainState?.ShowsQuickAi==true)) && !(isQuickOpen && quickState?.ShowsAi==true);
     private static Rectangle CapsuleBounds()=>new(12,Math.Max(4,Main.screenHeight-68),212,30);
     private void UpdateCapsule()
@@ -663,6 +694,14 @@ public sealed class WikiUISystem : ModSystem
         if(isOpen)layers.Insert(cursor++,Layer("Main Panel",wikiInterface));
         if(isQuickOpen)layers.Insert(cursor++,Layer("Quick Search",quickInterface));
         if(isAiOpen)layers.Insert(cursor++,Layer("AI Planner",aiInterface));
+        if(readingNote)
+        {
+            layers.Insert(cursor,new LegacyGameInterfaceLayer("TerrariaInGameWiki: Field Note",()=>{
+                FieldNoteArt.Draw(Main.spriteBatch,Main.MouseScreen.ToPoint());
+                return true;
+            },InterfaceScaleType.UI));
+            return;
+        }
         if(!isOpen && !isQuickOpen && !isAiOpen && !ShouldShowTodoHud() && !ShowCapsule)return;
         layers.Insert(cursor,new LegacyGameInterfaceLayer("TerrariaInGameWiki: Activity and Tooltip",()=>{
             if(ShowCapsule)

@@ -486,7 +486,7 @@ internal sealed partial class PlannerCanvasView
         float lineH = Math.Max(13f, VanillaWikiTheme.MeasureText("测A", fontScale).Y + 2f);
         float totalH = Math.Max(lineH, lines.Length * lineH);
         Vector2 nodeWorld = GetNodeEffectiveWorldPos(node);
-        Vector2 offset = draggingNoteNodeId == node.Id ? dragNotePreviewOffset : new Vector2(node.NoteOffsetX, node.NoteOffsetY);
+        Vector2 offset = draggingNoteNodeId == node.Id ? dragNotePreviewOffset : NoteOffset(node);
         Vector2 screen = WorldToScreen(nodeWorld + offset, canvas);
         return new Rectangle((int)Math.Round(screen.X - 3), (int)Math.Round(screen.Y - 2), (int)Math.Ceiling(maxW + 12), (int)Math.Ceiling(totalH + 4));
     }

@@ -78,7 +78,6 @@ internal sealed class WikiMainUIState : UIState
     internal string PageName=>activeTab switch{MainTab.Wiki=>"encyclopedia",MainTab.Todo=>"todo",MainTab.Planner=>"planner",
         MainTab.Progression=>"progression",MainTab.Ai=>"ai",MainTab.QuickAi=>"quick_ai",MainTab.Settings=>"settings",_=>"encyclopedia"};
     internal string? DisplayedEntry=>currentEntry?.Id;
-    internal bool CapturingKey=>activeTab==MainTab.Settings && configPage.CapturingKey;
     internal bool ShowsChat=>activeTab==MainTab.Ai;
     internal bool ShowsQuickAi=>activeTab==MainTab.QuickAi;
     internal bool ShowsPlanner=>activeTab==MainTab.Planner;
@@ -125,7 +124,6 @@ internal sealed class WikiMainUIState : UIState
 
     public bool TryCancelTransientMode()
     {
-        if(CapturingKey){configPage.CancelKeyCapture();return true;}
         if (trailSidebar?.HasPendingGhost == true)
         {
             trailSidebar.CancelPendingGhost();

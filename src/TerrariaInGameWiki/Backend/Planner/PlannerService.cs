@@ -4,6 +4,7 @@ public sealed class PlannerService : IPlannerService
 {
     public const float ColumnSpacing=230f;
     public const float RowSpacing=114f;
+    internal int CardTier { get; set; }=2;
     private readonly IWikiRepository repo;
     private readonly TodoService todos;
     private readonly WorldDocument<PlannerWorkspace> store;
@@ -42,7 +43,7 @@ public sealed class PlannerService : IPlannerService
     internal PlannerWorkspace Snapshot()=>new(ActiveBoardId,store.Value.Boards.Select(CopyBoard).ToList());
     internal PlannerService Fork(TodoService workingTodos,PlannerWorkspace snapshot)
     {
-        var fork=new PlannerService("",repo,workingTodos);fork.store.UseMemory(snapshot);fork.trackHistory=false;return fork;
+        var fork=new PlannerService("",repo,workingTodos){CardTier=this.CardTier};fork.store.UseMemory(snapshot);fork.trackHistory=false;return fork;
     }
     internal void Adopt(PlannerWorkspace workspace){store.Adopt(workspace);undoStack.Clear();redoStack.Clear();Revision++;}
     internal void EnsureWritable(string world)=>store.EnsureWritable(world);
@@ -235,8 +236,8 @@ public sealed class PlannerService : IPlannerService
     public bool RelayoutBoardUniform(bool topDown=true,float originX=80f,float originY=80f)
     {
         var board=Board;
-        var offsets=PlannerLayout.Forest(board.Nodes,board.Edges,topDown);
-        var points=PlannerLayout.Place(offsets,[],topDown,originX,originY,automatic:true);
+        var offsets=PlannerLayout.Forest(board.Nodes,board.Edges,topDown,CardTier);
+        var points=PlannerLayout.Place(offsets,[],topDown,originX,originY,automatic:true,CardTier);
         var positions=new Dictionary<string,(float X,float Y)>(points.Length);
         for(int i=0;i<points.Length;i++) positions.Add(board.Nodes[i].Id,points[i]);
         return MoveNodes(positions);
@@ -430,8 +431,9 @@ public sealed class PlannerService : IPlannerService
                 throw new ArgumentException("导入连线包含无效端点、自环、重复边或未知样式。",nameof(edges));
             importedEdges.Add(new PlannerEdge(Guid.NewGuid().ToString("N"),from,to,edge.Label){Style=edge.Style});
         }
-        if(!explicitLayout) offsets=PlannerLayout.Forest(pasted,importedEdges,vertical);
-        var points=PlannerLayout.Place(offsets,board.Nodes,vertical,originX,originY,automatic:!explicitLayout);
+        if(!explicitLayout) offsets=PlannerLayout.Forest(pasted,importedEdges,vertical,CardTier);
+        var points=PlannerLayout.Place(offsets,board.Nodes,vertical,originX,originY,automatic:!explicitLayout,
+            tier:CardTier,hasNotes:pasted.Any(n=>!string.IsNullOrWhiteSpace(n.Note)));
         for(int i=0;i<points.Length;i++)
             pasted[i]=pasted[i] with {X=points[i].X,Y=points[i].Y};
         return (board with {Nodes=[..board.Nodes,..pasted],Edges=[..board.Edges,..importedEdges]},pasted);
@@ -513,8 +515,9 @@ public sealed class PlannerService : IPlannerService
             if(branch.Parent is {} parent)
                 edges.Add(new(Guid.NewGuid().ToString("N"),branch.Node.Id,parent.Node.Id,"原料"));
         }
-        var offsets=PlannerLayout.Forest(placed,edges,topDown:false);
-        var points=PlannerLayout.Place(offsets,Board.Nodes,false,originX,originY,automatic:true);
+        var offsets=PlannerLayout.Forest(placed,edges,topDown:false,CardTier);
+        var points=PlannerLayout.Place(offsets,Board.Nodes,false,originX,originY,automatic:true,
+            tier:CardTier,hasNotes:placed.Any(n=>!string.IsNullOrWhiteSpace(n.Note)));
         for(int i=0;i<placed.Count;i++) placed[i]=placed[i] with {X=points[i].X,Y=points[i].Y};
         Save(Board with { Nodes=[..Board.Nodes,..placed],Edges=[..Board.Edges,..edges] });
         return placed;
@@ -623,17 +626,27 @@ public sealed class PlannerService : IPlannerService
             if(tree[i].Parent is {} parent)
                 edges.Add(new(Guid.NewGuid().ToString("N"),tree[i].Node.Id,parent.Node.Id,"原料"));
         }
-        var offsets=PlannerLayout.Forest(placed,edges,topDown:false);
-        float dx=root.X-(float)offsets[0].X;
-        float dy=root.Y-(float)offsets[0].Y;
-        var addedNodes=new List<PlannerNode>(placed.Count-1);
-        for(int i=1;i<placed.Count;i++)
-            addedNodes.Add(placed[i] with { X=(float)offsets[i].X+dx, Y=(float)offsets[i].Y+dy });
-
         // Also enrich root's station note if it had no note yet
         var updatedRoot=string.IsNullOrWhiteSpace(root.Note)
             ? root with { SelectedRecipe=RecipeRoute.Key(selected), Note=RecipeRoute.Describe(repo,selected) }
             : root with { SelectedRecipe=root.SelectedRecipe??RecipeRoute.Key(selected) };
+        placed[0]=updatedRoot;
+        var link=board.Edges.Find(e=>e.Style==PlannerEdgeStyle.Arrow && e.FromNodeId==nodeId);
+        var product=link==null?null:board.Nodes.Find(n=>n.Id==link.ToNodeId);
+        bool topDown=false;
+        if(product!=null)
+        {
+            var (cardWidth,cardHeight,_,_)=PlannerLayout.Metrics(CardTier);
+            var siblings=board.Edges.Where(e=>e.Style==PlannerEdgeStyle.Arrow && e.ToNodeId==product.Id)
+                .Select(e=>e.FromNodeId).ToHashSet();
+            PlannerRoutes.Card Bounds(PlannerNode n)=>new(n.X,n.Y,cardWidth*n.Scale,cardHeight*n.Scale);
+            topDown=PlannerRoutes.TopDown(Bounds(product),board.Nodes.Where(n=>siblings.Contains(n.Id)).Select(Bounds));
+        }
+        var offsets=PlannerLayout.Forest(placed,edges,topDown,CardTier);
+        var points=PlannerLayout.ExpandAt(root,offsets,board.Nodes,topDown,CardTier);
+        var addedNodes=new List<PlannerNode>(placed.Count-1);
+        for(int i=1;i<placed.Count;i++)
+            addedNodes.Add(placed[i] with { X=points[i].X, Y=points[i].Y });
         var finalNodes=board.Nodes.Select(n=>n.Id==root.Id?updatedRoot with {RecipeCollapsed=false}:n).Concat(addedNodes).ToList();
         Save(board with { Nodes=finalNodes, Edges=[..board.Edges,..edges] });
         return (true,addedNodes.Count,WikiL10n.T($"已为「{root.Title}」展开合成树（新增 {addedNodes.Count} 个材料节点，Ctrl+Z 可撤销）。",$"Expanded recipe tree for \"{root.Title}\" (+{addedNodes.Count} nodes; Ctrl+Z to undo)."));

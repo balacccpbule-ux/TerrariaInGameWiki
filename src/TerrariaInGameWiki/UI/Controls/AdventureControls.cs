@@ -10,14 +10,16 @@ internal sealed class AdventureButton(string label,Action click) : UIElement
 {
     public string Label=label;
     internal bool Disabled {get;set;}
+    internal bool Selected {get;set;}
     public override void LeftClick(UIMouseEvent evt){base.LeftClick(evt);if(!Disabled && AdventureLayout.ContainsVisible(this,evt.MousePosition.ToPoint()))click();}
     protected override void DrawSelf(SpriteBatch sb)
     {
         var rect=GetDimensions().ToRectangle();
         bool hover=!Disabled && IsMouseHovering && rect.Contains(Main.MouseScreen.ToPoint());
-        VanillaWikiTheme.DrawVanillaBox(sb,rect,hover?VanillaWikiTheme.ButtonHover:VanillaWikiTheme.ButtonBg,
+        VanillaWikiTheme.DrawVanillaBox(sb,rect,Selected?VanillaWikiTheme.CardSelected:hover?VanillaWikiTheme.ButtonHover:VanillaWikiTheme.ButtonBg,
             hover?VanillaWikiTheme.AccentGold:VanillaWikiTheme.WindowBorder);
-        VanillaWikiTheme.DrawCenteredButtonText(sb,Label,rect,Disabled?VanillaWikiTheme.TextMuted:VanillaWikiTheme.TextPrimary,0.74f);
+        if(Selected)VanillaWikiTheme.DrawActiveUnderline(sb,rect,VanillaWikiTheme.AccentGold);
+        VanillaWikiTheme.DrawCenteredButtonText(sb,Label,rect,Disabled?VanillaWikiTheme.TextMuted:Selected?VanillaWikiTheme.AccentGold:VanillaWikiTheme.TextPrimary,0.74f);
     }
 }
 

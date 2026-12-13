@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.OS;
@@ -12,18 +11,19 @@ namespace TerrariaInGameWiki.UI;
 
 internal sealed class WikiSettingsView:UIElement
 {
-    private readonly UIList list=new(){ListPadding=5};
+    private enum Section { General, Connection, Persona, Limits, Translation }
+    private Section section;
+    private readonly List<AdventureButton> tabs=[];
+    // UIList's default sort can reorder rows whose CompareTo returns zero.
+    private readonly UIList list=new(){ListPadding=6,ManualSortMethod=static _=>{}};
     private readonly UIScrollbar scroll=new();
     private readonly Dictionary<string,VanillaSearchInput> fields=[];
     private readonly HashSet<string> dirty=[];
-    private bool locked=true,rebuild=true,wasFocused;
+    private bool locked=true,rebuild=true;
     private string? editingPersona;
     private DateTimeOffset editTime;
     private int lastWidth;
     private string notice="";
-    private WikiKeyboardEditor? keyboardEditor;
-    internal bool CapturingKey=>keyboardEditor?.Capturing==true;
-    internal void CancelKeyCapture()=>keyboardEditor?.Cancel();
     private AdventureButton? batchButton;
     private UIText? batchProgress;
     internal bool Focused=>fields.Values.Any(f=>f.Focused);
@@ -32,17 +32,31 @@ internal sealed class WikiSettingsView:UIElement
 
     internal WikiSettingsView()
     {
-        list.Width.Set(-40,1);list.Height.Set(-32,1);list.Top.Set(6,0);list.Left.Set(10,0);
-        scroll.Left.Set(-24,1);scroll.Height.Set(-38,1);scroll.Top.Set(8,0);
+        foreach(var page in Enum.GetValues<Section>())
+        {
+            var tab=new AdventureButton("",()=>Select(page));
+            tab.Top.Set(10,0);tab.Height.Set(34,0);Append(tab);tabs.Add(tab);
+        }
+        list.Width.Set(-43,1);list.Height.Set(-84,1);list.Top.Set(54,0);list.Left.Set(13,0);
+        scroll.Left.Set(-24,1);scroll.Height.Set(-84,1);scroll.Top.Set(54,0);
         Append(list);Append(scroll);list.SetScrollbar(scroll);
     }
     internal void Leave()
     {
-        keyboardEditor?.Cancel();
-        Commit();foreach(var f in fields.Values)f.Blur();
-        locked=true;wasFocused=false;dirty.Clear();editingPersona=null;rebuild=true;
+        Commit();
+        foreach(var f in fields.Values)f.Blur();
+        locked=true;dirty.Clear();editingPersona=null;rebuild=true;
     }
-    internal void Open(){locked=true;rebuild=true;notice="";}
+    internal void Open(){section=Section.General;scroll.ViewPosition=0;locked=true;rebuild=true;notice="";}
+    private void Select(Section page)
+    {
+        if(page==section)return;
+        Leave();section=page;notice="";scroll.ViewPosition=0;
+    }
+    private (string,Action) EditButton()=>(
+        locked?L("解锁编辑","Unlock editing"):L("完成编辑","Done"),
+        ()=>{if(!locked)Leave();else{locked=false;rebuild=true;notice="";}});
+
     private void Save(AiPlannerSettings s,bool clear=false)
     {
         AdventureChat.Save(s,clear);notice=L("已更新","Saved");
@@ -112,8 +126,8 @@ internal sealed class WikiSettingsView:UIElement
         if(change)
         {
             Save(s);
-            if(!dirty.Contains("key"))fields["key"].SetText(Settings.ApiKey,false);
-            if(!dirty.Contains("endpoint"))fields["endpoint"].SetText(Settings.EndpointUrl,false);
+            if(!dirty.Contains("key") && fields.TryGetValue("key",out var keyBox))keyBox.SetText(Settings.ApiKey,false);
+            if(!dirty.Contains("endpoint") && fields.TryGetValue("endpoint",out var endpointBox))endpointBox.SetText(Settings.EndpointUrl,false);
         }
         if(editingPersona!=null && dirty.Overlaps(new[]{"name","description","prompt"}) && Value("name").Length>0)
         {
@@ -161,35 +175,159 @@ internal sealed class WikiSettingsView:UIElement
 
     private void Build()
     {
-        foreach(var f in fields.Values)f.Blur();fields.Clear();list.Clear();var s=Settings;
+        foreach(var f in fields.Values)f.Blur();
+        fields.Clear();dirty.Clear();batchButton=null;batchProgress=null;
+        float position=scroll.ViewPosition;
+        list.Clear();
+        float stride=(lastWidth-20f)/tabs.Count;
+        for(int i=0;i<tabs.Count;i++)
+        {
+            tabs[i].Label=(Section)i switch {
+                Section.General=>L("常用","General"),
+                Section.Connection=>L("AI 连接","AI connection"),
+                Section.Persona=>L("向导角色","Personas"),
+                Section.Limits=>L("使用限制","Usage limits"),
+                _=>L("词条翻译","Translation")
+            };
+            tabs[i].Left.Set(13+i*stride,0);
+            tabs[i].Width.Set(stride-6,0);
+            tabs[i].Selected=i==(int)section;
+        }
+        switch(section)
+        {
+            case Section.General: General(Settings);break;
+            case Section.Connection: Connection(Settings);break;
+            case Section.Persona: Personas(Settings);break;
+            case Section.Limits: Limits();break;
+            case Section.Translation: Translation(Settings);break;
+        }
+        Recalculate();list.Recalculate();scroll.ViewPosition=position;
+    }
+
+    private void Option(string title,string hint,bool? enabled,Action run,string action="")
+    {
+        var row=new OptionRow(title,hint,enabled,()=>{run();rebuild=true;},action);
+        row.Width.Set(0,1);row.Height.Set(57,0);list.Add(row);
+    }
+
+    private sealed class OptionRow(string title,string hint,bool? enabled,Action run,string action):UIElement
+    {
+        public override void LeftClick(UIMouseEvent evt)
+        {
+            base.LeftClick(evt);
+            if(AdventureLayout.ContainsVisible(this,evt.MousePosition.ToPoint()))run();
+        }
+        protected override void DrawSelf(SpriteBatch sb)
+        {
+            var b=GetDimensions().ToRectangle();
+            VanillaWikiTheme.DrawVanillaBox(sb,b,IsMouseHovering?VanillaWikiTheme.CardHover:VanillaWikiTheme.CardAltBg,
+                IsMouseHovering?VanillaWikiTheme.LinkColor:VanillaWikiTheme.WindowBorder);
+            float titleScale=Math.Min(0.82f,(b.Width-158)/Math.Max(1f,VanillaWikiTheme.MeasureText(title,1).X));
+            VanillaWikiTheme.DrawBorderedText(sb,title,new(b.X+14,b.Y+6),VanillaWikiTheme.TextPrimary,titleScale);
+            float scale=Math.Min(0.7f,(b.Width-158)/Math.Max(1f,VanillaWikiTheme.MeasureText(hint,1).X));
+            VanillaWikiTheme.DrawBorderedText(sb,hint,new(b.X+14,b.Y+30),VanillaWikiTheme.TextSecondary,scale);
+            if(enabled is not bool on)
+            {
+                var button=new Rectangle(b.Right-122,b.Y+12,108,32);
+                VanillaWikiTheme.DrawVanillaBox(sb,button,VanillaWikiTheme.ButtonHover,VanillaWikiTheme.WindowBorder);
+                VanillaWikiTheme.DrawCenteredButtonText(sb,action,button,VanillaWikiTheme.AccentGold);
+                return;
+            }
+            var track=new Rectangle(b.Right-64,b.Y+16,50,25);
+            var label=new Rectangle(b.Right-121,b.Y+11,52,34);
+            var tint=on?new Color(143,245,199):VanillaWikiTheme.TextMuted;
+            VanillaWikiTheme.DrawCenteredButtonText(sb,on?L("开启","On"):L("关闭","Off"),label,tint);
+            VanillaWikiTheme.DrawVanillaBox(sb,track,on?new Color(32,123,112):VanillaWikiTheme.InputBg,VanillaWikiTheme.WindowBorder);
+            VanillaWikiTheme.DrawVanillaBox(sb,new Rectangle(track.X+(on?28:4),track.Y+4,18,17),tint,VanillaWikiTheme.WindowBorder);
+        }
+    }
+
+    private void General(AiPlannerSettings s)
+    {
         var config=ModContent.GetInstance<WikiClientConfig>();
-        keyboardEditor=new WikiKeyboardEditor();list.Add(keyboardEditor);
-        Buttons(
-            (s.AiEnabled?L("AI 助手：开","AI Guide: ON"):L("AI 助手：关","AI Guide: OFF"),()=>{Save(Settings with {AiEnabled=!Settings.AiEnabled});rebuild=true;}),
-            (s.StoryPlayMode?L("剧情防剧透：开","Spoiler Guard: ON"):L("剧情防剧透：关","Spoiler Guard: OFF"),()=>{Save(Settings with {StoryPlayMode=!Settings.StoryPlayMode});rebuild=true;}),
-            (config.ShowTodoHud?L("边角待办：开","Todo HUD: ON"):L("边角待办：关","Todo HUD: OFF"),()=>{
-                bool prior=config.ShowTodoHud;
-                try{
-                    var save=typeof(ModConfig).Assembly.GetType("Terraria.ModLoader.Config.ConfigManager")!.GetMethod("Save",
-                        BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic,null,[typeof(ModConfig)],null)!;
-                    config.ShowTodoHud=!prior;save.Invoke(null,[config]);notice=L("已更新","Saved");
-                }catch(Exception){config.ShowTodoHud=prior;notice=L("未能保存边角待办设置。","Failed to save Todo HUD setting.");}
-                rebuild=true;}));
-        Text(L(
-            "剧情防剧透按当前世界进度给建议，避免提前透露后续 Boss 与世界变化。击败月球领主后自动解除，也可手动关闭。",
-            "Spoiler Guard tailors advice to your current world progression and avoids spoiling later bosses. Automatically unlocks after Moon Lord."));
-        Buttons(
-            (locked?L("已锁定 · 解锁编辑","Locked · Unlock Edit"):L("编辑中 · 锁定","Editing · Lock"),()=>{if(!locked)Leave();else{locked=false;rebuild=true;}}),
-            (L("测试连接","Test Connection"),()=>{Commit();if(dirty.Count>0){notice=L("请先完成当前编辑。","Finish editing first.");return;}AdventureChat.Test(Settings);notice="";}),
-            (L("从剪贴板导入","Import Clipboard"),ImportFromClipboard),
-            (L("导出模板","Export JSON"),ExportToClipboard));
-        Text(L(
-            "支持一键从剪贴板导入 JSON、.env（如 OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY）、端点 URL 或常见 API Key。",
-            "One-click import from clipboard: JSON, .env lines (OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, etc.), endpoint URL, or raw API key."));
-        Buttons(
-            (s.FullDeepThinking?L("完整 AI · 深度思考：开","Full AI · Deep Thinking: ON"):L("完整 AI · 深度思考：关","Full AI · Deep Thinking: OFF"),()=>{Save(Settings with {FullDeepThinking=!Settings.FullDeepThinking});rebuild=true;}),
-            (s.FullWebSearch?L("完整 AI · 联网搜索：开","Full AI · Web Search: ON"):L("完整 AI · 联网搜索：关","Full AI · Web Search: OFF"),()=>{Save(Settings with {FullWebSearch=!Settings.FullWebSearch});rebuild=true;}),
-            (s.AutoTranslateWiki?L("自动实时翻译：开","Auto-Translate: ON"):L("自动实时翻译：关","Auto-Translate: OFF"),()=>{Save(Settings with {AutoTranslateWiki=!Settings.AutoTranslateWiki});rebuild=true;}));
+        string wiki=WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),quick=WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)),
+            inspect=WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor));
+        Option(L("百科快捷键","Key bindings"),L($"[{wiki}] 打开百科     [{quick}] 便携速查     [{inspect}] 光标查词",
+            $"[{wiki}] Wiki     [{quick}] Quick search     [{inspect}] Inspect"),null,()=>ModContent.GetInstance<WikiUISystem>().OpenHotkeyConfig(),L("修改键位","Edit keys"));
+        Option(L("边角待办","Pinned tasks"),L("在屏幕边角显示置顶任务和材料持有量。","Show pinned tasks and material counts while playing."),
+            config.ShowTodoHud,()=>{
+                var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(config);
+                pending.ShowTodoHud=!config.ShowTodoHud;
+                try{notice=config.SaveChanges(pending)==ConfigSaveResult.Success?L("已更新","Saved"):L("未能保存待办设置。","Could not save HUD settings.");}
+                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){notice=L("未能保存待办设置。","Could not save HUD settings.");}
+            });
+        Option(L("AI 助手","AI guide"),L("启用完整助手和快速问答。服务商和密钥可在「AI 连接」中设置。","Enable full and quick AI. Set your provider and key in AI connection."),
+            s.AiEnabled,()=>Save(Settings with {AiEnabled=!s.AiEnabled}));
+        Option(L("剧情防剧透","Spoiler guard"),L("按当前进度给出建议，击败月球领主后自动解除。","Keep advice within your current progression until Moon Lord falls."),
+            s.StoryPlayMode,()=>Save(Settings with {StoryPlayMode=!s.StoryPlayMode}));
+        Option(L("深度思考","Deep thinking"),L("让完整助手用更多时间分析复杂问题。","Give the full guide more time to reason through complex questions."),
+            s.FullDeepThinking,()=>Save(Settings with {FullDeepThinking=!s.FullDeepThinking}));
+        Option(L("联网搜索","Web search"),L("允许完整助手联网查找补充资料。","Allow the full guide to search the web for additional information."),
+            s.FullWebSearch,()=>Save(Settings with {FullWebSearch=!s.FullWebSearch}));
+    }
+
+    private void Connection(AiPlannerSettings s)
+    {
+        Buttons(EditButton(),
+            (L("测试连接","Test connection"),()=>{Commit();if(dirty.Count>0){notice=L("请先完成当前编辑。","Finish editing first.");return;}AdventureChat.Test(Settings);notice="";}),
+            (L("从剪贴板导入","Import clipboard"),ImportFromClipboard),
+            (L("导出模板","Export template"),ExportToClipboard));
+        Text(L($"当前服务商为 {s.ProviderPreset}。可导入 JSON、.env、端点或密钥，导出模板不含密钥。",
+            $"Using {s.ProviderPreset}. Import JSON, .env, a URL or a key. Exported templates omit keys."));
+        if(!locked)
+        {
+            Buttons(AiPlannerPresets.All.Select(p=>((string.Equals(s.ProviderPreset,p.Id,StringComparison.OrdinalIgnoreCase)?"✓ ":"")+p.DisplayName,(Action)(()=>Preset(p.Id)))).ToArray());
+        }
+        Field("endpoint",L("API 端点","API Endpoint"),s.EndpointUrl);
+        Field("model",L("模型","Model"),s.Model);
+        Field("key","API Key",s.ApiKey,true);
+        if(!locked)Buttons((L("清空 Key","Clear Key"),()=>{Save(Settings with {ApiKey=""},true);dirty.Remove("key");fields["key"].SetText("",false);}));
+        Field("context",L("上下文 12–100","Context 12-100"),s.ContextWindowMessages.ToString());
+        Field("output",L("输出 1024–16384","Max Tokens"),s.MaxOutputTokens.ToString());
+    }
+
+    private void Personas(AiPlannerSettings s)
+    {
+        Buttons(EditButton());
+        var personas=AdventureChat.Facade!.AiPlanner.GetAllPersonas();
+        foreach(var p in personas)
+            Option(p.Name,p.Description.ReplaceLineEndings(" "),null,()=>{
+                if(p.Id==Settings.ActivePersonaId)return;
+                Commit();dirty.Clear();Save(Settings with {ActivePersonaId=p.Id});editingPersona=!p.IsBuiltIn?p.Id:null;
+            },s.ActivePersonaId==p.Id?L("✓ 使用中","✓ Active"):L("选用","Select"));
+        if(!locked)
+        {
+            Buttons((L("＋自定义角色","+ Custom Persona"),()=>{Commit();dirty.Clear();var p=new AiPersonaPreset(Guid.NewGuid().ToString("N"),L("新向导","New Guide"),"","");
+                AdventureChat.Facade!.AiPlanner.UpsertCustomPersona(p);AdventureChat.ReloadSettings();
+                Save(Settings with {ActivePersonaId=p.Id});editingPersona=p.Id;rebuild=true;}));
+            var edit=personas.FirstOrDefault(p=>!p.IsBuiltIn && p.Id==(editingPersona??s.ActivePersonaId));
+            if(edit!=null){editingPersona=edit.Id;
+                Field("name",L("名称","Name"),edit.Name);
+                Field("description",L("简介","Description"),edit.Description);
+                Field("prompt",L("角色提示词","System Prompt"),edit.Prompt);
+                Buttons((L("删除此角色","Delete Persona"),()=>{
+                    AdventureChat.Facade!.AiPlanner.DeleteCustomPersona(edit.Id);AdventureChat.ReloadSettings();editingPersona=null;dirty.Clear();rebuild=true;}));}
+        }
+    }
+
+    private void Limits()
+    {
+        if(AiVisitPlayer.Current is not {} visits)return;
+        Option(L("限制完整助手的使用次数","Limit full AI visits"),
+            L("限制随角色保存。快速 AI 始终可用。","Limits are per character. Quick AI remains available."),
+            visits.Choice==VisitChoice.Enabled,()=>visits.Choose(visits.Choice!=VisitChoice.Enabled,AiVisitPlayer.Now));
+        Buttons(EditButton());
+        Field("visitPeriod",L("周期（分钟）","Period (min)"),visits.Period.ToString());
+        Field("visitCount",L("每周期次数","Visits per period"),visits.Allowance.ToString());
+        Field("visitWindow",L("重进窗口（分）","Reopen (min)"),visits.Window.ToString());
+        Text(L("从首次打开助手起计时。重进窗口内再次打开不扣次数，保持百科开启可继续使用。",
+            "The timer starts on first use. Reopening within the grace period costs no visit. An open wiki stays usable."));
+    }
+
+    private void Translation(AiPlannerSettings s)
+    {
+        Option(L("自动翻译","Auto-translate"),L("查看外文词条时自动翻译。","Translate foreign entries as you open them."),
+            s.AutoTranslateWiki,()=>Save(Settings with {AutoTranslateWiki=!s.AutoTranslateWiki}));
         if(AdventureChat.Facade is {} facade)
         {
             var tr=facade.Translator;
@@ -203,51 +341,11 @@ internal sealed class WikiSettingsView:UIElement
             AdventureLayout.Place(batchRow,batchButton,0,1,202,28);
             batchProgress=AdventureLayout.Place(batchRow,new UIText("",0.72f),210,7,Math.Max(80,lastWidth-272),22);
             list.Add(batchRow);
+            Text(L("批量翻译会调用当前配置的 AI 服务，可随时停止。","Batch translation uses the configured AI service. You can stop it at any time."));
             RefreshBatch(tr);
         }
-        if(AiVisitPlayer.Current is {} visits)
-        {
-            Buttons((visits.Choice==VisitChoice.Enabled?L("完整助手使用限制：开","Full AI Limit: ON"):L("完整助手使用限制：关","Full AI Limit: OFF"),()=>{
-                visits.Choose(visits.Choice!=VisitChoice.Enabled,AiVisitPlayer.Now);rebuild=true;}));
-            Text(L(
-                "限制随角色保存。窗口从首次打开计时，未关闭百科可持续使用；快速 AI 随时可用。解锁编辑可调整以下数值。",
-                "Limits are saved per character. Quick AI is always available. Unlock edit to adjust values below."));
-            Field("visitPeriod",L("周期（分钟）","Period (min)"),visits.Period.ToString());
-            Field("visitCount",L("每周期次数","Calls / Period"),visits.Allowance.ToString());
-            Field("visitWindow",L("重进窗口（分）","Window (min)"),visits.Window.ToString());
-        }
-        Text(L($"当前供应商：{s.ProviderPreset}（解锁编辑可切换 16 种预设）",$"Provider: {s.ProviderPreset} (Unlock edit to pick from 16 presets)"));
-        if(!locked)
-        {
-            Buttons(AiPlannerPresets.All.Select(p=>((string.Equals(s.ProviderPreset,p.Id,StringComparison.OrdinalIgnoreCase)?"✓ ":"")+p.DisplayName,(Action)(()=>Preset(p.Id)))).ToArray());
-        }
-        Field("endpoint",L("API 端点","API Endpoint"),s.EndpointUrl);
-        Field("model",L("模型","Model"),s.Model);
-        Field("key","API Key",s.ApiKey,true);
-        if(!locked)Buttons((L("清空 Key","Clear Key"),()=>{Save(Settings with {ApiKey=""},true);dirty.Remove("key");fields["key"].SetText("",false);}));
-        Field("context",L("上下文 12–100","Context 12-100"),s.ContextWindowMessages.ToString());
-        Field("output",L("输出 1024–16384","Max Tokens"),s.MaxOutputTokens.ToString());
-        Text(L("向导角色预设","Guide Personas"));
-        var personas=AdventureChat.Facade!.AiPlanner.GetAllPersonas();
-        Buttons(personas.Select(p=>((s.ActivePersonaId==p.Id?"✓ ":"")+p.Name,(Action)(()=>{
-            Commit();Save(Settings with {ActivePersonaId=p.Id});editingPersona=!p.IsBuiltIn?p.Id:null;rebuild=true;}))).ToArray());
-        if(personas.FirstOrDefault(p=>p.Id==s.ActivePersonaId) is {Description.Length:>0} activeP)
-            Text($"{activeP.Name}: {activeP.Description}");
-        if(!locked)
-        {
-            Buttons((L("＋自定义角色","+ Custom Persona"),()=>{var p=new AiPersonaPreset(Guid.NewGuid().ToString("N"),L("新向导","New Guide"),"","");
-                AdventureChat.Facade!.AiPlanner.UpsertCustomPersona(p);AdventureChat.ReloadSettings();
-                Save(Settings with {ActivePersonaId=p.Id});editingPersona=p.Id;rebuild=true;}));
-            var edit=personas.FirstOrDefault(p=>!p.IsBuiltIn && p.Id==(editingPersona??s.ActivePersonaId));
-            if(edit!=null){editingPersona=edit.Id;
-                Field("name",L("名称","Name"),edit.Name);
-                Field("description",L("简介","Description"),edit.Description);
-                Field("prompt",L("角色提示词","System Prompt"),edit.Prompt);
-                Buttons((L("删除此角色","Delete Persona"),()=>{
-                    AdventureChat.Facade!.AiPlanner.DeleteCustomPersona(edit.Id);AdventureChat.ReloadSettings();editingPersona=null;dirty.Clear();rebuild=true;}));}
-        }
-        Recalculate();list.Recalculate();
     }
+
     private void RefreshBatch(WikiTranslationService translator)
     {
         if(batchButton==null || batchProgress==null)return;
@@ -259,15 +357,17 @@ internal sealed class WikiSettingsView:UIElement
         if(AdventureChat.Facade is {} facade)RefreshBatch(facade.Translator);
         int w=(int)GetDimensions().Width;
         if(w>100 && (w!=lastWidth || rebuild)){Commit();rebuild=false;lastWidth=w;Build();}
+        if(scroll.MaxViewSize>scroll.ViewSize)
+        {
+            if(scroll.Parent==null){Append(scroll);scroll.Recalculate();}
+        }
+        else if(scroll.Parent!=null)scroll.Remove();
         base.Update(time);
-        bool focus=Focused;
-        if(!locked && wasFocused && !focus){Leave();}
-        else if(!locked && DateTimeOffset.UtcNow-editTime>TimeSpan.FromMilliseconds(550))Commit();
-        wasFocused=focus;
+        if(!locked && DateTimeOffset.UtcNow-editTime>TimeSpan.FromMilliseconds(550))Commit();
     }
     protected override void DrawSelf(SpriteBatch sb)
     {
         var b=GetDimensions().ToRectangle();VanillaWikiTheme.DrawVanillaBox(sb,b,VanillaWikiTheme.WindowBg,VanillaWikiTheme.WindowBorder);
-        VanillaWikiTheme.DrawBorderedText(sb,notice.Length>0?notice:AdventureChat.Notice,new Vector2(b.X+12,b.Bottom-24),VanillaWikiTheme.TextSecondary,0.72f);
+        VanillaWikiTheme.DrawBorderedText(sb,notice.Length>0?notice:section==Section.Connection?AdventureChat.Notice:"",new Vector2(b.X+12,b.Bottom-24),VanillaWikiTheme.TextSecondary,0.72f);
     }
 }

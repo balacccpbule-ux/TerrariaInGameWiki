@@ -1,6 +1,6 @@
 displayName = 泰拉瑞亚游戏内百科 / Terraria In-Game Wiki
 author = Afires
-version = 1.0.0
+version = 1.0.2
 homepage = https://github.com/balacccpbule-ux/TerrariaInGameWiki
 side = NoSync
 hideCode = false

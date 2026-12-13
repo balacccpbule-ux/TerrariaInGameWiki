@@ -6,7 +6,7 @@ Keybinds: {
 
 Configs: {
 	WikiHotkeyConfig: {
-		DisplayName: Wiki key bindings
+		DisplayName: Hotkeys
 		Shortcuts: {
 			Label: Keyboard shortcuts
 			Tooltip: Click a binding and press a key to save. Esc cancels. Choose a free key to avoid conflicts.

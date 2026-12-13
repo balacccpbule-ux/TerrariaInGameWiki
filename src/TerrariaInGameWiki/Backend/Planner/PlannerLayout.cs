@@ -2,8 +2,13 @@ namespace TerrariaInGameWiki;
 
 public static class PlannerLayout
 {
-    private const float CardWidth=192f, CardHeight=68f;
-    private const float StepX=PlannerService.ColumnSpacing, StepY=PlannerService.RowSpacing;
+    internal const float NoteReserve=86f;
+    internal static (float Width,float Height,float StepX,float StepY) Metrics(int tier)=>tier switch
+    {
+        1=>(148,54,182,92),
+        3=>(242,86,282,134),
+        _=>(192,68,PlannerService.ColumnSpacing,PlannerService.RowSpacing)
+    };
     private const int LeafColumns=8;
 
     public static IReadOnlyDictionary<string,(float X,float Y)> ComputeUniformTreeLayout(IReadOnlyList<string> nodeKeys,
@@ -17,14 +22,49 @@ public static class PlannerLayout
         return points;
     }
 
-    internal static (double X,double Y)[] Forest(IReadOnlyList<PlannerNode> nodes,IReadOnlyList<PlannerEdge> edges,bool topDown)
+    internal static (double X,double Y)[] Forest(IReadOnlyList<PlannerNode> nodes,IReadOnlyList<PlannerEdge> edges,bool topDown,int tier=2)
     {
+        var (cardWidth,cardHeight,stepX,stepY)=Metrics(tier);
         float scale=nodes.Count==0 ? 1f : nodes.Max(n=>n.Scale);
-        float width=CardWidth*scale,height=CardHeight*scale;
+        float width=cardWidth*scale,height=cardHeight*scale;
         bool hasNotes=nodes.Any(n=>!string.IsNullOrWhiteSpace(n.Note));
-        float extraY=hasNotes ? 86f : 12f;
+        float extraY=hasNotes ? NoteReserve : 12f;
         return Offsets(nodes.Select(n=>n.Id).ToArray(),edges.Where(e=>e.Style==PlannerEdgeStyle.Arrow).Select(e=>(e.FromNodeId,e.ToNodeId)),
-            width,height,width+(StepX-CardWidth),height+(StepY-CardHeight)+extraY,topDown);
+            width,height,width+(stepX-cardWidth),height+(stepY-cardHeight)+extraY,topDown);
+    }
+
+    // The anchor belongs to an existing board. Only the new block can move.
+    // Find the nearest gap across the growth axis, preserving all relative positions.
+    internal static (float X,float Y)[] ExpandAt(PlannerNode root,(double X,double Y)[] offsets,
+        IReadOnlyList<PlannerNode> occupied,bool topDown,int tier)
+    {
+        var (width,height,_,_)=Metrics(tier);
+        double dx=root.X-offsets[0].X,dy=root.Y-offsets[0].Y;
+        double left=double.PositiveInfinity,right=double.NegativeInfinity,top=left,bottom=right;
+        for(int i=1;i<offsets.Length;i++)
+        {
+            double x=offsets[i].X+dx,y=offsets[i].Y+dy;
+            left=Math.Min(left,x); right=Math.Max(right,x+width);
+            top=Math.Min(top,y); bottom=Math.Max(bottom,y+height+NoteReserve);
+        }
+        var blocked=new List<(double Start,double End)>();
+        foreach(var node in occupied)
+        {
+            if(node.Id==root.Id)continue;
+            double farX=node.X+width*node.Scale,farY=node.Y+height*node.Scale+(string.IsNullOrWhiteSpace(node.Note)?0:NoteReserve);
+            if(topDown && node.Y<bottom && farY>top)
+                blocked.Add((node.X-right-18,farX-left+18));
+            if(!topDown && node.X<right && farX>left)
+                blocked.Add((node.Y-bottom-18,farY-top+18));
+        }
+        double positive=0,negative=0;
+        foreach(var (start,end) in blocked.OrderBy(b=>b.Start))
+            if(start<positive && positive<end)positive=end;
+        foreach(var (start,end) in blocked.OrderByDescending(b=>b.End))
+            if(start<negative && negative<end)negative=start;
+        double shift=positive<=-negative?positive:negative;
+        if(topDown)dx+=shift;else dy+=shift;
+        return Place(offsets,[],topDown,(float)dx,(float)dy,automatic:true,tier);
     }
 
     private static (double X,double Y)[] Offsets(IReadOnlyList<string> keys,IEnumerable<(string FromKey,string ToKey)> edges,
@@ -72,87 +112,102 @@ public static class PlannerLayout
         for(int i=0;i<order.Count;i++)
             order.AddRange(children[order[i]]);
 
-        // Measure a subtree in leaf slots. Walking parent-first order backwards works
-        // for deep chains without consuming the process call stack.
-        var span=new int[count];
-        var leaves=new int[count];
+        // Contours run deepest level first, so a chain can extend its child's
+        // contour in O(1). Only levels occupied by BOTH siblings constrain spacing.
+        var contours=new List<(double Low,double High)>[count];
+        var cross=new double[count];
+        var depth=new int[count];
+        var centers=new double[count];
         for(int i=order.Count-1;i>=0;i--)
         {
             int node=order[i];
-            int branchSlots=0;
+            var group=new List<(double Low,double High)>();
+            int leaves=children[node].Count(c=>children[c].Count==0);
+            int leaf=0;
+            double gridStart=0;
             foreach(int child in children[node])
             {
-                if(children[child].Count==0) leaves[node]++;
-                else branchSlots+=span[child];
-            }
-            span[node]=Math.Max(1,branchSlots+Math.Min(LeafColumns,leaves[node]));
-        }
-        var start=new double[count];
-        var depth=new int[count];
-        int cursor=0;
-        foreach(int root in roots) { start[root]=cursor; cursor+=span[root]; }
-        foreach(int node in order)
-        {
-            double slot=start[node],gridStart=0;
-            int leafIndex=0;
-            foreach(int child in children[node])
-            {
-                depth[child]=depth[node]+1;
-                if(leaves[node]>LeafColumns && children[child].Count==0)
+                depth[child]=1;
+                if(leaves>LeafColumns && children[child].Count==0)
                 {
-                    // The first leaf reserves one contiguous grid; adjacent branches keep their full width.
-                    if(leafIndex==0) { gridStart=slot; slot+=LeafColumns; }
-                    int row=leafIndex/LeafColumns, column=leafIndex%LeafColumns;
-                    int rowCount=Math.Min(LeafColumns,leaves[node]-row*LeafColumns);
-                    start[child]=gridStart+column+(LeafColumns-rowCount)*0.5;
+                    if(leaf==0)
+                    {
+                        // Reserve the entire grid, including the gutters used by
+                        // the feeder between rows. Center the incomplete last row.
+                        int rows=(leaves+LeafColumns-1)/LeafColumns;
+                        var grid=Enumerable.Repeat((0d,LeafColumns-1d),rows).ToList();
+                        gridStart=AppendContour(ref group,grid);
+                    }
+                    int row=leaf/LeafColumns, inRow=Math.Min(LeafColumns,leaves-row*LeafColumns);
+                    cross[child]=gridStart+leaf%LeafColumns+(LeafColumns-inRow)*0.5;
                     depth[child]+=row;
-                    leafIndex++;
+                    leaf++;
                 }
-                else { start[child]=slot; slot+=span[child]; }
+                else cross[child]=AppendContour(ref group,contours[child]);
+                contours[child]=null!;
             }
+            double center=0;
+            if(group.Count>0)
+            {
+                var (low,high)=group[^1];
+                if(leaves>LeafColumns)
+                {
+                    low=group.Min(level=>level.Low);
+                    high=group.Max(level=>level.High);
+                }
+                center=(low+high)*0.5;
+            }
+            // Store the parent's position in the same local coordinates as the
+            // contour. Add the enclosing subtree translation in the forward pass.
+            centers[node]=center;
+            group.Add((center,center));
+            contours[node]=group;
         }
-        // Compact wide roots (e.g. progression trees with 5+ sibling branches) into balanced rows
-        // so the graph doesn't stretch into a flat 20-column ribbon.
-        const int MaxRowSlots=7;
+        double cursor=0;
         foreach(int root in roots)
         {
-            if(children[root].Count<4 || span[root]<=MaxRowSlots) continue;
-            var subBranches=children[root].Where(c=>children[c].Count>0).ToList();
-            // A direct leaf grid may extend below the first band of branches. Keep mixed roots in their existing disjoint spans.
-            if(subBranches.Count!=children[root].Count) continue;
-            int half=(subBranches.Count+1)/2;
-            int firstHalfMaxDepth=0;
-            for(int bi=0;bi<half;bi++)
+            var levels=contours[root];
+            cross[root]=cursor-levels.Min(level=>level.Low);
+            cursor=cross[root]+levels.Max(level=>level.High)+1;
+        }
+        foreach(int node in order)
+        {
+            foreach(int child in children[node])
             {
-                var q=new Queue<int>(); q.Enqueue(subBranches[bi]);
-                while(q.Count>0){int u=q.Dequeue(); if(depth[u]>firstHalfMaxDepth) firstHalfMaxDepth=depth[u]; foreach(int v in children[u]) q.Enqueue(v);}
+                cross[child]+=cross[node];
+                depth[child]+=depth[node];
             }
-            double shiftX=start[subBranches[half]]-start[subBranches[0]];
-            int shiftDepth=firstHalfMaxDepth-depth[subBranches[half]]+1;
-            if(shiftDepth>0 && shiftX>0)
-            {
-                for(int bi=half;bi<subBranches.Count;bi++)
-                {
-                    var q=new Queue<int>(); q.Enqueue(subBranches[bi]);
-                    while(q.Count>0){int u=q.Dequeue(); start[u]-=shiftX; depth[u]+=shiftDepth; foreach(int v in children[u]) q.Enqueue(v);}
-                }
-                double minC=subBranches.Min(b=>start[b]);
-                double maxC=subBranches.Max(b=>start[b]+span[b]);
-                start[root]=(minC+maxC-1)*0.5;
-                span[root]=1;
-            }
+            cross[node]+=centers[node];
         }
         int deepest=count==0?0:depth.Max();
-        double sx=Pitch(spacingX,width,topDown?cursor:deepest),sy=Pitch(spacingY,height,topDown?deepest:cursor);
+        double sx=Pitch(spacingX,width,topDown?count:deepest),sy=Pitch(spacingY,height,topDown?deepest:count);
         var offsets=new (double X,double Y)[count];
         for(int i=0;i<count;i++)
         {
-            double center=start[i]+(span[i]-1)*0.5;
+            double center=cross[i];
             offsets[i]=topDown?(center*sx,depth[i]*sy):((deepest-depth[i])*sx,center*sy);
             if(!float.IsFinite((float)offsets[i].X) || !float.IsFinite((float)offsets[i].Y))
                 throw new ArgumentException("节点坐标超出单精度画布范围。");
         }
         return offsets;
+    }
+
+    private static double AppendContour(ref List<(double Low,double High)> group,List<(double Low,double High)> next)
+    {
+        if(group.Count==0) {group=next;return 0;}
+        double shift=double.NegativeInfinity;
+        int common=Math.Min(group.Count,next.Count);
+        for(int level=1;level<=common;level++)
+            shift=Math.Max(shift,group[^level].High+1-next[^level].Low);
+
+        if(next.Count>group.Count)
+        {
+            int extra=next.Count-group.Count;
+            group.InsertRange(0,next.Take(extra).Select(pair=>(pair.Low+shift,pair.High+shift)));
+        }
+        for(int level=1;level<=common;level++)
+            group[^level]=(group[^level].Low,next[^level].High+shift);
+        return shift;
     }
 
     // At a zero/tiny gutter independently rounded floats can intrude into the next card.
@@ -165,11 +220,12 @@ public static class PlannerLayout
     }
 
     internal static (float X,float Y)[] Place((double X,double Y)[] offsets,IReadOnlyList<PlannerNode> occupied,
-        bool vertical,float originX,float originY,bool automatic)
+        bool vertical,float originX,float originY,bool automatic,int tier=2,bool hasNotes=false)
     {
         if(!float.IsFinite(originX) || !float.IsFinite(originY)) throw new ArgumentException("布局原点必须是有限数。");
+        var (cardWidth,cardHeight,stepX,stepY)=Metrics(tier);
         var points=new (float X,float Y)[offsets.Length];
-        double shift=0,step=vertical?StepY:StepX;
+        double shift=0,step=vertical?stepY:stepX;
         void Position(double displacement)
         {
             double baseX=(double)originX+(vertical?0:displacement),baseY=(double)originY+(vertical?displacement:0);
@@ -178,15 +234,31 @@ public static class PlannerLayout
                 var (dx,dy)=offsets[i];
                 float x=(float)(baseX+dx),y=(float)(baseY+dy);
                 if(!float.IsFinite(x) || !float.IsFinite(y) || (automatic &&
-                   (Math.Abs(((double)x-baseX)-dx)>(StepX-CardWidth)/2 ||
-                    Math.Abs(((double)y-baseY)-dy)>(StepY-CardHeight)/2)))
+                   (Math.Abs(((double)x-baseX)-dx)>(stepX-cardWidth)/2 ||
+                    Math.Abs(((double)y-baseY)-dy)>(stepY-cardHeight)/2)))
                     throw new ArgumentException("当前坐标范围无法表示所需布局。");
                 points[i]=(x,y);
             }
         }
-        bool Collides()=>points.Any(p=>occupied.Any(n=>
-            (double)p.X < n.X+(double)CardWidth*n.Scale && n.X < (double)p.X+CardWidth &&
-            (double)p.Y < n.Y+(double)CardHeight*n.Scale && n.Y < (double)p.Y+CardHeight));
+        bool reserveTree=automatic && points.Length>1;
+        double newHeight=cardHeight+(reserveTree && hasNotes?NoteReserve:0);
+        double ExistingHeight(PlannerNode n)=>cardHeight*(double)n.Scale+
+            (reserveTree && !string.IsNullOrWhiteSpace(n.Note)?NoteReserve:0);
+        bool Collides()
+        {
+            // Reserve the gaps too. An existing card between branches could
+            // otherwise occupy the only clear path for the new tree's trunk.
+            if(reserveTree)
+            {
+                double left=points.Min(p=>p.X),right=(double)points.Max(p=>p.X)+cardWidth;
+                double top=points.Min(p=>p.Y),bottom=points.Max(p=>p.Y)+newHeight;
+                return occupied.Any(n=>left<n.X+(double)cardWidth*n.Scale && n.X<right &&
+                    top<n.Y+ExistingHeight(n) && n.Y<bottom);
+            }
+            return points.Any(p=>occupied.Any(n=>
+                (double)p.X < n.X+(double)cardWidth*n.Scale && n.X < (double)p.X+cardWidth &&
+                (double)p.Y < n.Y+ExistingHeight(n) && n.Y < (double)p.Y+cardHeight));
+        }
 
         Position(0);
         if(points.Length==0 || occupied.Count==0 || !Collides()) return points;
@@ -196,11 +268,12 @@ public static class PlannerLayout
         // For a dense occupied board, sweep obstacles once instead of testing every
         // node pair again for every grid step. Move the entire group's envelope.
         double crossMin=points.Min(p=>vertical?p.X:p.Y),crossMax=points.Max(p=>vertical?p.X:p.Y);
-        double crossSize=vertical?CardWidth:CardHeight,size=vertical?CardHeight:CardWidth;
+        double crossSize=vertical?cardWidth:newHeight,size=vertical?newHeight:cardWidth;
         double origin=vertical?originY:originX;
         double minOffset=offsets.Min(p=>vertical?p.Y:p.X),maxOffset=offsets.Max(p=>vertical?p.Y:p.X);
-        var obstacles=occupied.Where(n=>(vertical?n.X:n.Y)+crossSize*n.Scale>crossMin && (vertical?n.X:n.Y)<crossMax+crossSize)
-            .Select(n=>(Start:vertical?n.Y:n.X, Length:size*n.Scale)).OrderBy(o=>o.Start);
+        var obstacles=occupied.Where(n=>(vertical?n.X+cardWidth*(double)n.Scale:n.Y+ExistingHeight(n))>crossMin &&
+                (vertical?n.X:n.Y)<crossMax+crossSize)
+            .Select(n=>(Start:vertical?n.Y:n.X,Length:vertical?ExistingHeight(n):cardWidth*(double)n.Scale)).OrderBy(o=>o.Start);
         shift=step;
         foreach(var (old,length) in obstacles)
         {
