@@ -19,7 +19,7 @@ using Terraria.UI;
 
 namespace TerrariaInGameWiki.UI;
 
-internal sealed class WikiMainUIState : UIState
+internal sealed partial class WikiMainUIState : UIState
 {
     public enum MainTab { Wiki, Progression, Todo, Planner, Ai, Settings, QuickAi }
     private enum FilterMode { All, Guides, Weapons, Equipment, Items, Bosses, Npcs, WorldAndMechanics, Bookmarks }
@@ -34,6 +34,9 @@ internal sealed class WikiMainUIState : UIState
     private MainTab activeTab = MainTab.Wiki;
     private FilterMode filterMode = FilterMode.All;
     private string? selectedSourceMod;
+    private string? pickerQuery,pickerSource;
+    private const string SearchHint="名称、拼音、@模组、#说明";
+    private string SearchLabel=>WikiL10n.T(SearchHint,"Name / @mod / #effect");
     private string statusHint = "支持拼音首字母(tlr)与空格多词";
     private int totalEntryCount;
     private int offlineEntryCount;
@@ -103,6 +106,10 @@ internal sealed class WikiMainUIState : UIState
     private bool prevKeyUp;
     private bool prevKeyDown;
     private int keyboardSearchIndex = -1;
+    private const int SearchPageSize = 48;
+    private int searchPage;
+    private PlayerSearchResults results = PlayerSearchResults.Empty;
+    private VanillaIconButton previousResults = null!, nextResults = null!;
     private double lastHeaderClickTime;
     private bool windowPositioned;
 
@@ -112,7 +119,7 @@ internal sealed class WikiMainUIState : UIState
     private const float SidebarWidth = 258f;
     private const float HeaderHeight = 44f;
     private const float FooterHeight = 26f;
-    private const float SearchListTop = 168f;
+    private const float SearchListTop = 200f;
     private const float SplitterWidth = 8f;
     private const float MinWindowWidth = 860f;
     private const float MinWindowHeight = 500f;
@@ -260,14 +267,24 @@ internal sealed class WikiMainUIState : UIState
         aiButton.Top.Set(8f, 0f);
         aiButton.Width.Set(52f, 0f);
         aiButton.Height.Set(28f, 0f);
-        aiButton.HighlightGold = true;
+        aiButton.HighlightGold = false;
         windowRoot.Append(aiButton);
 
-        modFilterButton = new VanillaIconButton(WikiL10n.T("来源:全部", "Mod: All"), WikiL10n.T("点击切换筛选来源（原版 / 已装模组）", "Click to filter by source mod (Vanilla / Installed Mods)"), CycleSourceModFilter);
+        modFilterButton = new VanillaIconButton(WikiL10n.T("来源:全部", "Mod: All"), WikiL10n.T("点击切换筛选来源（原版 / 已装模组）", "Click to filter by source mod (Vanilla / Installed Mods)"), ToggleSourcePicker);
+        previousResults = new VanillaIconButton("<", WikiL10n.T("上一页 · PageUp", "Previous page · PageUp"), () => ChangeSearchPage(-1));
+        nextResults = new VanillaIconButton(">", WikiL10n.T("下一页 · PageDown", "Next page · PageDown"), () => ChangeSearchPage(1));
+        foreach (var button in new[] { previousResults, nextResults })
+        {
+            button.Top.Set(174, 0);
+            button.Width.Set(29, 0);
+            button.Height.Set(21, 0);
+        }
+        previousResults.Left.Set(10, 0);
+        nextResults.Left.Set(SidebarWidth - 35, 0);
         modFilterButton.Left.Set(10f, 0f);
-        modFilterButton.Top.Set(138f, 0f);
+        modFilterButton.Top.Set(140f, 0f);
         modFilterButton.Width.Set(SidebarWidth - 16f, 0f);
-        modFilterButton.Height.Set(24f, 0f);
+        modFilterButton.Height.Set(30f, 0f);
 
         bookmarkButton = new VanillaIconButton(WikiL10n.T("☆收藏", "☆Save"), WikiL10n.T("收藏或取消收藏当前词条", "Bookmark or remove current entry"), () =>
         {
@@ -302,18 +319,25 @@ internal sealed class WikiMainUIState : UIState
         wikiContainer.Top.Set(HeaderHeight + 2f, 0f);
         windowRoot.Append(wikiContainer);
 
-        searchInput = new VanillaSearchInput();
+        searchInput = new VanillaSearchInput {
+            HintWhileFocused = true,
+            ShowSearchIcon = true,
+            Placeholder = SearchLabel
+        };
         searchInput.Left.Set(10f, 0f);
         searchInput.Top.Set(8f, 0f);
         searchInput.Width.Set(SidebarWidth - 16f, 0f);
         searchInput.OnTextChanged += _ => RefreshSearchResults();
         searchInput.OnSubmitted += _ => OpenFirstSearchResult();
+        searchInput.OnPageRequested += ChangeSearchPage;
         wikiContainer.Append(searchInput);
 
         AddPlanBFilterChips();
         wikiContainer.Append(modFilterButton);
+        wikiContainer.Append(previousResults);
+        wikiContainer.Append(nextResults);
 
-        searchList = new SmoothScrollList();
+        searchList = new SmoothScrollList { ManualSortMethod = static _ => { } };
         searchList.Left.Set(10f, 0f);
         searchList.Top.Set(SearchListTop, 0f);
         searchList.Width.Set(SidebarWidth - 36f, 0f);
@@ -369,6 +393,7 @@ internal sealed class WikiMainUIState : UIState
             onNavigateToWiki: target => OnKeyword?.Invoke(target),
             onStatusMessage: msg => statusHint = msg,
             onSwitchToPlanner: () => SwitchTab(MainTab.Planner));
+        progressionView.AskOutfit=AskOutfit;
         progressionView.Top.Set(HeaderHeight + 2f, 0f);
 
         todoView = new TodoManagerView(
@@ -387,6 +412,7 @@ internal sealed class WikiMainUIState : UIState
         quickAiPage=new AdventureChatView(AiChatMode.QuickTab,target=>OnKeyword?.Invoke(target),()=>SwitchTab(MainTab.Settings),()=>"",BoardReference,
             onToggleMode:()=>{if(FullAiWait>0)statusHint=WikiL10n.T("完整 AI 冷却中："+AiVisitLimit.Countdown(FullAiWait),"Full AI cooldown: "+AiVisitLimit.Countdown(FullAiWait));else SwitchTab(MainTab.Ai);},
             toggleLabel:WikiL10n.T("⇄ 完整 AI","⇄ Full AI"));
+        chatPage.OfflineGuide=quickAiPage.OfflineGuide=()=>SwitchTab(MainTab.Progression);
         quickAiPage.Top.Set(HeaderHeight+2,0);
         configPage=new WikiSettingsView();
         chatPage.Top.Set(HeaderHeight+2,0);configPage.Top.Set(HeaderHeight+2,0);
@@ -400,18 +426,16 @@ internal sealed class WikiMainUIState : UIState
 
     private void AddMainTabButtons()
     {
-        (MainTab Tab, string Label, float W)[] tabs =
+        (MainTab Tab,string Label,int Item)[] tabs =
         [
-            (MainTab.Wiki, WikiL10n.T("百科检索", "Wiki"), 74f),
-            (MainTab.Progression, WikiL10n.T("时期推荐", "Tier Guide"), 74f),
-            (MainTab.Todo, WikiL10n.T("待办任务", "Todo"), 74f),
-            (MainTab.Planner, WikiL10n.T("规划板", "Planner"), 64f),
-            (MainTab.Ai, WikiL10n.T("完整 AI","Full AI"), 72f),
-            (MainTab.QuickAi, WikiL10n.T("快速 AI","Quick AI"), 72f)
+            (MainTab.Wiki, WikiL10n.T("百科检索","Wiki"), ItemID.Book),
+            (MainTab.Progression, WikiL10n.T("时期推荐","Tier Guide"), ItemID.Compass),
+            (MainTab.Todo, WikiL10n.T("待办任务","Todo"), ItemID.GoldWatch),
+            (MainTab.Planner, WikiL10n.T("规划板","Planner"), ItemID.GPS),
+            (MainTab.Ai, WikiL10n.T("完整 AI","Full AI"), ItemID.CrystalBall),
+            (MainTab.QuickAi, WikiL10n.T("快速 AI","Quick AI"), ItemID.FallenStar)
         ];
-
-        float x = 126f;
-        foreach (var (tab, label, w) in tabs)
+        foreach(var (tab,label,item) in tabs)
         {
             MainTab captured = tab;
             var btn = new VanillaPillButton(label, () =>
@@ -419,15 +443,14 @@ internal sealed class WikiMainUIState : UIState
                 SwitchTab(captured);
                 SoundEngine.PlaySound(SoundID.MenuTick);
             });
-            btn.Left.Set(x, 0f);
-            btn.Top.Set(8f, 0f);
-            btn.Width.Set(w, 0f);
-            btn.Height.Set(28f, 0f);
-            btn.Tag = captured;
+            btn.Top.Set(8f,0);
+            btn.Height.Set(28f,0);
+            btn.Tag=captured;
+            btn.NavIcon=new WikiIconRef(WikiIconKind.Item,item);
             tabButtons.Add(btn);
             windowRoot.Append(btn);
-            x += w + 5f;
         }
+        LayoutTabs();
         UpdateTabHighlights();
     }
 
@@ -453,6 +476,8 @@ internal sealed class WikiMainUIState : UIState
         if(tab==MainTab.Settings)configPage.Open();
 
         windowRoot.Append(GetTabElement(tab));
+        if(tab==MainTab.Wiki && currentEntry==null && facade!=null && detailList.OfType<AiSetupHint>().Any()!=AiSetupHint.Needed)
+            ShowWelcomeScreen();
         if (tab == MainTab.Progression)
             progressionView.Refresh(syncToCurrentStage: false);
         else if (tab == MainTab.Todo)
@@ -472,8 +497,31 @@ internal sealed class WikiMainUIState : UIState
         _ => wikiContainer
     };
 
+    private void LayoutTabs()
+    {
+        // Reserve space for both AI tabs, their cooldown and the right-side tools.
+        bool wide=panelWidth>=1010;
+        float left=126;
+        foreach(var btn in tabButtons)
+        {
+            float w=((MainTab)btn.Tag!) switch
+            {
+                MainTab.Planner=>66,
+                MainTab.Ai when btn.Disabled=>112,
+                MainTab.Progression=>82,
+                _=>74
+            };
+            btn.ShowNavIcon=wide;
+            if(wide)w+=26;
+            btn.Left.Set(left,0);
+            btn.Width.Set(w,0);
+            left+=w+5;
+        }
+    }
+
     private void UpdateTabHighlights()
     {
+        if (aiButton != null) aiButton.HighlightGold = activeTab == MainTab.Settings;
         foreach (VanillaPillButton btn in tabButtons)
             btn.Selected = btn.Tag is MainTab t && t == activeTab;
     }
@@ -539,7 +587,6 @@ internal sealed class WikiMainUIState : UIState
         todoView.BindFacade(wikiFacade);
         plannerView.BindFacade(wikiFacade);
 
-        UpdateModFilterLabel();
         RefreshSearchResults();
 
         if (currentEntry is null)
@@ -577,10 +624,7 @@ internal sealed class WikiMainUIState : UIState
 
                 if (isMaximized)
                 {
-                    windowRoot.Left.Set(8f, 0f);
-                    windowRoot.Top.Set(8f, 0f);
-                    panelWidth = Math.Max(MinWindowWidth, Main.screenWidth - 16f);
-                    panelHeight = Math.Max(MinWindowHeight, Main.screenHeight - 16f);
+                    SetFullscreenBounds();
                 }
                 else
                 {
@@ -607,13 +651,6 @@ internal sealed class WikiMainUIState : UIState
         }
         else
         {
-            if (isMaximized)
-            {
-                windowRoot.Left.Set(8f, 0f);
-                windowRoot.Top.Set(8f, 0f);
-                panelWidth = Math.Max(MinWindowWidth, Main.screenWidth - 16f);
-                panelHeight = Math.Max(MinWindowHeight, Main.screenHeight - 16f);
-            }
             ApplyWindowGeometry(centerOnScreen: false);
         }
 
@@ -663,10 +700,6 @@ internal sealed class WikiMainUIState : UIState
             restoreWidth = panelWidth;
             restoreHeight = panelHeight;
             isMaximized = true;
-            windowRoot.Left.Set(8f, 0f);
-            windowRoot.Top.Set(8f, 0f);
-            panelWidth = Math.Max(MinWindowWidth, Main.screenWidth - 16f);
-            panelHeight = Math.Max(MinWindowHeight, Main.screenHeight - 16f);
         }
 
         UpdateMaximizeButtonLabel();
@@ -720,6 +753,25 @@ internal sealed class WikiMainUIState : UIState
 
     public void ShowStatusMessage(string message) => statusHint = message;
 
+    private void AskOutfit(string prompt)
+    {
+        var settings=AdventureChat.Settings;
+        if(!settings.AiEnabled || !AiPlannerService.IsConfigured(settings) || prompt.Length==0)
+        {
+            SwitchTab(MainTab.Settings);
+            configPage.OpenConnection();
+            return;
+        }
+        if(FullAiWait>0)
+        {
+            SwitchTab(MainTab.QuickAi);
+            quickAiPage.PrepareLoadout(prompt);
+            return;
+        }
+        SwitchTab(MainTab.Ai);
+        chatPage.PrepareLoadout(prompt);
+    }
+
     public void ShowWelcomeScreen()
     {
         CancelPendingEnrich();
@@ -727,7 +779,8 @@ internal sealed class WikiMainUIState : UIState
         UpdateNavButtons();
         UpdateSearchSelectionHighlight();
         RebuildWelcomeView();
-        statusHint = $"欢迎使用泰拉瑞亚游戏内百科  ·  离线中文正文 {offlineEntryCount} 篇 / 实时数据 {totalEntryCount} 条";
+        statusHint = WikiL10n.T("在规划板中拖动节点，滚轮缩放，右键打开操作菜单。待办栏可拖到屏幕边角。",
+            "Drag nodes, scroll to zoom and right-click for board actions. Drag the task list to a screen corner.");
     }
 
     public void NavigateTo(WikiLinkTarget target) => NavigateInternal(target, fromLink: true);
@@ -893,42 +946,66 @@ internal sealed class WikiMainUIState : UIState
         }
     }
 
-    private void CycleSourceModFilter()
+    private void ToggleSourcePicker()
     {
-        if (facade is null)
-            return;
-
-        var mods = facade.Repository.GetAvailableMods().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (mods.Count <= 1)
+        if(facade==null)return;
+        if(pickerQuery!=null)
         {
-            selectedSourceMod = null;
-            UpdateModFilterLabel();
-            return;
+            string restore=pickerQuery;
+            pickerQuery=null;pickerSource=null;searchInput.Placeholder=SearchLabel;
+            searchInput.SetText(restore,false);
         }
-
-        if (selectedSourceMod is null)
-            selectedSourceMod = mods[0];
         else
         {
-            int idx = mods.FindIndex(m => string.Equals(m, selectedSourceMod, StringComparison.OrdinalIgnoreCase));
-            selectedSourceMod = (idx < 0 || idx + 1 >= mods.Count) ? null : mods[idx + 1];
+            pickerQuery=searchInput.Text;
+            pickerSource=results.Source?.Id ?? selectedSourceMod;
+            pickerKeywords=results.IsModQuery?results.Keywords:searchInput.Text;
+            searchInput.Placeholder=WikiL10n.T("搜索模组名，点击下方选择","Find a mod");
+            searchInput.SetText("",false);
         }
-
-        SoundEngine.PlaySound(SoundID.MenuTick);
-        UpdateModFilterLabel();
         RefreshSearchResults();
+        searchInput.Focus();
+    }
+    private string pickerKeywords="";
+    private void ChooseSource(ModSource source)
+    {
+        if(pickerQuery!=null)
+        {
+            selectedSourceMod=source.Id==""?null:source.Id;
+            pickerQuery=null;pickerSource=null;
+            searchInput.Placeholder=SearchLabel;
+            searchInput.SetText(pickerKeywords,false);
+            RefreshSearchResults();
+        }
+        else searchInput.SetText(results.Select(source));
+        searchInput.Focus();
     }
 
     private void UpdateModFilterLabel()
     {
-        if (modFilterButton is null)
-            return;
-        modFilterButton.Label = selectedSourceMod switch
-        {
-            null => "来源:全部",
-            "Terraria" => "来源:原版",
-            _ => "模组:" + (selectedSourceMod.Length > 4 ? selectedSourceMod[..4] + "…" : selectedSourceMod)
-        };
+        if(modFilterButton==null)return;
+        var source=results.Source??facade?.SearchIndex.Source(pickerQuery!=null?pickerSource:selectedSourceMod);
+        bool picking=pickerQuery!=null;
+        modFilterButton.Label=picking?WikiL10n.T("取消选择","Cancel")
+            :results.Choices.Length>0?WikiL10n.T("选择模组","Select mod")
+            :source==null?WikiL10n.T("全部来源","All sources")
+            :source.Id=="Terraria"?WikiL10n.T("原版","Vanilla"):source.Name;
+        modFilterButton.SourceIcon=picking?"":source?.Id??"";
+        modFilterButton.HighlightGold=source!=null || results.IsModQuery;
+        int pages=Math.Max(1,(results.Count+SearchPageSize-1)/SearchPageSize);
+        modFilterButton.Caption=WikiL10n.T($"{results.Count} 条    ·    第 {searchPage+1} / {pages} 页",$"{results.Count} results   ·   {searchPage+1} / {pages}");
+        modFilterButton.Tooltip=(source==null?"":$"{source.Name}  @{source.Id}\n")+
+            WikiL10n.T("点击选择来源，保留关键词。试试 @灾厄 #移动速度","Pick a source, keep keywords. Try @mod #speed.");
+        previousResults.Enabled = searchPage > 0;
+        nextResults.Enabled = searchPage + 1 < pages;
+    }
+
+    private void ChangeSearchPage(int direction)
+    {
+        int next = searchPage + direction;
+        if (next < 0 || next * SearchPageSize >= results.Count) return;
+        searchPage = next;
+        RenderSearchPage();
     }
 
     private void UpdateFilterChipHighlights()
@@ -954,66 +1031,62 @@ internal sealed class WikiMainUIState : UIState
             return;
 
         string query = searchInput?.Text?.Trim() ?? "";
-        List<SearchHit> hits = [];
-
-        if (filterMode == FilterMode.Bookmarks)
+        var category = filterMode switch
         {
-            IReadOnlyList<string> ids = facade.History.GetBookmarks();
-            if (string.IsNullOrEmpty(query))
-            {
-                foreach (string id in ids)
-                {
-                    if (facade.Repository.GetById(id) is { } entry)
-                        hits.Add(new SearchHit(entry.Id, entry.Title, entry.EnglishTitle, entry.Kind, entry.SourceMod, entry.PrimaryIcon, 100, "收藏"));
-                }
-            }
-            else
-            {
-                HashSet<string> bookmarkedSet = ids.ToHashSet(StringComparer.OrdinalIgnoreCase);
-                foreach (SearchHit h in facade.Search(query, sourceMod: selectedSourceMod, limit: 200))
-                {
-                    if (bookmarkedSet.Contains(h.EntryId))
-                        hits.Add(h);
-                }
-            }
-        }
-        else
+            FilterMode.Guides => WikiBrowseCategory.Guides,
+            FilterMode.Weapons => WikiBrowseCategory.Weapons,
+            FilterMode.Equipment => WikiBrowseCategory.Equipment,
+            FilterMode.Items => WikiBrowseCategory.Items,
+            FilterMode.Bosses => WikiBrowseCategory.Bosses,
+            FilterMode.Npcs => WikiBrowseCategory.Npcs,
+            FilterMode.WorldAndMechanics => WikiBrowseCategory.WorldAndMechanics,
+            _ => WikiBrowseCategory.All
+        };
+        if(pickerQuery!=null)
         {
-            WikiBrowseCategory cat = filterMode switch
-            {
-                FilterMode.Guides => WikiBrowseCategory.Guides,
-                FilterMode.Weapons => WikiBrowseCategory.Weapons,
-                FilterMode.Equipment => WikiBrowseCategory.Equipment,
-                FilterMode.Items => WikiBrowseCategory.Items,
-                FilterMode.Bosses => WikiBrowseCategory.Bosses,
-                FilterMode.Npcs => WikiBrowseCategory.Npcs,
-                FilterMode.WorldAndMechanics => WikiBrowseCategory.WorldAndMechanics,
-                _ => WikiBrowseCategory.All
-            };
-            // Backend Browse already sorts empty queries strictly A->Z by Pinyin initial!
-            hits.AddRange(facade.Browse(query, cat, selectedSourceMod, 160));
+            var options=facade.SearchIndex.Sources(query.TrimStart('@','＠'));
+            if(query.Length==0)options=[new("",WikiL10n.T("全部来源","All sources"),options.Sum(o=>o.Count)),..options];
+            results=new([],options,null,pickerKeywords,true);
         }
+        else results = facade.SearchIndex.BrowseForPlayer(query, category, selectedSourceMod,
+            filterMode == FilterMode.Bookmarks ? facade.History.GetBookmarks() : null);
+        searchPage = 0;
+        RenderSearchPage();
+    }
 
+    private void RenderSearchPage()
+    {
+        if (facade == null) return;
+        UpdateModFilterLabel();
         searchList.Clear();
         keyboardSearchIndex = -1;
-        foreach (SearchHit hit in hits)
+        int start = searchPage * SearchPageSize;
+        var rows = new List<UIElement>();
+        for (int i = start; i < Math.Min(start + SearchPageSize, results.Count); i++)
         {
-            bool hasOffline = facade.Repository.GetById(hit.EntryId)?.Source.Origin == WikiOrigin.Offline;
-            var row = new SearchResultRow(hit, hasOffline, hit.EntryId == currentEntry?.Id, () =>
+            if (results.Choices.Length > 0)
             {
-                NavigateInternal(new WikiLinkTarget(EntryId: hit.EntryId), fromLink: false);
-            });
-            searchList.Add(row);
+                var choice = results.Choices[i];
+                rows.Add(new SearchResultRow(choice,()=>ChooseSource(choice)){
+                    ActiveSource=choice.Id==(pickerSource??selectedSourceMod??"") });
+                continue;
+            }
+            var hit = results.Hits[i];
+            bool offline = facade.Repository.GetById(hit.EntryId)?.Source.Origin == WikiOrigin.Offline;
+            rows.Add(new SearchResultRow(hit, offline, hit.EntryId == currentEntry?.Id, () =>
+                NavigateInternal(new WikiLinkTarget(EntryId: hit.EntryId), fromLink: false))
+                { ShowInitial=i==start || results.Hits[i-1].InitialLetter!=hit.InitialLetter });
         }
-
-        if (hits.Count == 0)
+        if (rows.Count == 0)
         {
-            var empty = new InlineFlowElement([new TextInline("没有找到匹配词条，试试拼音首字母（如 tlr / zytj）或空格多词搜索（如 战士 肉前）。", HexColor: "#A4B3D6")], NavigateTo, 0.78f);
+            var empty = new InlineFlowElement([new TextInline(results.EmptyHint, HexColor: "#A4B3D6")], NavigateTo, 0.78f);
             empty.Reflow(SidebarWidth - 46f);
-            searchList.Add(empty);
+            rows.Add(empty);
         }
-
+        searchList.AddRange(rows);
         searchList.Recalculate();
+        searchScrollbar.ViewPosition = 0;
+        searchList.SyncToScrollbar();
     }
 
     private void UpdateSearchSelectionHighlight()
@@ -1023,7 +1096,7 @@ internal sealed class WikiMainUIState : UIState
         foreach (UIElement item in searchList)
         {
             if (item is SearchResultRow row)
-                row.Selected = row.EntryId == currentEntry?.Id;
+                row.Selected = row.EntryId != null && row.EntryId == currentEntry?.Id;
         }
     }
 
@@ -1035,7 +1108,12 @@ internal sealed class WikiMainUIState : UIState
         if (rows.Count == 0)
             return;
         int idx = (keyboardSearchIndex >= 0 && keyboardSearchIndex < rows.Count) ? keyboardSearchIndex : 0;
-        NavigateTo(new WikiLinkTarget(EntryId: rows[idx].EntryId));
+        if (rows[idx].EntryId is not { } id)
+        {
+            rows[idx].ActivateResult();
+            return;
+        }
+        NavigateTo(new WikiLinkTarget(EntryId: id));
         searchInput.Blur();
     }
 
@@ -1061,12 +1139,14 @@ internal sealed class WikiMainUIState : UIState
             onOpenPlanner: () => SwitchTab(MainTab.Planner),
             onOpenTodo: () => SwitchTab(MainTab.Todo)));
 
+        if(AiSetupHint.Needed)detailList.Add(new AiSetupHint(()=>AskOutfit("")));
+
         // Recent & Bookmarks quick jump
         List<WikiInline> quickLinks = [];
         IReadOnlyList<string> bookmarks = facade.History.GetBookmarks();
         if (bookmarks.Count > 0)
         {
-            quickLinks.Add(new TextInline("★ 收藏夹：", Bold: true, HexColor: "#FFE745"));
+            quickLinks.Add(new TextInline(WikiL10n.T("★ 收藏夹  ","★ Favorites  "), Bold: true, HexColor: "#FFE745"));
             foreach (string id in bookmarks.Take(8))
             {
                 if (facade.Repository.GetById(id) is { } e)
@@ -1081,7 +1161,7 @@ internal sealed class WikiMainUIState : UIState
         IReadOnlyList<string> recent = facade.History.RecentHistory;
         if (recent.Count > 0)
         {
-            quickLinks.Add(new TextInline("最近浏览：", Bold: true, HexColor: "#9FCDF0"));
+            quickLinks.Add(new TextInline(WikiL10n.T("最近浏览  ","Recent  "), Bold: true, HexColor: "#9FCDF0"));
             foreach (string id in recent.Take(8))
             {
                 if (facade.Repository.GetById(id) is { } e)
@@ -1093,23 +1173,16 @@ internal sealed class WikiMainUIState : UIState
         }
 
         if (quickLinks.Count > 0)
-            detailList.Add(new CollapsibleSectionCard("快捷直达", false, [new InlineFlowElement(quickLinks, NavigateTo, 0.80f)], ReflowDetailList));
+            detailList.Add(new CollapsibleSectionCard(WikiL10n.T("收藏与历史","Favorites & recent"), false, [new InlineFlowElement(quickLinks, NavigateTo, 0.80f)], ReflowDetailList));
 
-        // Hotkeys & Tips card
-        List<List<WikiInline>> tipLines =
-        [
-            [new BadgeInline(WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)), "#FFE745"), new TextInline("  开关百科（打开即可直接打字搜索，支持中文 / 英文 / 拼音首字母如 tlr / 空格多词如 战士 肉前）")],
-            [new BadgeInline(WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)), "#8EE6A8"), new TextInline("  打开便携百科（悬浮单界面搜索，↑↓ 选择 Enter 跳转，Esc 秒关不挡视野）")],
-            [new BadgeInline(WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor)), "#9FCDF0"), new TextInline("  指哪查哪（鼠标指着背包物品、世界怪物、NPC、物块或增益，一键弹出对应百科）")],
-            [new TextInline("提示：在规划板内可左键拖拽画布/节点、滚轮缩放、右键创建或连线；待办 HUD 支持拖拽停靠边角与缩放。", HexColor: "#A4B3D6")]
-        ];
-        detailList.Add(new CollapsibleSectionCard("快捷键与使用技巧", false, [new VanillaListBlockElement(new ListBlock(false, tipLines), NavigateTo)], ReflowDetailList));
+        detailList.Add(new CollapsibleSectionCard(WikiL10n.T("快捷键与搜索", "Shortcuts & search"), false,
+            [new WelcomeHints()], ReflowDetailList));
 
         lastDetailContentWidth = -1f;
         ReflowDetailList();
     }
 
-    private void RebuildDetailView()
+    private void RebuildDetailView(bool[]? collapsed = null, string? translationNotice = null)
     {
         if (detailList is null)
             return;
@@ -1126,7 +1199,8 @@ internal sealed class WikiMainUIState : UIState
 
         WikiEntry capturedEntry = currentEntry;
         WikiEntry displayEntry = capturedEntry;
-        WikiEntry? cachedTrans = facade?.Translator.TryGetCached(capturedEntry);
+        var translation = facade?.Translator.Inspect(capturedEntry);
+        var cachedTrans = translation?.Entry;
         bool showTrans = cachedTrans is not null && !preferOriginalTranslation;
         if (showTrans) displayEntry = cachedTrans!;
 
@@ -1137,18 +1211,28 @@ internal sealed class WikiMainUIState : UIState
             onGenerateTree: () => GenerateCurrentEntryPlanTree(capturedEntry));
         detailList.Add(headerCard);
 
-        if (facade is not null && (cachedTrans is not null || WikiTranslationService.NeedsTranslation(capturedEntry)))
+        WikiTranslateBarElement? bar = null;
+        if (facade is not null && translation is { Total: > 0 } && (cachedTrans != null || WikiTranslationService.NeedsTranslation(capturedEntry)))
         {
-            detailList.Add(new WikiTranslateBarElement(facade, capturedEntry, cachedTrans is not null, showTrans, (updated, nowTranslated) =>
+            bar = new WikiTranslateBarElement(facade,capturedEntry,translation,showTrans,(nowTranslated,notice) =>
             {
                 if (!ReferenceEquals(currentEntry,capturedEntry)) return;
+                float position = detailScrollbar.ViewPosition;
                 preferOriginalTranslation = !nowTranslated;
-                RebuildDetailView();
-            }));
+                RebuildDetailView(currentSectionCards.Select(card=>card.Collapsed).ToArray(),notice);
+                detailScrollbar.ViewPosition = position;
+            },translationNotice);
+            detailList.Add(bar);
         }
 
-        foreach (WikiSection section in displayEntry.Sections)
-            currentSectionCards.Add(RichTextFlowRenderer.CreateSectionCard(section, NavigateTo, ReflowDetailList));
+        for (int i=0; i<displayEntry.Sections.Count; i++)
+        {
+            var section = displayEntry.Sections[i];
+            if (collapsed != null && i < collapsed.Length) section = section with { DefaultCollapsed = collapsed[i] };
+            var card = RichTextFlowRenderer.CreateSectionCard(section, NavigateTo, ReflowDetailList);
+            bar?.Attach(card,i);
+            currentSectionCards.Add(card);
+        }
 
         if (currentSectionCards.Count >= 3)
             detailList.Add(new SectionTocBar(currentSectionCards, JumpToSection));
@@ -1270,20 +1354,31 @@ internal sealed class WikiMainUIState : UIState
         detailList.Recalculate();
     }
 
+    private void SetFullscreenBounds()
+    {
+        windowRoot.Left.Set(0,0);windowRoot.Top.Set(0,0);
+        panelWidth=Main.screenWidth;panelHeight=Main.screenHeight;
+        draggingWindow=false;activeResizeEdge=ResizeEdge.None;
+    }
+
     private void ApplyWindowGeometry(bool centerOnScreen)
     {
-        panelWidth = Math.Clamp(panelWidth, MinWindowWidth, Math.Max(MinWindowWidth, Main.screenWidth - 16f));
-        panelHeight = Math.Clamp(panelHeight, MinWindowHeight, Math.Max(MinWindowHeight, Main.screenHeight - 16f));
+        if(isMaximized)SetFullscreenBounds();
+        else
+        {
+            panelWidth = Math.Clamp(panelWidth, MinWindowWidth, Math.Max(MinWindowWidth, Main.screenWidth - 16f));
+            panelHeight = Math.Clamp(panelHeight, MinWindowHeight, Math.Max(MinWindowHeight, Main.screenHeight - 16f));
+        }
 
         windowRoot.Width.Set(panelWidth, 0f);
         windowRoot.Height.Set(panelHeight, 0f);
 
-        if (centerOnScreen)
+        if (!isMaximized && centerOnScreen)
         {
             windowRoot.Left.Set((Main.screenWidth - panelWidth) * 0.5f, 0f);
             windowRoot.Top.Set((Main.screenHeight - panelHeight) * 0.5f, 0f);
         }
-        else
+        else if(!isMaximized)
         {
             float clampedX = Math.Clamp(windowRoot.Left.Pixels, 8f, Math.Max(8f, Main.screenWidth - panelWidth - 8f));
             float clampedY = Math.Clamp(windowRoot.Top.Pixels, 8f, Math.Max(8f, Main.screenHeight - panelHeight - 8f));
@@ -1291,6 +1386,7 @@ internal sealed class WikiMainUIState : UIState
             windowRoot.Top.Set(clampedY, 0f);
         }
 
+        LayoutTabs();
         // Right-aligned header controls (clean decluttered bar: 配置 | 收藏 | 全屏 | ×)
         closeButton.Left.Set(panelWidth - 36f, 0f);
         maximizeButton.Left.Set(panelWidth - 84f, 0f);
@@ -1384,12 +1480,9 @@ internal sealed class WikiMainUIState : UIState
             aiTab.Label=wait>0?$"{fullLabel} {AiVisitLimit.Countdown(wait)}":fullLabel;
             aiTab.Disabled=wait>0;
             quickAiPage.SetModeToggleLabel(wait>0?aiTab.Label:"⇄ "+fullLabel,wait>0);
-            float width=wait>0?112f:72f;
-            if(aiTab.Width.Pixels!=width)
-            {
-                aiTab.Width.Set(width,0);quickTab.Left.Set(aiTab.Left.Pixels+width+5,0);
-                aiTab.Recalculate();quickTab.Recalculate();
-            }
+            LayoutTabs();
+            aiTab.Recalculate();
+            quickTab.Recalculate();
         }
         if(AdventureChat.Settings.AiEnabled && aiTab.Parent==null)
         {
@@ -1416,12 +1509,19 @@ internal sealed class WikiMainUIState : UIState
                 List<SearchResultRow> rows = searchList.OfType<SearchResultRow>().ToList();
                 if (rows.Count > 0)
                 {
-                    if (keyboardSearchIndex < 0 || keyboardSearchIndex >= rows.Count)
-                        keyboardSearchIndex = down ? 0 : rows.Count - 1;
-                    else
-                        keyboardSearchIndex = (keyboardSearchIndex + (down ? 1 : -1) + rows.Count) % rows.Count;
+                    int current = searchPage * SearchPageSize + keyboardSearchIndex;
+                    int target = keyboardSearchIndex < 0
+                        ? searchPage * SearchPageSize + (down ? 0 : rows.Count - 1)
+                        : (current + (down ? 1 : -1) + results.Count) % results.Count;
+                    if (target / SearchPageSize != searchPage)
+                    {
+                        searchPage = target / SearchPageSize;
+                        RenderSearchPage();
+                        rows = searchList.OfType<SearchResultRow>().ToList();
+                    }
+                    keyboardSearchIndex = target % SearchPageSize;
                     for (int i = 0; i < rows.Count; i++)
-                        rows[i].Selected = (i == keyboardSearchIndex) || rows[i].EntryId == currentEntry?.Id;
+                        rows[i].Selected = (i == keyboardSearchIndex) || (rows[i].EntryId != null && rows[i].EntryId == currentEntry?.Id);
                     float rowStep = 46f;
                     float targetY = keyboardSearchIndex * rowStep;
                     if (targetY < searchScrollbar.ViewPosition)
@@ -1440,6 +1540,8 @@ internal sealed class WikiMainUIState : UIState
             prevKeyDown = false;
         }
 
+        if(isMaximized && (panelWidth!=Main.screenWidth || panelHeight!=Main.screenHeight))
+            ApplyWindowGeometry(false);
         Rectangle winRect = windowRoot.GetDimensions().ToRectangle();
         Point mouse = Main.MouseScreen.ToPoint();
         bool leftDown = Main.mouseLeft;
@@ -1477,7 +1579,7 @@ internal sealed class WikiMainUIState : UIState
                     (int)Math.Round(panelWidth),
                     (int)Math.Round(panelHeight));
             }
-            else if (dragBar.Contains(mouse))
+            else if (!isMaximized && dragBar.Contains(mouse) && !windowRoot.Children.Any(c=>c.ContainsPoint(Main.MouseScreen) && !c.IgnoresMouseInteraction))
             {
                 double now = gameTime.TotalGameTime.TotalSeconds;
                 if (now - lastHeaderClickTime < 0.35)
@@ -1488,19 +1590,6 @@ internal sealed class WikiMainUIState : UIState
                 else
                 {
                     lastHeaderClickTime = now;
-                    if (isMaximized)
-                    {
-                        // Browser behavior: dragging a maximized title bar restores around cursor horizontally
-                        float ratio = Math.Clamp((Main.MouseScreen.X - winRect.X) / Math.Max(1f, winRect.Width), 0.15f, 0.85f);
-                        isMaximized = false;
-                        panelWidth = Math.Clamp(restoreWidth, MinWindowWidth, Math.Max(MinWindowWidth, Main.screenWidth - 16f));
-                        panelHeight = Math.Clamp(restoreHeight, MinWindowHeight, Math.Max(MinWindowHeight, Main.screenHeight - 16f));
-                        float newLeft = Math.Clamp(Main.MouseScreen.X - panelWidth * ratio, 8f, Math.Max(8f, Main.screenWidth - panelWidth - 8f));
-                        windowRoot.Left.Set(newLeft, 0f);
-                        windowRoot.Top.Set(8f, 0f);
-                        UpdateMaximizeButtonLabel();
-                        ApplyWindowGeometry(centerOnScreen: false);
-                    }
                     draggingWindow = true;
                     dragOffset = Main.MouseScreen - new Vector2(windowRoot.Left.Pixels, windowRoot.Top.Pixels);
                 }
@@ -1569,18 +1658,40 @@ internal sealed class WikiMainUIState : UIState
     {
         Rectangle win = windowRoot.GetDimensions().ToRectangle();
         Texture2D px = TextureAssets.MagicPixel.Value;
-        VanillaWikiTheme.DrawShadow(spriteBatch, win, spread: 6, alpha: 0.34f);
-        VanillaWikiTheme.DrawVanillaBox(spriteBatch, win, VanillaWikiTheme.WindowSurface, VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder);
+        float alpha=VanillaWikiTheme.SurfaceAlpha;
+        Color fill=new(27,40,78);
+        bool canvas=activeTab==MainTab.Planner;
+        if(!isMaximized && !canvas)VanillaWikiTheme.DrawShadow(spriteBatch, win, spread: 6, alpha: 0.34f);
+        // Cut a hole through the window backing, otherwise an invisible canvas still shows a navy panel.
+        if(canvas)
+        {
+            Rectangle c=Rectangle.Intersect(win,plannerView.CanvasBounds);
+            if(!c.IsEmpty)
+            {
+                spriteBatch.Draw(px,new Rectangle(win.Left,win.Top,win.Width,c.Top-win.Top),fill*alpha);
+                spriteBatch.Draw(px,new Rectangle(win.Left,c.Bottom,win.Width,win.Bottom-c.Bottom),fill*alpha);
+                spriteBatch.Draw(px,new Rectangle(win.Left,c.Y,c.Left-win.Left,c.Height),fill*alpha);
+                spriteBatch.Draw(px,new Rectangle(c.Right,c.Y,win.Right-c.Right,c.Height),fill*alpha);
+            }
+        }
+        var edge=new Color(12,19,43);
+        if(isMaximized)spriteBatch.Draw(px,win,canvas?Color.Transparent:fill*alpha);
+        VanillaWikiTheme.DrawVanillaBox(spriteBatch,win,canvas||isMaximized?Color.Transparent:fill,edge,VanillaWikiTheme.WindowInnerBorder);
+        if(isMaximized)
+        {
+            foreach(int xx in new[]{win.Left,win.Right-2})
+                foreach(int yy in new[]{win.Top,win.Bottom-2})spriteBatch.Draw(px,new Rectangle(xx,yy,2,2),edge);
+        }
 
         Rectangle header = new(win.X + 2, win.Y + 2, win.Width - 4, (int)HeaderHeight);
-        VanillaWikiTheme.DrawVerticalGradient(spriteBatch, header, new Color(40, 54, 106) * 0.98f, new Color(25, 34, 70) * 0.98f, bands: 8);
+        VanillaWikiTheme.DrawVerticalGradient(spriteBatch, header, new Color(33, 50, 95), new Color(20, 30, 65), bands: 8);
         spriteBatch.Draw(px, new Rectangle(win.X + 2, header.Bottom, win.Width - 4, 1), VanillaWikiTheme.WindowInnerBorder * 0.7f);
         spriteBatch.Draw(px, new Rectangle(win.X + 2, header.Bottom + 1, win.Width - 4, 1), VanillaWikiTheme.WindowBorder);
 
         if (activeTab == MainTab.Wiki)
         {
             Rectangle sidebar = new(win.X + 2, header.Bottom + 2, (int)SidebarWidth, win.Height - (int)HeaderHeight - (int)FooterHeight - 6);
-            spriteBatch.Draw(px, sidebar, VanillaWikiTheme.SidebarBg);
+            spriteBatch.Draw(px, sidebar, WikiChrome.Deep*alpha);
             spriteBatch.Draw(px, new Rectangle(sidebar.Right, sidebar.Y, 2, sidebar.Height), VanillaWikiTheme.WindowBorder);
 
             // Draggable vertical splitter between Detail pane and 2D Exploration Tree
@@ -1600,9 +1711,9 @@ internal sealed class WikiMainUIState : UIState
         }
 
         Rectangle footer = new(win.X + 2, win.Bottom - (int)FooterHeight - 2, win.Width - 4, (int)FooterHeight);
-        spriteBatch.Draw(px, footer, VanillaWikiTheme.HeaderBg * 0.9f);
+        spriteBatch.Draw(px, footer, WikiChrome.Deep*alpha);
         spriteBatch.Draw(px, new Rectangle(win.X + 2, footer.Y, win.Width - 4, 1), VanillaWikiTheme.DividerColor);
-        VanillaWikiTheme.DrawBorderedText(spriteBatch, statusHint, new Vector2(footer.X + 10, footer.Y + 5), VanillaWikiTheme.TextMuted, 0.72f);
+        VanillaWikiTheme.DrawBorderedText(spriteBatch, VanillaWikiTheme.FitSearchText(statusHint,footer.Width-32,.72f), new Vector2(footer.X + 10, footer.Y + 5), VanillaWikiTheme.TextMuted, 0.72f);
 
         // Subtle golden border highlight when hovering/dragging any of the 8 window resize edges/corners
         ResizeEdge drawEdge = activeResizeEdge != ResizeEdge.None ? activeResizeEdge : hoverResizeEdge;
@@ -1626,158 +1737,6 @@ internal sealed class WikiMainUIState : UIState
         }
     }
 
-    private sealed class WelcomeBannerCard : UIElement, IReflowableElement
-    {
-        private readonly int totalCount;
-        private readonly int offlineCount;
-        private readonly Asset<Texture2D>? iconAsset;
-
-        public WelcomeBannerCard(int totalCount, int offlineCount)
-        {
-            this.totalCount = totalCount;
-            this.offlineCount = offlineCount;
-            if (ModContent.HasAsset("TerrariaInGameWiki/icon"))
-                iconAsset = ModContent.Request<Texture2D>("TerrariaInGameWiki/icon", AssetRequestMode.ImmediateLoad);
-        }
-
-        private string[] titleLines = [];
-        private string[] statLines = [];
-        private string[] hintLines = [];
-
-        public float Reflow(float availableWidth)
-        {
-            float textW = Math.Max(140f, availableWidth - (iconAsset is { IsLoaded: true } ? 108f : 30f));
-            titleLines = AdventureLayout.Wrap("欢迎使用 泰拉瑞亚游戏内百科", textW, 0.96f).ToArray();
-            statLines = AdventureLayout.Wrap($"离线原版中文攻略 {offlineCount} 篇 · 实时游戏与模组数据 {totalCount} 项 · 支持第三方 Mod 联网兜底", textW, 0.74f).ToArray();
-            hintLines = AdventureLayout.Wrap("左侧输入中文、英文或拼音首字母（如 tlr）即刻查询，或选择下方快捷入口开始。", textW, 0.70f).ToArray();
-            float h = Math.Max(94f, 16f + titleLines.Length * 24f + statLines.Length * 18f + hintLines.Length * 17f + 12f);
-            Width.Set(availableWidth, 0f);
-            Height.Set(h, 0f);
-            return h;
-        }
-
-        protected override void DrawSelf(SpriteBatch spriteBatch)
-        {
-            Rectangle rect = GetDimensions().ToRectangle();
-            VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, VanillaWikiTheme.CardBg, VanillaWikiTheme.AccentGold * 0.85f, VanillaWikiTheme.WindowInnerBorder);
-
-            int textX = rect.X + 16;
-            if (iconAsset is { IsLoaded: true })
-            {
-                Rectangle ic = new(rect.X + 16, rect.Y + (rect.Height - 64) / 2, 64, 64);
-                spriteBatch.Draw(iconAsset.Value, ic, Color.White);
-                textX = ic.Right + 14;
-            }
-
-            float y = rect.Y + 14;
-            foreach (string line in titleLines)
-            {
-                VanillaWikiTheme.DrawBorderedText(spriteBatch, line, new Vector2(textX, y), VanillaWikiTheme.AccentGold, 0.96f);
-                y += 24f;
-            }
-            foreach (string line in statLines)
-            {
-                VanillaWikiTheme.DrawBorderedText(spriteBatch, line, new Vector2(textX, y), VanillaWikiTheme.TextSecondary, 0.74f);
-                y += 18f;
-            }
-            y += 2f;
-            foreach (string line in hintLines)
-            {
-                VanillaWikiTheme.DrawBorderedText(spriteBatch, line, new Vector2(textX, y), VanillaWikiTheme.TextMuted, 0.70f);
-                y += 17f;
-            }
-        }
-    }
-
-    private sealed class WelcomeShortcutsGrid : UIElement, IReflowableElement
-    {
-        private readonly List<ShortcutCard> cards = [];
-
-        public WelcomeShortcutsGrid(
-            string currentStageHeading,
-            int pinnedTodoCount,
-            int plannerNodeCount,
-            Action onOpenStage,
-            Action onOpenClassSetups,
-            Action onOpenPlanner,
-            Action onOpenTodo)
-        {
-            cards.Add(new ShortcutCard("★ 当前时期推荐", $"当前存档进度：{currentStageHeading}\n查看本阶段 Boss 目标与配装建议", new Color(255, 231, 69), onOpenStage));
-            cards.Add(new ShortcutCard("⚔ 官方职业装备表", "完整收录 9 大阶段 × 5 职业推荐表\n悬停看原版属性，点击直达合成配方", new Color(132, 220, 255), onOpenClassSetups));
-            cards.Add(new ShortcutCard("🗺 可视化规划板", $"当前已规划 {plannerNodeCount} 个节点\n左键拖拽平移、滚轮缩放、右键创建连线", new Color(186, 152, 255), onOpenPlanner));
-            cards.Add(new ShortcutCard("📌 边角待办任务", $"当前 HUD 追踪中：{pinnedTodoCount} 项\n实时盘点随身背包数量，兼容魔法储存", new Color(122, 232, 158), onOpenTodo));
-            foreach (ShortcutCard c in cards)
-                Append(c);
-        }
-
-        public float Reflow(float availableWidth)
-        {
-            float gap = 10f;
-            float cardW = Math.Max(140f, (availableWidth - gap) * 0.5f);
-            float cardH = 74f;
-            foreach (ShortcutCard c in cards)
-                cardH = Math.Max(cardH, c.MeasureWrappedHeight(cardW));
-
-            for (int i = 0; i < cards.Count; i++)
-            {
-                int row = i / 2;
-                int col = i % 2;
-                cards[i].Left.Set(col * (cardW + gap), 0f);
-                cards[i].Top.Set(row * (cardH + gap), 0f);
-                cards[i].Width.Set(cardW, 0f);
-                cards[i].Height.Set(cardH, 0f);
-            }
-            float total = cardH * 2 + gap;
-            Width.Set(availableWidth, 0f);
-            Height.Set(total, 0f);
-            return total;
-        }
-
-        private sealed class ShortcutCard : UIElement
-        {
-            private readonly string title;
-            private readonly string subtitle;
-            private readonly Color accent;
-            private readonly Action onClick;
-            private string[] wrappedLines = [];
-
-            public ShortcutCard(string title, string subtitle, Color accent, Action onClick)
-            {
-                this.title = title;
-                this.subtitle = subtitle;
-                this.accent = accent;
-                this.onClick = onClick;
-            }
-
-            public float MeasureWrappedHeight(float cardWidth)
-            {
-                float textW = Math.Max(90f, cardWidth - 24f);
-                List<string> lines = [];
-                foreach (string para in subtitle.Split('\n'))
-                    lines.AddRange(AdventureLayout.Wrap(para, textW, 0.70f));
-                wrappedLines = lines.ToArray();
-                return Math.Max(74f, 36f + wrappedLines.Length * 17f + 8f);
-            }
-
-            public override void LeftClick(UIMouseEvent evt)
-            {
-                base.LeftClick(evt);
-                SoundEngine.PlaySound(SoundID.MenuTick);
-                onClick();
-            }
-
-            protected override void DrawSelf(SpriteBatch spriteBatch)
-            {
-                Rectangle rect = GetDimensions().ToRectangle();
-                VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, IsMouseHovering ? VanillaWikiTheme.CardHover : VanillaWikiTheme.CardAltBg, IsMouseHovering ? accent : VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder);
-                spriteBatch.Draw(TextureAssets.MagicPixel.Value, new Rectangle(rect.X + 2, rect.Y + 2, 4, Math.Max(1, rect.Height - 4)), accent);
-                VanillaWikiTheme.DrawBorderedText(spriteBatch, title, new Vector2(rect.X + 14, rect.Y + 10), accent, 0.84f);
-                for (int i = 0; i < wrappedLines.Length; i++)
-                    VanillaWikiTheme.DrawBorderedText(spriteBatch, wrappedLines[i], new Vector2(rect.X + 14, rect.Y + 34 + i * 17), VanillaWikiTheme.TextSecondary, 0.70f);
-            }
-        }
-    }
-
     private sealed class EntryHeaderCard : UIElement, IReflowableElement
     {
         private readonly WikiEntry entry;
@@ -1790,9 +1749,10 @@ internal sealed class WikiMainUIState : UIState
         public EntryHeaderCard(WikiEntry entry, Action onAddTodo, Action onTrackRecipe, Action onGenerateTree)
         {
             this.entry = entry;
+            sourceText = VanillaWikiTheme.GetOriginLabel(entry.Source.Origin);
             hasIcon = entry.PrimaryIcon is not null && entry.PrimaryIcon.Kind != WikiIconKind.None;
 
-            todoBtn = new VanillaIconButton("+待办", "将当前词条加入游玩界面边角待办 HUD", onAddTodo);
+            todoBtn = new VanillaIconButton(WikiL10n.T("+待办","+ Task"), WikiL10n.T("将当前词条加入待办","Add this entry to the task list"), onAddTodo);
             todoBtn.Width.Set(58f, 0f);
             todoBtn.Height.Set(24f, 0f);
             Append(todoBtn);
@@ -1800,13 +1760,14 @@ internal sealed class WikiMainUIState : UIState
             bool hasRecipe = entry.RuntimeData?.Item is ItemRuntimeInfo item && item.CraftedFrom.Count > 0;
             if (hasRecipe)
             {
-                recipeTodoBtn = new VanillaIconButton("+追踪配方", "将该物品及所需原料一键拆分为待办子任务", onTrackRecipe);
+                recipeTodoBtn = new VanillaIconButton(WikiL10n.T("+追踪配方","+ Recipe"), WikiL10n.T("将该物品及所需原料一键拆分为待办子任务","Track this item and its ingredients"), onTrackRecipe);
                 recipeTodoBtn.Width.Set(78f, 0f);
                 recipeTodoBtn.Height.Set(24f, 0f);
                 Append(recipeTodoBtn);
 
-                planTreeBtn = new VanillaIconButton("生成规划图", "在规划板自动展开多级合成树并连线", onGenerateTree);
-                planTreeBtn.Width.Set(84f, 0f);
+                planTreeBtn = new VanillaIconButton(WikiL10n.T("生成规划图","Build tree"), WikiL10n.T("在规划板自动展开多级合成树并连线","Generate a recipe tree on your board"), onGenerateTree);
+                planTreeBtn.HighlightGold = true;
+                planTreeBtn.Width.Set(94f, 0f);
                 planTreeBtn.Height.Set(24f, 0f);
                 Append(planTreeBtn);
             }
@@ -1818,78 +1779,136 @@ internal sealed class WikiMainUIState : UIState
             }
         }
 
+        private string[] titles = [], metaLines = [];
+        private float badgeWidth;
+        private bool badgeInline;
+        private readonly string sourceText;
+
         public float Reflow(float availableWidth)
         {
-            float bx = hasIcon ? 74f : 14f;
-            float by = 60f;
-            todoBtn.Left.Set(bx, 0f); todoBtn.Top.Set(by, 0f); bx += 64f;
-            if (recipeTodoBtn is not null)
+            float left = hasIcon ? 82 : 16;
+            badgeWidth = VanillaWikiTheme.MeasureText(sourceText,.7f).X+18;
+            badgeInline=VanillaWikiTheme.MeasureText(entry.Title,1.06f).X+left+badgeWidth+34<=availableWidth;
+            titles=AdventureLayout.Wrap(entry.Title,availableWidth-left-14-(badgeInline?badgeWidth+16:0),1.06f);
+            var metadata = new List<string>();
+            if (!string.IsNullOrWhiteSpace(entry.EnglishTitle)) metadata.Add(entry.EnglishTitle);
+            metadata.Add(VanillaWikiTheme.GetKindLabel(entry.Kind));
+            if (!string.IsNullOrEmpty(entry.SourceMod) && entry.SourceMod!="Terraria")
+                metadata.Add(entry.SourceMod);
+            if (entry.Aliases.Count>0)
+                metadata.Add(WikiL10n.T("别名 ","Also known as ")+string.Join(" / ",entry.Aliases.Take(3)));
+            // Wrap whole labels first so short aliases are not split in a narrow pane.
+            var lines = new List<string>();
+            float textWidth = availableWidth-left-16;
+            string line = "";
+            foreach (string field in metadata)
             {
-                recipeTodoBtn.Left.Set(bx, 0f); recipeTodoBtn.Top.Set(by, 0f); bx += 84f;
+                string candidate = line.Length==0 ? field : line+"   ·   "+field;
+                if (VanillaWikiTheme.MeasureText(candidate,.73f).X<=textWidth)
+                {
+                    line = candidate;
+                    continue;
+                }
+                if (line.Length>0) lines.Add(line);
+                var segments = AdventureLayout.Wrap(field,textWidth,.73f);
+                lines.AddRange(segments[..^1]);
+                line = segments[^1];
             }
-            if (planTreeBtn is not null)
+            if (line.Length>0) lines.Add(line);
+            metaLines=lines.ToArray();
+            float actionsY=22+titles.Length*27+metaLines.Length*19+(badgeInline?0:28);
+            float rowWidth=todoBtn.Width.Pixels+(recipeTodoBtn==null ? 0 : recipeTodoBtn.Width.Pixels+7)
+                +(planTreeBtn==null ? 0 : planTreeBtn.Width.Pixels+7);
+            // Keep the actions together below the icon in a narrow split view.
+            float x=left, y=actionsY;
+            if(x+rowWidth>availableWidth-12)
             {
-                planTreeBtn.Left.Set(bx, 0f); planTreeBtn.Top.Set(by, 0f);
+                x=14;
+                y=Math.Max(y,hasIcon ? 80 : 0);
             }
-
-            float baseH = 92f;
-            if (summaryFlow is not null)
+            void Place(VanillaIconButton btn)
             {
-                float sumH = summaryFlow.Reflow(Math.Max(100f, availableWidth - 24f));
-                summaryFlow.Left.Set(12f, 0f);
-                summaryFlow.Top.Set(baseH + 2f, 0f);
-                baseH += sumH + 12f;
+                if(x+btn.Width.Pixels>availableWidth-12){x=14;y+=32;}
+                btn.Left.Set(x,0);btn.Top.Set(y,0);btn.Height.Set(27,0);
+                x+=btn.Width.Pixels+7;
             }
-            Width.Set(availableWidth, 0f);
-            Height.Set(baseH, 0f);
+            Place(todoBtn);
+            if(recipeTodoBtn!=null)Place(recipeTodoBtn);
+            if(planTreeBtn!=null)Place(planTreeBtn);
+            float baseH=y+40;
+            if(summaryFlow!=null)
+            {
+                float sumH=summaryFlow.Reflow(availableWidth-32);
+                summaryFlow.Left.Set(16f,0);
+                summaryFlow.Top.Set(baseH+5,0);
+                baseH+=sumH+18;
+            }
+            Width.Set(availableWidth,0);
+            Height.Set(baseH,0);
             return baseH;
         }
 
-        protected override void DrawSelf(SpriteBatch spriteBatch)
+        protected override void DrawSelf(SpriteBatch sb)
         {
-            Rectangle rect = GetDimensions().ToRectangle();
-            VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, VanillaWikiTheme.CardBg, VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder);
-
-            if (hasIcon)
+            Rectangle r=GetDimensions().ToRectangle();
+            Color origin=VanillaWikiTheme.GetOriginColor(entry.Source.Origin);
+            VanillaWikiTheme.DrawVanillaBox(sb,r,WikiChrome.Row,WikiChrome.Steel,origin*.23f);
+            if(hasIcon)
             {
-                Rectangle iconRect = new(rect.X + 12, rect.Y + 12, 52, 52);
-                VanillaWikiTheme.DrawNativeIcon(spriteBatch, entry.PrimaryIcon, iconRect, drawSlotFrame: true, goldenSlot: entry.Kind == WikiEntryKind.Boss);
-                if (iconRect.Contains(Main.MouseScreen.ToPoint()))
-                    WikiHover.Offer(this,entry.PrimaryIcon, entry.Title);
+                Rectangle slot=new(r.X+14,r.Y+14,56,56);
+                VanillaWikiTheme.DrawNativeIcon(sb,entry.PrimaryIcon,slot,drawSlotFrame:true,goldenSlot:entry.Kind==WikiEntryKind.Boss);
+                if(slot.Contains(Main.MouseScreen.ToPoint()))WikiHover.Offer(this,entry.PrimaryIcon,entry.Title);
             }
 
-            float textX = hasIcon ? rect.X + 74 : rect.X + 14;
-            Color titleColor = entry.RuntimeData?.Item is ItemRuntimeInfo itemInfo
-                ? VanillaWikiTheme.GetItemRarityColor(itemInfo.Rarity)
-                : VanillaWikiTheme.AccentGold;
-
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, entry.Title, new Vector2(textX, rect.Y + 10), titleColor, 1.02f);
-
-            string meta = VanillaWikiTheme.GetKindLabel(entry.Kind);
-            if (!string.IsNullOrWhiteSpace(entry.EnglishTitle))
-                meta = $"{entry.EnglishTitle}  ·  {meta}";
-            if (entry.Aliases.Count > 0)
-                meta += $"  ·  别名: {string.Join("/", entry.Aliases.Take(3))}";
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, meta, new Vector2(textX, rect.Y + 37), VanillaWikiTheme.TextMuted, 0.74f);
-
-            string originText = VanillaWikiTheme.GetOriginLabel(entry.Source.Origin);
-            Color originCol = VanillaWikiTheme.GetOriginColor(entry.Source.Origin);
-            Vector2 badgeSize = VanillaWikiTheme.MeasureText(originText, 0.70f);
-            Rectangle badgeRect = new(rect.Right - (int)badgeSize.X - 24, rect.Y + 10, (int)badgeSize.X + 14, 24);
-            VanillaWikiTheme.DrawVanillaBox(spriteBatch, badgeRect, VanillaWikiTheme.HeaderBg, originCol * 0.85f);
-            VanillaWikiTheme.DrawCenteredButtonText(spriteBatch, originText, badgeRect, originCol, 0.70f);
+            int x=r.X+(hasIcon?82:16),y=r.Y+16;
+            Color titleColor=entry.RuntimeData?.Item is ItemRuntimeInfo item
+                ? VanillaWikiTheme.GetItemRarityColor(item.Rarity) : WikiChrome.Gold;
+            // Maintain the rarity hue while lifting dark blue and red on the indigo panel.
+            if(titleColor.R*3+titleColor.G*6+titleColor.B<1690)
+                titleColor=Color.Lerp(titleColor,Color.White,.39f);
+            foreach(string line in titles)
+            {
+                VanillaWikiTheme.DrawBorderedText(sb,line,new(x,y),titleColor,1.06f);
+                y+=27;
+            }
+            foreach(string line in metaLines)
+            {
+                VanillaWikiTheme.DrawBorderedText(sb,line,new(x,y),VanillaWikiTheme.TextSecondary,.73f);
+                y+=19;
+            }
+            Rectangle badge=new(badgeInline?r.Right-(int)badgeWidth-14:x,badgeInline?r.Y+13:y+3,(int)badgeWidth,23);
+            VanillaWikiTheme.DrawVanillaBox(sb,badge,WikiChrome.Deep,Color.Lerp(WikiChrome.Row,origin,.46f));
+            WikiChrome.Label(sb,sourceText,badge,origin,.7f);
+            if(summaryFlow!=null)
+            {
+                int lineY=summaryFlow.GetDimensions().ToRectangle().Y-11;
+                sb.Draw(TextureAssets.MagicPixel.Value,new Rectangle(r.X+16,lineY,r.Width-32,1),VanillaWikiTheme.DividerColor);
+            }
         }
     }
 
     private sealed class SearchResultRow : UIElement
     {
-        public string EntryId => hit.EntryId;
+        public string? EntryId => hit?.EntryId;
         public bool Selected { get; set; }
 
-        private readonly SearchHit hit;
+        private readonly SearchHit? hit;
+        private readonly ModSource? choice;
         private readonly bool hasOfflineGuide;
         private readonly bool hasIcon;
         private readonly Action onClick;
+
+        internal bool ActiveSource {get;init;}
+        internal bool ShowInitial {get;init;}
+        public SearchResultRow(ModSource source, Action onClick)
+        {
+            choice = source;
+            this.onClick = onClick;
+            Width.Set(0f, 1f);
+            Height.Set(42f, 0f);
+        }
+
+        public void ActivateResult() => onClick();
 
         public SearchResultRow(SearchHit hit, bool hasOfflineGuide, bool selected, Action onClick)
         {
@@ -1912,12 +1931,26 @@ internal sealed class WikiMainUIState : UIState
         protected override void DrawSelf(SpriteBatch spriteBatch)
         {
             Rectangle rect = GetDimensions().ToRectangle();
-            Color fill = Selected
-                ? VanillaWikiTheme.CardSelected
-                : (IsMouseHovering ? VanillaWikiTheme.CardHover : VanillaWikiTheme.CardAltBg);
-            Color border = Selected ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.WindowBorder;
-            VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, fill, border);
-
+            WikiChrome.ListTile(spriteBatch,rect,Selected||ActiveSource,IsMouseHovering);
+            if (choice != null)
+            {
+                string caption = choice.Id == "Terraria" ? WikiL10n.T("原版", "Vanilla") : choice.Name;
+                string count=ActiveSource?"✓ "+choice.Count:choice.Count.ToString();
+                float countWidth=VanillaWikiTheme.MeasureText(count,.68f).X+10;
+                float space=rect.Width-countWidth-54;
+                var badge=new Rectangle(rect.Right-(int)countWidth-5,rect.Y+4,(int)countWidth,18);
+                VanillaWikiTheme.DrawVanillaBox(spriteBatch,badge,WikiChrome.Deep,WikiChrome.Deep);
+                SourcePresentation.Icon(spriteBatch,choice.Id,new(rect.X+6,rect.Y+7,28,28));
+                VanillaWikiTheme.DrawBorderedText(spriteBatch,SourcePresentation.Fit(caption,space,.76f),
+                    new(rect.X+40,rect.Y+6),ActiveSource?WikiChrome.Gold:VanillaWikiTheme.TextPrimary,.76f);
+                string detail=choice.Id==""?WikiL10n.T("取消来源筛选","Clear filter"):"@"+choice.Id;
+                VanillaWikiTheme.DrawBorderedText(spriteBatch,SourcePresentation.Fit(detail,rect.Width-46,.66f),
+                    new(rect.X+40,rect.Y+24),VanillaWikiTheme.TextMuted,.66f);
+                WikiChrome.Label(spriteBatch,count,badge,ActiveSource?WikiChrome.Gold:VanillaWikiTheme.LinkColor,.68f);
+                if (IsMouseHovering) WikiHover.Offer(this, null, choice.Id.Length==0 ? caption : $"{caption}  @{choice.Id}");
+                return;
+            }
+            if (hit == null) return;
             float textX = rect.X + 10;
             if (hasIcon)
             {
@@ -1928,47 +1961,45 @@ internal sealed class WikiMainUIState : UIState
                     WikiHover.Offer(this,hit.PrimaryIcon, hit.Title);
             }
 
-            float rightMargin = 22f;
+            float rightMargin = ShowInitial ? 22f : 9f;
             float maxTextW = Math.Max(40f, rect.Right - textX - rightMargin);
-            string title = Truncate(hit.Title, maxTextW, 0.80f);
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, title, new Vector2(textX, rect.Y + 5), Selected ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, 0.80f);
+            string title = VanillaWikiTheme.FitSearchText(hit.Title, maxTextW, 0.80f);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, title, new Vector2(textX, rect.Y + 7), Selected ? WikiChrome.Gold : VanillaWikiTheme.TextPrimary, 0.80f);
 
+            if(hit.DescriptionMatch!=null)
+            {
+                SourcePresentation.Snippet(spriteBatch,hit,new(textX,rect.Y+23),rect.Right-textX-8,.68f);
+                if(IsMouseHovering)WikiHover.Offer(this,null,hit.MatchedReason);
+                return;
+            }
+            if(IsMouseHovering && title!=hit.Title)WikiHover.Offer(this,hit.PrimaryIcon,hit.Title);
             string sub = string.IsNullOrWhiteSpace(hit.EnglishTitle)
                 ? VanillaWikiTheme.GetKindLabel(hit.Kind)
                 : $"{hit.EnglishTitle} · {VanillaWikiTheme.GetKindLabel(hit.Kind)}";
             if (hasOfflineGuide)
                 sub = "★ " + sub;
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, Truncate(sub, maxTextW, 0.68f), new Vector2(textX, rect.Y + 23), VanillaWikiTheme.TextMuted, 0.68f);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, VanillaWikiTheme.FitSearchText(sub, maxTextW, 0.68f), new Vector2(textX, rect.Y + 24), VanillaWikiTheme.TextMuted, 0.68f);
 
             // Subtle A-Z Pinyin initial tag on right edge
-            if (hit.InitialLetter is >= 'A' and <= 'Z' or '#')
+            if (ShowInitial && hit.InitialLetter is (>= 'A' and <= 'Z') or '#')
             {
                 VanillaWikiTheme.DrawBorderedText(spriteBatch, hit.InitialLetter.ToString(), new Vector2(rect.Right - 16, rect.Y + 12), VanillaWikiTheme.TextMuted * 0.7f, 0.68f);
             }
         }
 
-        private static string Truncate(string s, float maxW, float scale)
-        {
-            if (string.IsNullOrEmpty(s) || VanillaWikiTheme.MeasureText(s, scale).X <= maxW)
-                return s;
-            for (int len = s.Length - 1; len > 1; len--)
-            {
-                string cand = s[..len] + "…";
-                if (VanillaWikiTheme.MeasureText(cand, scale).X <= maxW)
-                    return cand;
-            }
-            return s[..1];
-        }
+
     }
 
     private sealed class VanillaIconButton : UIElement
     {
         public string Label { get; set; }
-        public string Tooltip { get; }
+        public string Tooltip { get; set; }
         public bool Enabled { get; set; } = true;
         public bool HighlightGold { get; set; }
         private readonly Action onClick;
 
+        internal string? SourceIcon;
+        internal string? Caption;
         public VanillaIconButton(string label, string tooltip, Action onClick)
         {
             Label = label;
@@ -1987,17 +2018,31 @@ internal sealed class WikiMainUIState : UIState
         protected override void DrawSelf(SpriteBatch spriteBatch)
         {
             Rectangle rect = GetDimensions().ToRectangle();
-            Color fill = !Enabled
-                ? VanillaWikiTheme.ButtonDisabled
-                : (IsMouseHovering ? VanillaWikiTheme.ButtonHover : VanillaWikiTheme.ButtonBg);
-            Color border = HighlightGold ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.WindowBorder;
-            VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, fill, border);
-
-            Color textColor = !Enabled
-                ? VanillaWikiTheme.TextMuted * 0.6f
-                : (HighlightGold || IsMouseHovering ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary);
-
-            VanillaWikiTheme.DrawCenteredButtonText(spriteBatch, Label, rect, textColor, 0.74f);
+            bool active=HighlightGold;
+            WikiChrome.Button(spriteBatch,rect,Enabled,IsMouseHovering,active);
+            Color textColor=!Enabled ? new Color(124,146,184)
+                : active || IsMouseHovering ? WikiChrome.Gold : VanillaWikiTheme.TextPrimary;
+            if (SourceIcon != null)
+            {
+                SourcePresentation.Icon(spriteBatch,SourceIcon,new(rect.X+7,rect.Y+4,22,22));
+                int usable=rect.Width-58;
+                float scale=VanillaWikiTheme.MeasureText(Label,.8f).X>usable ? .7f : .8f;
+                string title=SourcePresentation.Fit(Label,usable,scale);
+                var y=rect.Center.Y-VanillaWikiTheme.MeasureText(title,scale).Y/2+5;
+                VanillaWikiTheme.DrawBorderedText(spriteBatch,title,new(rect.X+37,y),textColor,scale);
+                for(int line=0;line<5;line++)
+                    spriteBatch.Draw(TextureAssets.MagicPixel.Value,new Rectangle(rect.Right-18+line,rect.Center.Y-2+line,9-2*line,1),textColor);
+                var paging=new Rectangle(rect.X+31,rect.Bottom+4,rect.Width-62,21);
+                var caption=Caption??"";
+                float captionScale=Math.Min(.7f,paging.Width/Math.Max(1,VanillaWikiTheme.MeasureText(caption,1).X));
+                WikiChrome.Label(spriteBatch,caption,paging,VanillaWikiTheme.TextSecondary,captionScale);
+            }
+            else if(Label is "<" or ">")
+            {
+                int direction=Label=="<"?-1:1;
+                WikiChrome.Arrow(spriteBatch,rect.Center.X+direction*2-1,rect.Center.Y,direction,textColor);
+            }
+            else WikiChrome.Label(spriteBatch,Label,rect,textColor,.74f);
 
             if (IsMouseHovering && !string.IsNullOrEmpty(Tooltip))
                 WikiHover.Offer(this,null,Tooltip);
@@ -2013,6 +2058,8 @@ internal sealed class WikiMainUIState : UIState
         private readonly Action onClick;
         private float hoverLerp;
 
+        internal WikiIconRef? NavIcon;
+        internal bool ShowNavIcon;
         public VanillaPillButton(string label, Action onClick)
         {
             Label = label;
@@ -2034,23 +2081,25 @@ internal sealed class WikiMainUIState : UIState
         protected override void DrawSelf(SpriteBatch spriteBatch)
         {
             Rectangle rect = GetDimensions().ToRectangle();
-            if(Disabled){VanillaWikiTheme.DrawVanillaBox(spriteBatch,rect,VanillaWikiTheme.WindowBg,VanillaWikiTheme.WindowBorder);
-                VanillaWikiTheme.DrawCenteredButtonText(spriteBatch,Label,rect,VanillaWikiTheme.TextMuted,0.72f);
-                if(IsMouseHovering)WikiHover.Offer(this,null,WikiL10n.T("距离下次可用：","Available in ")+AiVisitLimit.Countdown(FullAiWait));return;}
-            Color fill = Selected
-                ? VanillaWikiTheme.CardSelected
-                : Color.Lerp(VanillaWikiTheme.ButtonBg, VanillaWikiTheme.ButtonHover, hoverLerp);
-            Color border = Selected
-                ? VanillaWikiTheme.AccentGold
-                : Color.Lerp(VanillaWikiTheme.WindowBorder, VanillaWikiTheme.LinkColor * 0.75f, hoverLerp);
-            VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, fill, border, Selected ? VanillaWikiTheme.WindowInnerBorder : null);
-            if (Selected && Tag is MainTab)
-                VanillaWikiTheme.DrawActiveUnderline(spriteBatch, rect, VanillaWikiTheme.AccentGold, 2);
-
-            Color textCol = Selected
-                ? VanillaWikiTheme.AccentGold
-                : Color.Lerp(VanillaWikiTheme.TextPrimary, VanillaWikiTheme.AccentGold, hoverLerp * 0.35f);
-            VanillaWikiTheme.DrawCenteredButtonText(spriteBatch, Label, rect, textCol, 0.74f);
+            bool nav=Tag is MainTab;
+            Color fill=Color.Lerp(nav?WikiChrome.Deep:WikiChrome.Row,WikiChrome.Hover,hoverLerp);
+            Color edge=Color.Lerp(nav?WikiChrome.Deep:WikiChrome.Steel,VanillaWikiTheme.LinkColor,hoverLerp);
+            if(Selected){fill=WikiChrome.Active;edge=nav?WikiChrome.Steel:WikiChrome.Gold;}
+            if(Disabled){fill=WikiChrome.Deep;edge=WikiChrome.Deep;}
+            VanillaWikiTheme.DrawVanillaBox(spriteBatch,rect,fill,edge);
+            if(Selected && nav)VanillaWikiTheme.DrawActiveUnderline(spriteBatch,rect,WikiChrome.Gold,2);
+            if(Disabled && IsMouseHovering)
+                WikiHover.Offer(this,null,WikiL10n.T("距离下次可用：","Available in ")+AiVisitLimit.Countdown(FullAiWait));
+            Color text=Disabled?VanillaWikiTheme.TextMuted:Selected?WikiChrome.Gold:
+                Color.Lerp(VanillaWikiTheme.TextPrimary,WikiChrome.Gold,hoverLerp*.5f);
+            if(nav && ShowNavIcon)
+            {
+                VanillaWikiTheme.DrawNativeIcon(spriteBatch,NavIcon,new Rectangle(rect.X+6,rect.Y+4,20,20));
+                rect.X+=23;
+                rect.Width-=24;
+            }
+            float size=Math.Min(.74f,(rect.Width-6)/Math.Max(1f,VanillaWikiTheme.MeasureText(Label,1).X));
+            WikiChrome.Label(spriteBatch,Label,rect,text,size);
         }
     }
 

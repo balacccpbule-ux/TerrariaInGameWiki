@@ -529,13 +529,12 @@ public sealed class PlannerService : IPlannerService
         return item?.RuntimeData?.Item?.CraftedFrom.Count > 0;
     }
 
-    private static bool IsMaterialLink(PlannerEdge edge,PlannerNode parent,PlannerNode child) =>
-        edge.Style==PlannerEdgeStyle.Arrow && child.MaterialRequirement is {} requirement &&
-        requirement.RecipeKey==parent.SelectedRecipe;
+    internal static bool IsMaterialLink(PlannerEdge edge,PlannerNode parent,PlannerNode child) =>
+        edge.Style==PlannerEdgeStyle.Arrow && (edge.Label=="原料" ||
+            child.MaterialRequirement is {} requirement && requirement.RecipeKey==parent.SelectedRecipe);
 
     private static bool HasMaterialLinks(PlannerBoard board,PlannerNode parent)
     {
-        if(parent.SelectedRecipe==null)return false;
         return board.Edges.Any(e=>e.ToNodeId==parent.Id &&
             board.Nodes.Find(n=>n.Id==e.FromNodeId) is {} child && IsMaterialLink(e,parent,child));
     }
@@ -545,15 +544,16 @@ public sealed class PlannerService : IPlannerService
 
     // Collapse is a view operation. Follow recipe links only, retaining shared branches
     // wherever another visible goal still needs them.
-    internal static PlannerBoard VisibleBoard(PlannerBoard board)
+    internal static PlannerBoard VisibleBoard(PlannerBoard board,IReadOnlySet<string>? automatic=null)
     {
-        if(!board.Nodes.Any(n=>n.RecipeCollapsed))return board;
+        bool Folded(PlannerNode n)=>n.RecipeCollapsed || automatic?.Contains(n.Id)==true;
+        if(!board.Nodes.Any(Folded))return board;
         var nodes=board.Nodes.ToDictionary(n=>n.Id);
         var parentsLeft=board.Edges.GroupBy(e=>e.FromNodeId).ToDictionary(g=>g.Key,g=>g.Count());
         var ingredients=board.Edges.Where(e=>nodes.TryGetValue(e.ToNodeId,out var parent) &&
             nodes.TryGetValue(e.FromNodeId,out var child) && IsMaterialLink(e,parent,child)).ToLookup(e=>e.ToNodeId);
         var hidden=new HashSet<string>();
-        var pending=new Queue<string>(board.Nodes.Where(n=>n.RecipeCollapsed).Select(n=>n.Id));
+        var pending=new Queue<string>(board.Nodes.Where(Folded).Select(n=>n.Id));
         var visited=new HashSet<string>();
         while(pending.TryDequeue(out var parent))
         {
@@ -564,7 +564,7 @@ public sealed class PlannerService : IPlannerService
         return board with {
             Nodes=board.Nodes.Where(n=>!hidden.Contains(n.Id)).ToList(),
             Edges=board.Edges.Where(e=>!hidden.Contains(e.FromNodeId) && !hidden.Contains(e.ToNodeId) &&
-                !(nodes[e.ToNodeId].RecipeCollapsed && IsMaterialLink(e,nodes[e.ToNodeId],nodes[e.FromNodeId]))).ToList(),
+                !(Folded(nodes[e.ToNodeId]) && IsMaterialLink(e,nodes[e.ToNodeId],nodes[e.FromNodeId]))).ToList(),
             Texts=board.Texts.Where(t=>t.BoundNodeId==null || !hidden.Contains(t.BoundNodeId)).ToList()
         };
     }

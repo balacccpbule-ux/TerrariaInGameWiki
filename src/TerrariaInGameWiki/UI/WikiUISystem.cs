@@ -47,6 +47,7 @@ public sealed partial class WikiUISystem : ModSystem
         WikiL10n.IsChineseProvider??=static ()=>RuntimeNames.Chinese;
         AdventureChat.ViewBoard+=ShowChatBoard;
         On_UserInterface.Update+=GuardOtherInterface;
+        On_UIElement.GetElementAt+=GuardExternalHitTest;
         On_LegacyGameInterfaceLayer.DrawSelf+=GuardInventoryLayer;
         wikiInterface = new UserInterface();
         mainState = new WikiMainUIState();
@@ -84,11 +85,14 @@ public sealed partial class WikiUISystem : ModSystem
 
     public override void Unload()
     {
+        SourcePresentation.Clear();
+        WikiHorizon.Clear();
         WikiTextField.Active?.Blur();
         AdventureChat.ViewBoard-=ShowChatBoard;
         if(!Main.dedServ)
         {
             On_UserInterface.Update-=GuardOtherInterface;
+            On_UIElement.GetElementAt-=GuardExternalHitTest;
             On_LegacyGameInterfaceLayer.DrawSelf-=GuardInventoryLayer;
         }
         WikiSystem.Ready -= HandleFacadeReady;
@@ -447,16 +451,22 @@ public sealed partial class WikiUISystem : ModSystem
     // already been filtered. DrawSelf runs after tML has applied the layer's UI scale.
     private bool GuardInventoryLayer(On_LegacyGameInterfaceLayer.orig_DrawSelf orig,LegacyGameInterfaceLayer layer)
     {
-        if(!pointerShield.ShouldGuardLayer(layer.Name,Main.gameMenu,HitsWindow(Main.MouseScreen.ToPoint())))
-            return orig(layer);
+        if(Main.gameMenu || layer.Name.StartsWith("TerrariaInGameWiki:",StringComparison.Ordinal))return orig(layer);
+        bool covered=pointerShield.Active || HitsWindow(Main.MouseScreen.ToPoint());
+        if(!covered)return orig(layer);
+        // Mouse Text picks up hover state from the world and from earlier mod layers.
+        // The wiki renders its own hovered item and native tooltip after this layer.
+        if(layer.Name=="Vanilla: Mouse Text")return true;
+        if(layer.Name.StartsWith("Vanilla:",StringComparison.Ordinal) &&
+            !WikiPointerShield.IsGuardedVanillaLayer(layer.Name))return orig(layer);
 
-        int x=Main.mouseX,y=Main.mouseY;
+        int x=Main.mouseX,y=Main.mouseY,px=PlayerInput.MouseX,py=PlayerInput.MouseY;
         bool left=Main.mouseLeft,right=Main.mouseRight,middle=Main.mouseMiddle,x1=Main.mouseXButton1,x2=Main.mouseXButton2;
         bool leftRelease=Main.mouseLeftRelease,rightRelease=Main.mouseRightRelease;
         int wheel=PlayerInput.ScrollWheelDelta,uiWheel=PlayerInput.ScrollWheelDeltaForUI;
         try
         {
-            Main.mouseX=Main.mouseY=-1;
+            Main.mouseX=Main.mouseY=PlayerInput.MouseX=PlayerInput.MouseY=-10000;
             Main.mouseLeft=Main.mouseRight=Main.mouseMiddle=Main.mouseXButton1=Main.mouseXButton2=false;
             Main.mouseLeftRelease=Main.mouseRightRelease=false;
             PlayerInput.ScrollWheelDelta=PlayerInput.ScrollWheelDeltaForUI=0;
@@ -464,11 +474,23 @@ public sealed partial class WikiUISystem : ModSystem
         }
         finally
         {
-            Main.mouseX=x;Main.mouseY=y;
+            Main.mouseX=x;Main.mouseY=y;PlayerInput.MouseX=px;PlayerInput.MouseY=py;
             Main.mouseLeft=left;Main.mouseRight=right;Main.mouseMiddle=middle;Main.mouseXButton1=x1;Main.mouseXButton2=x2;
             Main.mouseLeftRelease=leftRelease;Main.mouseRightRelease=rightRelease;
             PlayerInput.ScrollWheelDelta=wheel;PlayerInput.ScrollWheelDeltaForUI=uiWheel;
         }
+    }
+
+    // Independent UI frameworks can run their own hover/click loop before DrawSelf, without
+    // a UserInterface. Only redirect real pointer tests at foreign roots, never layout queries.
+    private UIElement GuardExternalHitTest(On_UIElement.orig_GetElementAt orig,UIElement root,Vector2 point)
+    {
+        if(root.Parent==null && !Main.gameMenu && IsWikiOpen && point==Main.MouseScreen &&
+            root!=wikiInterface?.CurrentState && root!=quickInterface?.CurrentState &&
+            root!=aiInterface?.CurrentState && root!=todoHudInterface?.CurrentState &&
+            (pointerShield.Captured || HitsWindow(point.ToPoint())))
+            return orig(root,new Vector2(-10000,-10000));
+        return orig(root,point);
     }
 
     private void GuardOtherInterface(On_UserInterface.orig_Update orig,UserInterface other,GameTime time)
@@ -476,17 +498,20 @@ public sealed partial class WikiUISystem : ModSystem
         if(!pointerShield.Active || other==wikiInterface || other==quickInterface || other==aiInterface || other==todoHudInterface)
         {shieldedUis.Remove(other);orig(other,time);return;}
         if(shieldedUis.Add(other))other.ResetLasts();
+        int x=Main.mouseX,y=Main.mouseY,px=PlayerInput.MouseX,py=PlayerInput.MouseY;
         bool left=Main.mouseLeft,right=Main.mouseRight,middle=Main.mouseMiddle,x1=Main.mouseXButton1,x2=Main.mouseXButton2;
         int wheel=PlayerInput.ScrollWheelDeltaForUI;
         try
         {
             Main.mouseLeft=Main.mouseRight=Main.mouseMiddle=Main.mouseXButton1=Main.mouseXButton2=false;
             PlayerInput.ScrollWheelDeltaForUI=0;
+            Main.mouseX=Main.mouseY=PlayerInput.MouseX=PlayerInput.MouseY=-10000;
             orig(other,time);
         }
         finally
         {
             Main.mouseLeft=left;Main.mouseRight=right;Main.mouseMiddle=middle;Main.mouseXButton1=x1;Main.mouseXButton2=x2;
+            Main.mouseX=x;Main.mouseY=y;PlayerInput.MouseX=px;PlayerInput.MouseY=py;
             PlayerInput.ScrollWheelDeltaForUI=wheel;
         }
     }
@@ -564,6 +589,7 @@ public sealed partial class WikiUISystem : ModSystem
 
     private void HandleLayeredEscapeClose()
     {
+        if(AdventureChatView.CancelQuestion())return;
         if(readingNote){readingNote=false;return;}
         if(WikiTextField.Active is {} input){input.CancelEditing();return;}
         if (isAiOpen)
@@ -717,7 +743,16 @@ public sealed partial class WikiUISystem : ModSystem
         },InterfaceScaleType.UI));
     }
     private GameInterfaceLayer Layer(string name,UserInterface? ui)=>new LegacyGameInterfaceLayer("TerrariaInGameWiki: "+name,()=>{
-        if(ui?.CurrentState!=null && lastUpdateTime!=null)ui.Draw(Main.spriteBatch,lastUpdateTime);
+        if(ui?.CurrentState!=null && lastUpdateTime!=null)
+        {
+            float previous=VanillaWikiTheme.SurfaceAlpha;
+            try
+            {
+                if(ui!=todoHudInterface)VanillaWikiTheme.SurfaceAlpha=Math.Clamp(ModContent.GetInstance<WikiClientConfig>().WikiBackgroundOpacity,0,100)/100f;
+                ui.Draw(Main.spriteBatch,lastUpdateTime);
+            }
+            finally{VanillaWikiTheme.SurfaceAlpha=previous;}
+        }
         return true;
     },InterfaceScaleType.UI);
 }

@@ -176,7 +176,7 @@ internal static class VanillaWikiTheme
             float layerAlpha = alpha * (1f - (i - 1f) / steps) * 0.45f;
             int pad = i * 2;
             Rectangle r = new(rect.X - pad + 2, rect.Y - pad + 4, rect.Width + pad * 2, rect.Height + pad * 2);
-            sb.Draw(px, r, Color.Black * layerAlpha);
+            sb.Draw(px, r, Color.Black * (layerAlpha*SurfaceAlpha));
         }
     }
 
@@ -192,7 +192,7 @@ internal static class VanillaWikiTheme
             int y1 = rect.Y + rect.Height * (i + 1) / steps;
             if (y1 <= y0) continue;
             float t = steps == 1 ? 0f : (float)i / (steps - 1);
-            sb.Draw(px, new Rectangle(rect.X, y0, rect.Width, y1 - y0), Color.Lerp(topColor, bottomColor, t));
+            sb.Draw(px, new Rectangle(rect.X, y0, rect.Width, y1 - y0), Color.Lerp(topColor, bottomColor, t)*SurfaceAlpha);
         }
     }
 
@@ -203,7 +203,7 @@ internal static class VanillaWikiTheme
         Texture2D px = TextureAssets.MagicPixel.Value;
         Color bg = bgColor ?? new Color(18, 24, 48) * 0.85f;
         Color bd = borderColor ?? WindowBorder;
-        sb.Draw(px, rect, bg);
+        sb.Draw(px, rect, bg*SurfaceAlpha);
         float p = Math.Clamp(progress, 0f, 1f);
         int fillW = (int)Math.Round((rect.Width - 2) * p);
         if (fillW > 0)
@@ -228,22 +228,26 @@ internal static class VanillaWikiTheme
         sb.Draw(px, new Rectangle(rect.X + 6, rect.Bottom - thickness - 2, rect.Width - 12, 1), accent * 0.35f);
     }
 
-    public static void DrawVanillaBox(SpriteBatch sb, Rectangle rect, Color fill, Color border, Color? innerHighlight = null)
+    // Scoped to drawing the open wiki surfaces. HUD, field note and item tooltips keep their own colors.
+    internal static float SurfaceAlpha {get;set;}=1;
+    public static void DrawVanillaBox(SpriteBatch sb, Rectangle rect, Color fill, Color border, Color? innerHighlight = null,float? opacity=null)
     {
         if (rect.Width <= 0 || rect.Height <= 0)
             return;
         Texture2D px = TextureAssets.MagicPixel.Value;
 
+        float alpha=opacity??SurfaceAlpha;
+        fill*=alpha;
         // Pixel-chamfered Terraria-style rounded corners for panels >= 12x12
         if (rect.Width >= 12 && rect.Height >= 12)
         {
             // Fill interior clipped at 2px corners
-            sb.Draw(px, new Rectangle(rect.X + 2, rect.Y + 1, rect.Width - 4, rect.Height - 2), fill);
+            // A single fill gives translucent panels the requested alpha.
             sb.Draw(px, new Rectangle(rect.X + 1, rect.Y + 2, rect.Width - 2, rect.Height - 4), fill);
 
             // Subtle top sheen for visual depth on larger cards/panels
             if (rect.Height >= 26)
-                sb.Draw(px, new Rectangle(rect.X + 3, rect.Y + 2, rect.Width - 6, Math.Min(10, rect.Height / 4)), Color.White * 0.045f);
+                sb.Draw(px, new Rectangle(rect.X + 3, rect.Y + 2, rect.Width - 6, Math.Min(10, rect.Height / 4)), Color.White * (0.045f*alpha));
 
             // Outer chamfered border (2px edges + 1px corner bevel pixels)
             sb.Draw(px, new Rectangle(rect.X + 2, rect.Y, rect.Width - 4, 2), border);
@@ -301,6 +305,19 @@ internal static class VanillaWikiTheme
                 return true;
         }
         return false;
+    }
+
+    internal static string FitSearchText(string s, float maxW, float scale)
+    {
+        if (string.IsNullOrEmpty(s) || VanillaWikiTheme.MeasureText(s, scale).X <= maxW)
+            return s;
+        for (int len = s.Length - 1; len > 1; len--)
+        {
+            string cand = s[..len] + "…";
+            if (VanillaWikiTheme.MeasureText(cand, scale).X <= maxW)
+                return cand;
+        }
+        return s[..1];
     }
 
     public static void DrawCenteredButtonText(SpriteBatch sb, string text, Rectangle rect, Color color, float scale = 0.74f)

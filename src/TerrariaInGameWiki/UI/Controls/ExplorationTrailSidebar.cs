@@ -753,7 +753,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
 
         // Row 1 Header
         Rectangle header = new(rect.X + 2, rect.Y + 2, rect.Width - 4, (int)HeaderH);
-        spriteBatch.Draw(px, header, VanillaWikiTheme.HeaderBg);
+        spriteBatch.Draw(px, header, VanillaWikiTheme.HeaderBg * VanillaWikiTheme.SurfaceAlpha);
         VanillaWikiTheme.DrawBorderedText(spriteBatch, $"2D 探索树 ({nodes.Count})", new Vector2(rect.X + 8, rect.Y + 8), VanillaWikiTheme.AccentGold, 0.74f);
 
         Rectangle relayoutBtn = new(rect.Right - 94, rect.Y + 5, 64, 22);
@@ -767,7 +767,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
 
         // Row 2 Size tier bar (框: 1 | 2 | 3) + Fit button
         Rectangle subBar = new(rect.X + 2, rect.Y + (int)HeaderH + 2, rect.Width - 4, (int)SubBarH);
-        spriteBatch.Draw(px, subBar, VanillaWikiTheme.HeaderBg * 0.78f);
+        spriteBatch.Draw(px, subBar, VanillaWikiTheme.HeaderBg * 0.78f * VanillaWikiTheme.SurfaceAlpha);
         VanillaWikiTheme.DrawBorderedText(spriteBatch, "框大小:", new Vector2(subBar.X + 8, subBar.Y + 5), VanillaWikiTheme.TextMuted, 0.68f);
         for (int tier = 1; tier <= 3; tier++)
         {

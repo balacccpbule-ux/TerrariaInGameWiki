@@ -81,7 +81,8 @@ internal sealed partial class PlannerCanvasView
         int OwnedCount,
         int RequiredCount,
         string? LiveBadge,
-        Color BadgeColor);
+        Color BadgeColor,
+        int Shortfall=0);
 
     private WorldProgressSnapshot? GetCachedProgress()
     {
@@ -162,7 +163,7 @@ internal sealed partial class PlannerCanvasView
                 return new(true, false, true, false, owned, req, WikiL10n.T("✦ 目标材料齐", "✦ Craftable"), VanillaWikiTheme.AccentGold);
             var scope=KnownMaterialCounts.Scope(inventory);
             if(scope!=ChestCoverage.Complete)return new(true,false,false,false,owned,req,WikiL10n.T($"已核实 {owned}/{req} · {KnownMaterialCounts.Label(scope)}",$"Verified {owned}/{req}"),Color.Khaki);
-            return new(true, false, false, false, owned, req, node.MaterialRequirement != null ? WikiL10n.T($"还缺 {req-owned}（{owned}/{req}）", $"Need {req-owned} ({owned}/{req})") : WikiL10n.T($"库存 {owned}/{req}", $"Stock {owned}/{req}"), VanillaWikiTheme.TextMuted);
+            return new(true, false, false, false, owned, req, node.MaterialRequirement != null ? WikiL10n.T($"还缺 {req-owned}（{owned}/{req}）", $"Need {req-owned} ({owned}/{req})") : WikiL10n.T($"库存 {owned}/{req}", $"Stock {owned}/{req}"), VanillaWikiTheme.TextMuted,Math.Max(0,req-owned-(allocation?.FromPlanned??0)));
         }
 
         if (node.NpcId is int npcId && npcId > 0 && node.Icon?.ModFullName is null)
@@ -706,47 +707,6 @@ internal sealed partial class PlannerCanvasView
         return false;
     }
 
-    private void OpenFreeTextContextMenu(PlannerTextAnnotation item, PlannerBoard board, Dictionary<string, PlannerNode> nodeMap, Vector2 screenPos)
-    {
-        if (facade is null) return;
-        contextMenuItems.Clear();
-        contextMenuItems.Add(new MenuAction("✎ 原地编辑文本", () => OpenFreeTextEditor(item)));
-        foreach (var (name, hex, _) in TextColorPresets)
-        {
-            string capturedHex = hex;
-            string mark = string.Equals(item.ColorHex, hex, StringComparison.OrdinalIgnoreCase) ? "● " : "○ ";
-            contextMenuItems.Add(new MenuAction($"{mark}换色：{name}", () => facade.Planner.UpdateText(item.Id, colorHex: capturedHex)));
-        }
-        contextMenuItems.Add(new MenuAction("A+ 放大字号", () => facade.Planner.UpdateText(item.Id, scale: Math.Clamp(item.Scale + 0.15f, 0.6f, 2.4f))));
-        contextMenuItems.Add(new MenuAction("A- 缩小字号", () => facade.Planner.UpdateText(item.Id, scale: Math.Clamp(item.Scale - 0.15f, 0.6f, 2.4f))));
-        if (item.BoundNodeId is not null)
-        {
-            contextMenuItems.Add(new MenuAction("🔓 解除节点绑定（变为独立文本）", () =>
-            {
-                Vector2 abs = GetTextWorldPos(item, nodeMap);
-                facade.Planner.UpdateText(item.Id, x: abs.X, y: abs.Y, clearBinding: true);
-                onStatusMessage("已解除文本绑定，现可独立摆放。");
-            }));
-        }
-        else if (board.Nodes.Count > 0)
-        {
-            Vector2 pos = new(item.X, item.Y);
-            PlannerNode nearest = board.Nodes.OrderBy(n => Vector2.DistanceSquared(new Vector2(n.X, n.Y), pos)).First();
-            contextMenuItems.Add(new MenuAction($"🔗 绑定到最近节点「{nearest.Title}」", () =>
-            {
-                facade.Planner.UpdateText(item.Id, x: item.X - nearest.X, y: item.Y - nearest.Y, boundNodeId: nearest.Id);
-                onStatusMessage($"已绑定到「{nearest.Title}」，拖动节点时文字自动随动。");
-            }));
-        }
-        contextMenuItems.Add(new MenuAction("🗑 删除此文本", () =>
-        {
-            facade.Planner.RemoveText(item.Id);
-            onStatusMessage("已删除画布文本。");
-        }));
-        contextMenuPos = screenPos;
-        contextMenuOpen = true;
-    }
-
     private void ApplyEraserAt(PlannerBoard board, Vector2 worldPt)
     {
         if (facade is null || board.Strokes is null || board.Strokes.Count == 0)
@@ -916,15 +876,59 @@ internal sealed partial class PlannerCanvasView
         }
     }
 
+    private Rectangle DisclosureRect(PlannerNode node,Rectangle card)
+    {
+        if(missingOnly || !(folds.IsFolded(node.Id) || folds.IsReady(node.Id)))return Rectangle.Empty;
+        bool full=card.Width>=154 && card.Height>=51;
+        int h=full?22:Math.Clamp(card.Height/2,10,17);
+        int w=full?(WikiL10n.IsChinese?48:60):h;
+        return new Rectangle(card.Right-w-(full?5:1),card.Bottom-h-(full?5:1),w,h);
+    }
+
+    private void DrawDisclosure(SpriteBatch sb,PlannerNode node,Rectangle button,Point mouse)
+    {
+        bool closed=folds.IsFolded(node.Id),hover=button.Contains(mouse) && !contextMenuOpen;
+        VanillaWikiTheme.DrawVanillaBox(sb,button,hover?VanillaWikiTheme.ButtonHover:VanillaWikiTheme.HeaderBg,
+            hover?VanillaWikiTheme.AccentGold:VanillaWikiTheme.LinkColor);
+        var ink=hover?VanillaWikiTheme.AccentGold:VanillaWikiTheme.LinkColor;
+        if(button.Width>button.Height)
+        {
+            if(WikiL10n.IsChinese)button.Y+=3;
+            VanillaWikiTheme.DrawCenteredButtonText(sb,closed?WikiL10n.T("展开","Expand"):WikiL10n.T("收起","Fold"),button,ink,0.68f);
+        }
+        else
+        {
+            var px=TextureAssets.MagicPixel.Value;
+            var p=button.Center;
+            sb.Draw(px,new Rectangle(p.X-3,p.Y-1,7,2),ink);
+            if(closed)sb.Draw(px,new Rectangle(p.X-1,p.Y-3,2,7),ink);
+        }
+    }
+
+    private bool TreeExpanded(string id)=>folds.HasInputs(id) && !folds.IsFolded(id) && !(missingOnly && folds.IsReady(id));
+
     private void ToggleSelectedRecipeTree(string nodeId)
     {
-        if (facade?.Planner is not PlannerService ps)
-            return;
-        var (_, _, msg) = ps.ToggleNodeRecipeTree(nodeId);
-        GetCachedBoard(out var visibleNodes);
-        selectedNodeIds.RemoveWhere(id=>!visibleNodes.ContainsKey(id));
-        if(selectedNodeId!=null && !visibleNodes.ContainsKey(selectedNodeId))selectedNodeId=nodeId;
-        if(quickInspector!=null && !visibleNodes.ContainsKey(quickInspector.NodeId))CloseQuickInspector();
+        if(facade?.Planner is not PlannerService ps)return;
+        GetCachedBoard(out var nodes);
+        if(!nodes.TryGetValue(nodeId,out var node))return;
+        bool expand=!TreeExpanded(nodeId);
+        if(expand && missingOnly)ToggleMissing();
+        string msg;
+        if(folds.IsReady(nodeId) && !node.RecipeCollapsed)
+        {
+            msg=expand?WikiL10n.T("已展开材料。","Materials expanded."):WikiL10n.T("已收起材料。","Materials folded.");
+        }
+        else
+        {
+            var result=ps.ToggleNodeRecipeTree(nodeId);
+            msg=result.Message;
+            expand=result.Expanded;
+        }
+        folds.Show(nodeId,expand);
+        cachedBoard=null;
+        GetCachedBoard(out var visible);
+        PruneHiddenSelection(visible);
         SoundEngine.PlaySound(SoundID.MenuTick);
         onStatusMessage(msg);
     }
@@ -969,7 +973,7 @@ internal sealed partial class PlannerCanvasView
                 ? WikiL10n.T("已开启「高亮可推进前沿」：脉动金框标出当前可立即执行的节点！", "Frontier highlight ON: pulsing gold border marks actionable nodes!")
                 : WikiL10n.T("已关闭前沿高亮。", "Frontier highlight OFF."));
         }, WikiL10n.T("高亮当前可立即推进的前沿节点（材料已齐 / 前置已完成，快捷键 F）", "Highlight actionable frontier nodes (craftable or ready, F)"));
-        bool treeExpanded = selectedNodeId != null && facade?.Planner is PlannerService psDock && psDock.IsRecipeTreeExpanded(selectedNodeId);
+        bool treeExpanded = selectedNodeId != null && TreeExpanded(selectedNodeId);
         AddToolBtn(treeExpanded ? WikiL10n.T("▾收起树", "▾Fold") : WikiL10n.T("▸合成树", "▸Tree"), 66, treeExpanded, () =>
         {
             if (selectedNodeId == null)
@@ -985,7 +989,7 @@ internal sealed partial class PlannerCanvasView
             AddToolBtn(WikiL10n.T("⇄同步", "⇄Sync"), 58, false, () =>
             {
                 if (facade is null) return;
-                string result = WikiMultiplayerSync.BroadcastBoard(GetCachedBoard(out _));
+                string result = WikiMultiplayerSync.BroadcastBoard(PlannerService.VisibleBoard(facade.Planner.CurrentBoard));
                 SoundEngine.PlaySound(SoundID.MenuTick);
                 onStatusMessage(result);
             }, WikiL10n.T("联机专属：将当前规划板分享给同队队友（需加入同色队伍，单人不显示）", "Multiplayer only: share current board with teammates on the same team"));

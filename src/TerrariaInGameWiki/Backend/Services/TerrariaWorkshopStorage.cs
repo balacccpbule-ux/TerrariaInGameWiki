@@ -90,7 +90,8 @@ internal sealed class TerrariaWorkshopStorage
         bool multiplayer=Main.netMode==NetmodeID.MultiplayerClient;
         bool worldwide=combineBases && !multiplayer;
         var chests=Chests(player,multiplayer,playerTile,worldwide).ToArray();
-        var stores=UniversalModStorageScanner.WorldStores(playerTile,worldwide).ToArray();
+        var open=UniversalModStorageScanner.OpenHeart(player);
+        var stores=UniversalModStorageScanner.WorldStores(playerTile,worldwide,open).ToArray();
         var targets=worldwide?chests.Select(c=>c.Bounds).Concat(stores.Select(s=>s.Bounds)).Append(playerTile):[playerTile];
         var chunks=new Dictionary<(int,int),WorkshopStation[]>();
         var found=new Dictionary<FurnitureBounds,WorkshopStation>();
@@ -113,10 +114,11 @@ internal sealed class TerrariaWorkshopStorage
         bool EligibleNative(FurnitureBounds b)=>inRange(b) && (PlayerPlacedContainers.IsPlaced(b.X,b.Y) || home.Contains(b));
         bool EligibleModStore(UniversalModStorageScanner.WorldStore s)
         {
-            // A real crafting hub can serve its own immediate work area. Its type alone never proves a home.
-            bool atHub=s.IsIntegratedHub && (worldwide || Math.Abs(s.Bounds.CenterX2-playerTile.CenterX2)<=16 &&
-                Math.Abs(s.Bounds.CenterY2-playerTile.CenterY2)<=10);
-            return (inRange(s.Bounds) || atHub) && (s.PlayerPlaced || home.Contains(s.Bounds,s.IsIntegratedHub));
+            if(ReferenceEquals(open,s.Entity))return true;
+            if(multiplayer)return false;
+            // Storage hearts are player-built, including in older saves without placement history.
+            if(s.IsIntegratedHub)return worldwide || playerTile.Covers(s.Bounds) || inRange(s.Bounds);
+            return inRange(s.Bounds) && (s.PlayerPlaced || home.Contains(s.Bounds));
         }
         var acceptedModStores=new List<UniversalModStorageScanner.WorldStore>();
         foreach(var store in stores)
@@ -136,25 +138,23 @@ internal sealed class TerrariaWorkshopStorage
         var personal=new Dictionary<int,int>();
         foreach(var item in seen)
             personal[item.type]=(int)Math.Min(int.MaxValue,(long)personal.GetValueOrDefault(item.type)+item.stack);
-        var stock=new Dictionary<int,ChestMaterial>();var locations=new HashSet<(int,int)>();
-        void Count(WorkshopChest chest)
-        {
-            if(!locations.Add((chest.Bounds.X,chest.Bounds.Y)))return;
-            WorkstationStorage.AddItems(stock,chest.Items);
-        }
+        var inventories=new List<WorkshopChest>();
+        bool incomplete=multiplayer;
         foreach(var chest in acceptedChests)
         {
             // A multiplayer chest may have closed while this scan yielded.
             bool present=ReferenceEquals(Main.chest[chest.Index],chest.Container) && (!multiplayer || player.chest==chest.Index);
             if(present && !Chest.IsLocked(chest.Container.x,chest.Container.y))
-                Count(new(chest.Bounds,chest.Container.item.Where(i=>i is {IsAir:false} && seen.Add(i))
-                    .Select(i=>new ChestMaterial(i.type,i.Name,i.stack))));
+                inventories.Add(new(chest.Bounds,chest.Container.item.Where(i=>i is {IsAir:false} && seen.Add(i))
+                    .Select(i=>new ChestMaterial(i.type,i.Name,i.stack)),TileLoader.GetTile(Main.tile[chest.Container.x,chest.Container.y].TileType)?.Mod.Name));
         }
-        foreach(var chest in UniversalModStorageScanner.WorldContents(acceptedModStores,seen))Count(chest);
-        string coverage=multiplayer?"多人：仅当前打开、已同步且有放置或住宅依据的工作区箱子；其他世界仓储未知":
-            worldwide?"单人：合并各基地工作站 60×60 格内已记录放置或通过房间判定的未锁仓储及基地储存核心，跨基地制作需搬运材料":
-            "单人：当前工作区，统计工作站 60×60 格内已记录放置或通过房间判定的未锁仓储及近处基地储存核心；随身储物单列为个人材料";
-        complete(new WorkstationStorage(coverage,stationsFound,locations.Count,stock){PersonalAtCapture=personal,
-            Scope=!multiplayer?ChestCoverage.Complete:locations.Count>0?ChestCoverage.OpenOnly:ChestCoverage.Unobserved});
+        inventories.AddRange(UniversalModStorageScanner.WorldContents(acceptedModStores,seen,()=>incomplete=true));
+        string coverage=multiplayer?"多人：仅当前打开且已同步的合格箱子或有权访问的魔法存储，其他仓储未知":
+            worldwide?"单人：跨基地工作区与可访问的储存核心，制作时可能需要搬运":
+            "单人：工作站周围家园箱、附近 60×60 格或已打开的可访问储存核心，个人储物单列";
+        if(incomplete && !multiplayer)coverage+="。部分仓储无权访问或未能读取，总量未知";
+        var snapshot=WorkstationStorage.Collect(coverage,stationsFound,inventories,_=>true);
+        complete(snapshot with { PersonalAtCapture=personal,
+            Scope=!incomplete?ChestCoverage.Complete:snapshot.ChestCount>0?ChestCoverage.OpenOnly:ChestCoverage.Unobserved });
     }
 }

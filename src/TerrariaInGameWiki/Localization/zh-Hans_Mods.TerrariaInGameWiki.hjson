@@ -21,6 +21,14 @@ Configs: {
 			Tooltip: 待办默认整合在便携百科。开启后，游玩时屏幕边角也会显示置顶任务与持有量。
 		}
 
+		WikiBackgroundOpacity: {
+			Label: 百科界面背景不透明度
+			Tooltip: 0 为透明，100 为不透明。文字、图标和交互区域保留。
+		}
+		PlannerBackgroundOpacity: {
+			Label: 规划板画布不透明度
+			Tooltip: 0 为透明，100 为不透明。文字、图标和交互区域保留。
+		}
 		TodoHudScale: {
 			Label: 待办面板缩放
 			Tooltip: 调整边角待办面板的显示比例。

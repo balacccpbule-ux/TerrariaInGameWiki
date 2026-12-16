@@ -67,6 +67,7 @@ public record BadgeInline(string Label, string? HexColor = null) : WikiInline;
 public record SearchHit(string EntryId, string Title, string EnglishTitle, WikiEntryKind Kind, string SourceMod,
     WikiIconRef? PrimaryIcon, int Score, string MatchedReason)
 {
+    public string? DescriptionMatch {get;init;}
     public char InitialLetter { get; init; } = '#';
 }
 public record ContextResolveResult(WikiLinkTarget Target, WikiIconRef? Icon, string Origin);

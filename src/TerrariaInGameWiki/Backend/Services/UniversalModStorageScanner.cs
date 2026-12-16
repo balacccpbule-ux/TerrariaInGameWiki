@@ -163,10 +163,38 @@ internal static class UniversalModStorageScanner
             if(bank?.item!=null)foreach(var item in bank.item)if(item is {IsAir:false})seen.Add(item);
         foreach(var mp in player.ModPlayers)
         {
-            if(mp==null || mp.Mod?.Name=="TerrariaInGameWiki")continue;
+            if(mp==null || mp.Mod?.Name is "TerrariaInGameWiki" or "MagicStorage")continue;
             ExtractItemsFromObject(mp,GetAccessor(mp.GetType()),seen,portable??(static _=>{}));
         }
         return seen;
+    }
+
+    // Only the active, accessible network can be considered on a multiplayer client.
+    // Never query the server, change the current access point or cache a player's access.
+    internal static ModTileEntity? OpenHeart(Player player)
+    {
+        foreach(var mp in player.ModPlayers)
+        {
+            if(mp?.GetType().FullName!="MagicStorage.StoragePlayer")continue;
+            try
+            {
+                if(mp.GetType().GetMethod("CanAccessCurrentNetwork",Type.EmptyTypes)?.Invoke(mp,null) is true &&
+                    mp.GetType().GetMethod("GetStorageHeart",Type.EmptyTypes)?.Invoke(mp,null) is ModTileEntity heart &&
+                    Allowed(heart))return heart;
+            }
+            catch(Exception){return null;}
+        }
+        return null;
+    }
+    private static bool Allowed(ModTileEntity entity)
+    {
+        try
+        {
+            var method=entity.GetType().GetMethod("CanLocalClientAccess",Type.EmptyTypes);
+            if(method==null)return entity.Mod?.Name!="MagicStorage";
+            return method.Invoke(entity,null) is true;
+        }
+        catch(Exception){return false;}
     }
 
     internal static bool CanRead(ModTileEntity entity)
@@ -176,15 +204,20 @@ internal static class UniversalModStorageScanner
     }
 
     internal sealed record WorldStore(int Id,ModTileEntity Entity,FurnitureBounds Bounds,bool IsIntegratedHub,bool PlayerPlaced);
-    internal static IEnumerable<WorldStore> WorldStores(FurnitureBounds playerTile,bool worldwide)
+    internal static IEnumerable<WorldStore> WorldStores(FurnitureBounds playerTile,bool worldwide,ModTileEntity? open)
     {
+        if(open!=null)yield return new(open.ID,open,new(open.Position.X,open.Position.Y,2,2),true,false);
         if(Main.netMode!=Terraria.ID.NetmodeID.SinglePlayer)yield break;
         foreach(var (id,te) in TileEntity.ByID)
         {
             if(te is not ModTileEntity mte || !WorldGen.InWorld(te.Position.X,te.Position.Y,0))continue;
+            if(ReferenceEquals(open,mte))continue;
+            // A unit (including creative storage) is never a second, independent chest.
+            if(mte.Mod?.Name=="MagicStorage" && mte.GetType().FullName!="MagicStorage.Components.TEStorageHeart")continue;
             bool placed=PlayerPlacedContainers.IsPlaced(te.Position.X,te.Position.Y);
             var t=Main.tile[te.Position.X,te.Position.Y];
-            if(t.HasTile && (Terraria.ID.TileID.Sets.BasicChest[t.TileType] || Terraria.ID.TileID.Sets.BasicDresser[t.TileType]))continue;
+            if(!t.HasTile || t.IsActuated)continue;
+            if(Terraria.ID.TileID.Sets.BasicChest[t.TileType] || Terraria.ID.TileID.Sets.BasicDresser[t.TileType])continue;
             var data=Terraria.ObjectData.TileObjectData.GetTileData(t);
             var bounds=new FurnitureBounds(te.Position.X,te.Position.Y,data?.Width??2,data?.Height??2);
             if(!worldwide && (Math.Abs(bounds.CenterX2-playerTile.CenterX2)>=120 || Math.Abs(bounds.CenterY2-playerTile.CenterY2)>=120))continue;
@@ -193,25 +226,38 @@ internal static class UniversalModStorageScanner
         }
     }
 
-    internal static IEnumerable<WorkshopChest> WorldContents(IEnumerable<WorldStore> sources,HashSet<Item> seen)
+    internal static IEnumerable<WorkshopChest> WorldContents(IEnumerable<WorldStore> sources,HashSet<Item> seen,Action incomplete)
     {
         var covered=new HashSet<ModTileEntity>(ReferenceEqualityComparer.Instance);
-        foreach(var store in sources.OrderByDescending(s=>GetAccessor(s.Entity.GetType()).AggregatedUnits!=null))
+        foreach(var store in sources)
         {
-            if(covered.Contains(store.Entity) || !TileEntity.ByID.TryGetValue(store.Id,out var live) || !ReferenceEquals(live,store.Entity))continue;
-            var acc=GetAccessor(store.Entity.GetType());
+            var entity=store.Entity;
+            if(!TileEntity.ByID.TryGetValue(store.Id,out var live) || !ReferenceEquals(live,entity) ||
+                (Main.netMode!=Terraria.ID.NetmodeID.SinglePlayer && !ReferenceEquals(OpenHeart(Main.LocalPlayer),entity)) ||
+                !Allowed(entity)){incomplete();continue;}
+            var acc=GetAccessor(entity.GetType());
             var items=new List<ChestMaterial>();
-            bool read=ExtractItemsFromObject(store.Entity,acc,seen,i=>items.Add(new(i.type,i.Name,i.stack)));
-            if(read && acc.AggregatedUnits!=null && store.Entity.Mod?.Name=="MagicStorage")
+            void Add(Item item)=>items.Add(new(item.type,item.Name,item.stack));
+            if(entity.Mod?.Name=="MagicStorage")
             {
+                // Read real linked storage units once, including remote links. Crafting slots,
+                // infinite/creative providers and the UI's sorted item copies are not inventory.
                 try
                 {
-                    if(acc.AggregatedUnits.Invoke(store.Entity,null) is IEnumerable units)
-                        foreach(var unit in units.OfType<ModTileEntity>())covered.Add(unit);
+                    if(acc.AggregatedUnits?.Invoke(entity,null) is not IEnumerable units){incomplete();continue;}
+                    foreach(var unit in units.OfType<ModTileEntity>())
+                    {
+                        if(!covered.Add(unit))continue;
+                        if(unit.GetType().FullName!="MagicStorage.Components.TEStorageUnit" ||
+                            !TileEntity.ByID.TryGetValue(unit.ID,out var current) || !ReferenceEquals(unit,current) ||
+                            !Allowed(unit) || !ExtractItemsFromObject(unit,GetAccessor(unit.GetType()),seen,Add))
+                            incomplete();
+                    }
                 }
-                catch(TargetInvocationException){ /* Individual units still get reference deduplication. */ }
+                catch(Exception){incomplete();}
             }
-            if(items.Count>0)yield return new(store.Bounds,items);
+            else if(!ExtractItemsFromObject(entity,acc,seen,Add))incomplete();
+            if(items.Count>0 || store.IsIntegratedHub)yield return new(store.Bounds,items,entity.Mod?.Name);
         }
     }
 }

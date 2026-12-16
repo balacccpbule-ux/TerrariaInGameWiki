@@ -50,6 +50,12 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     private ToolbarBtn addBlankBtn = null!;
     private ToolbarBtn relayoutBtn = null!;
     private ToolbarBtn originBtn = null!;
+    private ToolbarBtn missingBtn = null!;
+    private bool missingOnly;
+    private PlannerFolds folds=new();
+    private PlannerBoard? foldedBoard;
+    private Dictionary<string, NodeLiveStatus>? filteredWith;
+    private Dictionary<string, NodeLiveStatus>? filteredStatuses;
     private ToolbarBtn fitAllBtn = null!;
     private ToolbarBtn aiPlanBtn = null!;
     private ToolbarBtn zoomOutBtn = null!;
@@ -80,10 +86,6 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     }
 
     // Right-click context menu & right-drag marquee multi-selection
-    private sealed record MenuAction(string Label, Action OnClick);
-    private readonly List<MenuAction> contextMenuItems = [];
-    private Vector2 contextMenuPos;
-    private bool contextMenuOpen;
     private int suppressChildClicksFrames;
 
     private bool IsToolbarBlocked(Point pt) =>
@@ -186,8 +188,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         }
         if (contextMenuOpen)
         {
-            contextMenuOpen = false;
-            contextMenuItems.Clear();
+            DismissMenu(true);
             return true;
         }
         if (IsInlineEditingText)
@@ -258,9 +259,15 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         originBtn.Top.Set(y, 0f); originBtn.Width.Set(68f, 0f); originBtn.Height.Set(30f, 0f);
         Append(originBtn);
 
-        fitAllBtn = new ToolbarBtn("居中全览", "自动缩放并居中显示当前画板所有节点", FitAllNodes);
+        fitAllBtn = new ToolbarBtn("居中全览", "自动缩放并居中显示当前可见节点", FitAllNodes);
         fitAllBtn.Top.Set(y, 0f); fitAllBtn.Width.Set(74f, 0f); fitAllBtn.Height.Set(30f, 0f);
         Append(fitAllBtn);
+
+        missingBtn = new ToolbarBtn(WikiL10n.T("只看缺少材料","Missing only"),
+            WikiL10n.T("隐藏已备齐的材料及其前置分支，保留目标和待合成的中间件。再次点击显示全部。",
+                "Hide supplied branches. Keep goals and items still to craft. Click again to show all."), ToggleMissing);
+        missingBtn.Top.Set(y,0); missingBtn.Width.Set(110,0); missingBtn.Height.Set(30,0);
+        Append(missingBtn);
 
         aiPlanBtn = new ToolbarBtn("✦ 快速 AI", "打开规划板快速 AI", () =>
         {
@@ -304,7 +311,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     {
         if (facade is not null)
             facade.Planner.Changed -= SyncViewportFromBoard;
-        facade = wikiFacade;cachedBoard=null;cachedNodeMap=null;
+        facade = wikiFacade;folds=new();cachedBoard=null;cachedNodeMap=null;foldedBoard=null;
         if (facade.Planner is PlannerService planner) planner.CardTier = sizeTier;
         facade.Planner.Changed += SyncViewportFromBoard;
         SyncViewportFromBoard();
@@ -366,8 +373,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
 
     private void CloseMenusAndPopups()
     {
-        contextMenuOpen = false;
-        contextMenuItems.Clear();
+        DismissMenu();
         if (entityPicker is not null) { entityPicker.Blur(); entityPicker.Remove(); entityPicker = null; }
         if (smartPicker is not null) { smartPicker.BlurInput(); smartPicker.Remove(); smartPicker = null; }
         CommitInlineTextEdit();
@@ -497,20 +503,88 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         onStatusMessage($"已删除 {ids.Count} 个规划节点。");
     }
 
+    private void ToggleMissing()
+    {
+        if(facade==null)return;
+        missingOnly=!missingOnly;
+        cachedBoard=null;
+        var visible=GetCachedBoard(out var nodes);
+        PruneHiddenSelection(nodes);
+        int hidden=foldedBoard!.Nodes.Count-nodes.Count;
+        // The filtered camera is temporary, including any zoom or pan while inspecting.
+        if(missingOnly && hidden>0 && nodes.Count>0)FrameNodes(visible.Nodes);
+        if(!missingOnly)
+        {
+            targetViewOffset=new Vector2(visible.ViewOffsetX,visible.ViewOffsetY);
+            targetViewZoom=Math.Clamp(visible.Zoom,MinZoom,MaxZoom);
+            cameraAnimating=true;
+            UpdateZoomLabel();
+        }
+        onStatusMessage(missingOnly
+            ? WikiL10n.T($"只看缺少材料 · 已隐藏 {hidden} 个节点，保留目标和待合成物品。",$"Missing only · {hidden} nodes hidden. Goals and uncrafted items remain.")
+            : WikiL10n.T("已返回全部材料。已完成的物品可点击展开。","All materials. Expand completed items to inspect them."));
+        SoundEngine.PlaySound(SoundID.MenuTick);
+    }
+
+    private void PruneHiddenSelection(Dictionary<string,PlannerNode> nodes)
+    {
+        if(menuAnchor!=null && !nodes.ContainsKey(menuAnchor.Id))DismissMenu();
+        selectedNodeIds.RemoveWhere(id=>!nodes.ContainsKey(id));
+        if(selectedNodeId!=null && !nodes.ContainsKey(selectedNodeId))selectedNodeId=null;
+        if(linkingFromNodeId!=null && !nodes.ContainsKey(linkingFromNodeId))linkingFromNodeId=null;
+        if(quickInspector!=null && !nodes.ContainsKey(quickInspector.NodeId))CloseQuickInspector();
+    }
+
     private PlannerBoard GetCachedBoard(out Dictionary<string, PlannerNode> nodeMap)
     {
         int rev = facade!.Planner.Revision;
-        if (cachedBoard is null || cachedNodeMap is null || cachedRevision != rev)
+        if (foldedBoard is null || cachedRevision != rev)
         {
             completeBoard=facade.Planner.CurrentBoard;
-            cachedBoard=PlannerService.VisibleBoard(completeBoard);
-            cachedNodeMap = new Dictionary<string, PlannerNode>(cachedBoard.Nodes.Count);
-            foreach (PlannerNode n in cachedBoard.Nodes)
-                cachedNodeMap[n.Id] = n;
-            cachedRevision = rev;
+            if(foldedBoard?.Id!=completeBoard.Id)missingOnly=false;
+            foldedBoard=PlannerService.VisibleBoard(completeBoard);
+            cachedBoard=null;
+            cachedRevision=rev;
         }
-        nodeMap = cachedNodeMap;
+        var statuses=LiveStatuses(completeBoard!);
+        if(cachedBoard==null || !ReferenceEquals(filteredWith,statuses))
+        {
+            filteredStatuses=null;
+            var stock=new PlannerReservations();
+            var all=folds.Project(completeBoard!,n=>{
+                var live=statuses[n.Id];
+                return live.OwnedEnough && live.RequiredCount>0 && stock.Credit(n,live.OwnedCount)>=live.RequiredCount;
+            });
+            cachedBoard=missingOnly?FilterMaterials(foldedBoard,statuses):all;
+            filteredWith=statuses;
+            cachedFrontier=null;
+            cachedNodeMap=cachedBoard.Nodes.ToDictionary(n=>n.Id);
+            missingBtn.Active=missingOnly;
+            missingBtn.Label=missingOnly?WikiL10n.T("✓ 只看缺少材料","✓ Missing only"):WikiL10n.T("只看缺少材料","Missing only");
+        }
+        nodeMap=cachedNodeMap!;
         return cachedBoard;
+    }
+
+    private PlannerBoard FilterMaterials(PlannerBoard board,Dictionary<string,NodeLiveStatus> statuses)
+    {
+        var stock=new PlannerReservations();
+        return PlannerBranches.Missing(board,node=>{
+            var live=statuses[node.Id];
+            int credit=stock.Credit(node,live.OwnedCount);
+            if(credit==live.OwnedCount)return live.OwnedEnough;
+            if(credit>=live.RequiredCount)return true;
+            var scope=KnownMaterialCounts.Scope(liveMaterials!);
+            // Keep the normal inventory and frontier caches untouched.
+            filteredStatuses??=new(statuses);
+            filteredStatuses[node.Id]=live with {
+                OwnedEnough=false,OwnedCount=credit,Craftable=false,
+                Shortfall=scope==ChestCoverage.Complete?live.RequiredCount-credit:0,
+                LiveBadge=WikiL10n.T($"已分配 {credit}/{live.RequiredCount} · {KnownMaterialCounts.Label(scope)}",
+                    $"Allocated {credit}/{live.RequiredCount}"),BadgeColor=Color.Khaki
+            };
+            return false;
+        });
     }
 
     private void SyncViewportFromBoard()
@@ -518,6 +592,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         if (facade is null)
             return;
         PlannerBoard board = GetCachedBoard(out _);
+        if(missingOnly)return;
         viewOffset = new Vector2(board.ViewOffsetX, board.ViewOffsetY);
         viewZoom = Math.Clamp(board.Zoom <= 0.05f ? 1f : board.Zoom, MinZoom, MaxZoom);
         targetViewOffset = viewOffset;
@@ -537,7 +612,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         targetViewZoom = 1f;
         targetViewOffset = Vector2.Zero;
         cameraAnimating = true;
-        facade?.Planner.SetViewport(0f, 0f, 1f);
+        if(!missingOnly)facade?.Planner.SetViewport(0f, 0f, 1f);
         UpdateZoomLabel();
         SoundEngine.PlaySound(SoundID.MenuTick);
         onStatusMessage("视角已回归原点 (0, 0)。");
@@ -555,7 +630,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         }
 
         FrameNodes(board.Nodes);
-        facade.Planner.SetViewport(targetViewOffset.X, targetViewOffset.Y, targetViewZoom);
+        if(!missingOnly)facade.Planner.SetViewport(targetViewOffset.X, targetViewOffset.Y, targetViewZoom);
         SoundEngine.PlaySound(SoundID.MenuTick);
         onStatusMessage($"已自动居中全览全部 {board.Nodes.Count} 个节点（缩放 {(int)Math.Round(targetViewZoom * 100f)}%）。");
     }
@@ -621,7 +696,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         targetViewOffset = baseOffset + (worldAfter - worldBefore);
         cameraAnimating = true;
 
-        facade?.Planner.SetViewport(targetViewOffset.X, targetViewOffset.Y, targetViewZoom);
+        if(!missingOnly)facade?.Planner.SetViewport(targetViewOffset.X, targetViewOffset.Y, targetViewZoom);
         UpdateZoomLabel();
     }
 
@@ -791,6 +866,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         relayoutBtn.Left.Set(x, 0f); x += 92f;
         originBtn.Left.Set(x, 0f); x += 74f;
         fitAllBtn.Left.Set(x, 0f); x += 80f;
+        missingBtn.Left.Set(x,0f); x+=116f;
         aiPlanBtn.Left.Set(x, 0f);
 
         float rx = width - 10f;
@@ -814,6 +890,8 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         Recalculate();
     }
 
+    private static float CanvasAlpha=>Math.Clamp(Terraria.ModLoader.ModContent.GetInstance<WikiClientConfig>().PlannerBackgroundOpacity,0,100)/100f;
+    internal Rectangle CanvasBounds=>GetCanvasRect();
     private Rectangle GetCanvasRect()
     {
         Rectangle dims = GetDimensions().ToRectangle();
@@ -873,50 +951,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             Math.Max(20, (int)Math.Round(NoteHeight * viewZoom)));
     }
 
-    private Rectangle GetContextMenuRect()
-    {
-        int textWidth=contextMenuItems.Count==0?0:(int)Math.Ceiling(contextMenuItems.Max(a=>VanillaWikiTheme.MeasureText(a.Label,0.78f).X));
-        int w=Math.Min(Math.Max(212,textWidth+24),Math.Max(100,Main.screenWidth-16));
-        int h = contextMenuItems.Count * 28 + 8;
-        int x = (int)Math.Clamp(contextMenuPos.X, 8, Math.Max(8, Main.screenWidth - w - 8));
-        int y = (int)Math.Clamp(contextMenuPos.Y, 8, Math.Max(8, Main.screenHeight - h - 8));
-        return new Rectangle(x, y, w, h);
-    }
-
     private static HashSet<string> CollectUpstreamSubtree(PlannerBoard board,string rootId)=>WikiInteraction.Upstream(board,rootId);
-
-    private static HashSet<string> CollectConnectedChain(PlannerBoard board, string rootId)
-    {
-        var result = new HashSet<string> { rootId };
-        var queue = new Queue<string>();
-        queue.Enqueue(rootId);
-        // Upstream (materials feeding into root)
-        while (queue.Count > 0)
-        {
-            string cur = queue.Dequeue();
-            foreach (PlannerEdge e in board.Edges)
-            {
-                if (e.ToNodeId == cur && result.Add(e.FromNodeId))
-                    queue.Enqueue(e.FromNodeId);
-            }
-        }
-        // Downstream (products using root)
-        queue.Enqueue(rootId);
-        var downVisited = new HashSet<string> { rootId };
-        while (queue.Count > 0)
-        {
-            string cur = queue.Dequeue();
-            foreach (PlannerEdge e in board.Edges)
-            {
-                if (e.FromNodeId == cur && downVisited.Add(e.ToNodeId))
-                {
-                    result.Add(e.ToNodeId);
-                    queue.Enqueue(e.ToNodeId);
-                }
-            }
-        }
-        return result;
-    }
 
     private float? snapGuideWorldX;
     private float? snapGuideWorldY;
@@ -960,10 +995,10 @@ internal sealed partial class PlannerCanvasView : WikiTextField
 
         PlannerBoard board = GetCachedBoard(out var nodeMap);
         // Prune deleted IDs from multi-selection set
-        selectedNodeIds.RemoveWhere(id => !nodeMap.ContainsKey(id));
+        PruneHiddenSelection(nodeMap);
 
         // Mouse wheel: if cursor hovers OVER a selected card, resize THAT card (0.65x~1.80x) without zooming canvas!
-        if (!hasModal && inCanvas)
+        if (!hasModal && inCanvas && !contextMenuOpen)
         {
             int wheel = PlayerInput.ScrollWheelDeltaForUI;
             if (wheel != 0)
@@ -1065,15 +1100,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                     PlannerBoard? targetBoard = facade.Planner.Boards.FirstOrDefault(b => b.Id == boardId);
                     if (targetBoard is not null)
                     {
-                        contextMenuItems.Clear();
-                        contextMenuItems.Add(new MenuAction($"✎ 重命名「{name}」", () => OpenBoardRenamer(targetBoard)));
-                        contextMenuItems.Add(new MenuAction($"🗑 删除「{name}」", () =>
-                        {
-                            facade.Planner.DeleteBoard(targetBoard.Id);
-                            onStatusMessage($"已删除规划板：{name}");
-                        }));
-                        contextMenuPos = Main.MouseScreen;
-                        contextMenuOpen = true;
+                        OpenBoardMenu(targetBoard,Main.MouseScreen);
                         SoundEngine.PlaySound(SoundID.MenuTick);
                         prevLeftDown = leftDown; prevRightDown = rightDown; return;
                     }
@@ -1081,39 +1108,10 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             }
         }
 
-        // Context menu click handling
-        if (contextMenuOpen)
+        if(contextMenuOpen)
         {
-            Rectangle menuRect = GetContextMenuRect();
-            if (leftPressed)
-            {
-                if (menuRect.Contains(mouse))
-                {
-                    int idx = (mouse.Y - menuRect.Y - 4) / 28;
-                    if (idx >= 0 && idx < contextMenuItems.Count)
-                    {
-                        Action act = contextMenuItems[idx].OnClick;
-                        contextMenuOpen = false;
-                        contextMenuItems.Clear();
-                        suppressChildClicksFrames = 3;
-                        SoundEngine.PlaySound(SoundID.MenuTick);
-                        act();
-                        prevLeftDown = leftDown; prevRightDown = rightDown; return;
-                    }
-                }
-                contextMenuOpen = false;
-                contextMenuItems.Clear();
-                suppressChildClicksFrames = 3;
-                prevLeftDown = leftDown; prevRightDown = rightDown; return;
-            }
-            if (rightPressed)
-            {
-                contextMenuOpen = false;
-                contextMenuItems.Clear();
-                suppressChildClicksFrames = 3;
-                prevLeftDown = leftDown; prevRightDown = rightDown; return;
-            }
-            prevLeftDown = leftDown; prevRightDown = rightDown; return;
+            if(leftPressed || rightPressed)HandleMenuClick(mouse,rightPressed);
+            prevLeftDown=leftDown;prevRightDown=rightDown;return;
         }
 
         // Paste Ghost Preview mode
@@ -1270,6 +1268,12 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                     onStatusMessage("已取消连线。");
                 }
                 linkingFromNodeId = null;
+            }
+            else if (hitNode!=null && DisclosureRect(hitNode,GetNodeScreenRect(hitNode,canvas)).Contains(mouse))
+            {
+                lastClickedNodeId=null;
+                ToggleSelectedRecipeTree(hitNode.Id);
+                prevLeftDown=leftDown;prevRightDown=rightDown;return;
             }
             else if (hitNode is not null)
             {
@@ -1431,7 +1435,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         else if (panningCanvas && leftReleased)
         {
             panningCanvas = false;
-            facade.Planner.SetViewport(viewOffset.X, viewOffset.Y, viewZoom);
+            if(!missingOnly)facade.Planner.SetViewport(viewOffset.X, viewOffset.Y, viewZoom);
         }
 
         HandleKeyboardShortcuts(board, nodeMap, canvas);
@@ -1588,7 +1592,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         targetViewZoom = z;
         targetViewOffset = new Vector2(canvas.Width * 0.5f / z - centerWorld.X, canvas.Height * 0.5f / z - centerWorld.Y);
         cameraAnimating = true;
-        facade?.Planner.SetViewport(targetViewOffset.X, targetViewOffset.Y, targetViewZoom);
+        if(!missingOnly)facade?.Planner.SetViewport(targetViewOffset.X, targetViewOffset.Y, targetViewZoom);
     }
 
     private PlannerNode? FindHitNode(PlannerBoard board, Rectangle canvas, Point mouse)
@@ -1622,132 +1626,6 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         return Vector2.Distance(p, a + ab * t);
     }
 
-    private void OpenBlankContextMenu(Vector2 screenPos, Vector2 worldPos)
-    {
-        contextMenuItems.Clear();
-        if (selectedNodeIds.Count > 1)
-        {
-            var batchIds = selectedNodeIds.ToList();
-            contextMenuItems.Add(new MenuAction($"将选中 {batchIds.Count} 块整理为分级待办", () => OrganizeSelectionToTodo(batchIds)));
-            contextMenuItems.Add(new MenuAction($"✓ 批量标记完成（{batchIds.Count} 块）", () =>
-            {
-                foreach (string id in batchIds)
-                    facade?.Planner.SetNodeStatusWithCascade(id, PlannerNodeStatus.Done);
-                onStatusMessage($"已批量标记 {batchIds.Count} 个节点完成。");
-            }));
-            contextMenuItems.Add(new MenuAction($"🗑 批量删除选中（{batchIds.Count} 块）", () => DeleteNodesList(batchIds)));
-        }
-        contextMenuItems.Add(new MenuAction("＋ 添加物品 / Boss（光标落位）", () => OpenEntityPicker(worldPos)));
-        contextMenuItems.Add(new MenuAction("＋ 新建空白任务节点", () => CreateBlankNodeAt(worldPos)));
-        contextMenuItems.Add(new MenuAction("T 插入自由文本（无框多行）", () => CreateFreeTextAt(worldPos)));
-        if(AdventureChat.Settings.AiEnabled)contextMenuItems.Add(new MenuAction("✦ 快速 AI", () => OnOpenAiPlannerRequested?.Invoke()));
-        contextMenuItems.Add(new MenuAction("⌂ 回归原点 (0, 0)", ReturnToOrigin));
-        contextMenuItems.Add(new MenuAction("⊞ 居中全览全部节点", FitAllNodes));
-        contextMenuPos = screenPos;
-        contextMenuOpen = true;
-    }
-
-    private void OpenNodeContextMenu(PlannerNode node, Vector2 screenPos)
-    {
-        if (facade is null)
-            return;
-        contextMenuItems.Clear();
-
-        bool multi=selectedNodeIds.Count>1 && selectedNodeIds.Contains(node.Id);
-        if(!multi && facade.Planner is PlannerService ps)
-        {
-            bool expanded=ps.IsRecipeTreeExpanded(node.Id);
-            if(expanded)
-                contextMenuItems.Add(new MenuAction(WikiL10n.T("▾ 收起合成树（折叠前置材料）", "▾ Collapse Recipe Tree"), () => ToggleSelectedRecipeTree(node.Id)));
-            else if(ps.HasRecipe(node))
-                contextMenuItems.Add(new MenuAction(WikiL10n.T("▸ 展开合成树（原地生成材料链）", "▸ Expand Recipe Tree"), () => ToggleSelectedRecipeTree(node.Id)));
-        }
-        contextMenuItems.Add(new MenuAction("＋ 添加关联节点（智能推荐 / 补全）", () => OpenSmartRelatedPicker(node)));
-        if(!multi)
-        {
-            var upstream=CollectUpstreamSubtree(facade.Planner.CurrentBoard,node.Id).ToList();
-            if(upstream.Count>1)contextMenuItems.Add(new MenuAction($"将此目标与前置树（共 {upstream.Count} 项）整理为分级待办",()=>OrganizeSelectionToTodo(upstream)));
-        }
-        if (multi)
-        {
-            var batchIds = selectedNodeIds.ToList();
-            contextMenuItems.Add(new MenuAction($"将选中 {batchIds.Count} 块整理为分级待办", () => OrganizeSelectionToTodo(batchIds)));
-            contextMenuItems.Add(new MenuAction($"✓ 批量标记完成（{batchIds.Count} 块）", () =>
-            {
-                foreach (string id in batchIds)
-                    facade.Planner.SetNodeStatusWithCascade(id, PlannerNodeStatus.Done);
-                onStatusMessage($"已批量标记 {batchIds.Count} 个节点完成。");
-            }));
-            contextMenuItems.Add(new MenuAction($"🗑 批量删除选中（{batchIds.Count} 块）", () => DeleteNodesList(batchIds)));
-        }
-
-        if(AdventureChat.Settings.AiEnabled)contextMenuItems.Add(new MenuAction(WikiL10n.T($"✦ 问 AI：{node.Title}", $"✦ Ask AI: {node.Title}"),()=>OnOpenAiPlannerNodeRequested?.Invoke(node)));
-        if (node.Status == PlannerNodeStatus.Done)
-        {
-            bool hasMem = node.SavedChildStatuses is { Count: > 0 };
-            string undoTxt = hasMem ? "↺ 取消完成（恢复子节点记忆状态）" : "↺ 取消完成（切回未开始）";
-            contextMenuItems.Add(new MenuAction(undoTxt, () =>
-            {
-                facade.Planner.SetNodeStatusWithCascade(node.Id, PlannerNodeStatus.Pending);
-                onStatusMessage(hasMem ? $"已取消「{node.Title}」完成并恢复子任务原状态。" : $"已将「{node.Title}」切回未开始。");
-            }));
-        }
-        else
-        {
-            contextMenuItems.Add(new MenuAction("✓ 标记完成（联动完成子任务）", () =>
-            {
-                facade.Planner.SetNodeStatusWithCascade(node.Id, PlannerNodeStatus.Done);
-                onStatusMessage($"已完成「{node.Title}」及其全部前置子任务（取消可恢复原状态）。");
-            }));
-            PlannerNodeStatus alt = node.Status == PlannerNodeStatus.InProgress ? PlannerNodeStatus.Pending : PlannerNodeStatus.InProgress;
-            contextMenuItems.Add(new MenuAction(alt == PlannerNodeStatus.InProgress ? "● 标记为进行中" : "○ 标记为未开始", () =>
-            {
-                facade.Planner.SetNodeStatusWithCascade(node.Id, alt);
-            }));
-        }
-
-        contextMenuItems.Add(new MenuAction("→ 从此连线（指向箭头）", () =>
-        {
-            linkingFromNodeId = node.Id;
-            linkingStyle = PlannerEdgeStyle.Arrow;
-            onStatusMessage($"请选择目标节点建立指向箭头（右键取消）：{node.Title} → ...");
-        }));
-        contextMenuItems.Add(new MenuAction("— 从此连线（普通连线）", () =>
-        {
-            linkingFromNodeId = node.Id;
-            linkingStyle = PlannerEdgeStyle.Plain;
-            onStatusMessage($"请选择目标节点建立普通连线（右键取消）：{node.Title} — ...");
-        }));
-        contextMenuItems.Add(new MenuAction("✎ 浮窗实时热编辑 / 拖材料块", () => OpenQuickInspector(node)));
-        if(!multi)contextMenuItems.Add(new MenuAction("仅将此单节点加入待办", () => OrganizeSelectionToTodo([node.Id])));
-        if (node.LinkTarget is not null)
-            contextMenuItems.Add(new MenuAction("📖 在百科中查看", () => onNavigateToWiki(node.LinkTarget)));
-        contextMenuItems.Add(new MenuAction("🗑 删除该节点 (Del)", () => DeleteNodesList([node.Id])));
-        contextMenuPos = screenPos;
-        contextMenuOpen = true;
-    }
-
-    private void OpenEdgeContextMenu(PlannerEdge edge, Vector2 screenPos)
-    {
-        if (facade is null)
-            return;
-        contextMenuItems.Clear();
-        PlannerEdgeStyle toggled = edge.Style == PlannerEdgeStyle.Arrow ? PlannerEdgeStyle.Plain : PlannerEdgeStyle.Arrow;
-        string toggleLabel = toggled == PlannerEdgeStyle.Arrow ? "→ 切换为指向箭头" : "— 切换为普通连线";
-        contextMenuItems.Add(new MenuAction(toggleLabel, () =>
-        {
-            facade.Planner.SetEdgeStyle(edge.Id, toggled);
-            onStatusMessage($"已切换连线样式为{(toggled == PlannerEdgeStyle.Arrow ? "指向箭头" : "普通连线")}。");
-        }));
-        contextMenuItems.Add(new MenuAction("🗑 删除这条连线", () =>
-        {
-            facade.Planner.RemoveEdge(edge.Id);
-            onStatusMessage("已删除连线。");
-        }));
-        contextMenuPos = screenPos;
-        contextMenuOpen = true;
-    }
-
     private static (Vector2 Start, Vector2 End) GetSmartEdgeEndpoints(Rectangle rFrom, Rectangle rTo)
     {
         int dx = rTo.Center.X - rFrom.Center.X;
@@ -1773,7 +1651,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         DrawBoardTabsBar(spriteBatch, dims, px);
 
         Rectangle canvas = GetCanvasRect();
-        VanillaWikiTheme.DrawVanillaBox(spriteBatch, canvas, new Color(22, 30, 58) * 0.96f, VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder);
+        VanillaWikiTheme.DrawVanillaBox(spriteBatch, canvas, new Color(22, 30, 58), VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder,CanvasAlpha);
 
         if (facade is null)
             return;
@@ -1791,6 +1669,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                 (int)(canvas.Height * Main.UIScale)));
 
         PlannerNode? hoveredNode = null;
+        PlannerBranches? highlightChain = null;
         bool begun=false;
         try
         {
@@ -1809,9 +1688,12 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         bool isLodBirdEye = viewZoom < LodZoomThreshold;
 
         // 1. Draw crisp 1x1-source connections (world-space routes shared with hit testing and previews)
-        bool allowEdgeHover = !contextMenuOpen && entityPicker is null && nodeEditor is null && boardRenamer is null && (quickInspector is null || !quickInspector.ContainsScreenPoint(mouse));
-        PlannerNode? preHoveredNode = (allowEdgeHover && canvas.Contains(mouse) && draggingNodeId is null) ? FindHitNode(board, canvas, mouse) : null;
-        HashSet<string>? highlightChain = preHoveredNode is not null && board.Edges.Count > 0 ? CollectConnectedChain(board, preHoveredNode.Id) : null;
+        bool allowEdgeHover = !IsToolbarBlocked(mouse) && !toolDockRect.Contains(mouse) &&
+            !IsInlineEditingText && !marqueeSelecting && !panningCanvas && pasteNodes==null &&
+            draggingNodeId==null && draggingNoteNodeId==null && draggingMaterialBlock==null &&
+            linkingFromNodeId==null && toolMode==CanvasToolMode.Select;
+        hoveredNode=allowEdgeHover && canvas.Contains(mouse)?FindHitNode(board,canvas,mouse):null;
+        highlightChain=FocusAt(board,hoveredNode);
 
         // Alignment snap guide lines while dragging a node
         if (draggingNodeId is not null)
@@ -1860,7 +1742,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
 
                 float lineH = Math.Max(13f, VanillaWikiTheme.MeasureText("测A", ns).Y + 2f);
                 for (int li = 0; li < noteLines.Length; li++)
-                    VanillaWikiTheme.DrawBorderedText(spriteBatch, noteLines[li], new Vector2(noteRect.X + 3, noteRect.Y + 2 + li * lineH), new Color(255, 244, 204), ns);
+                    VanillaWikiTheme.DrawBorderedText(spriteBatch, noteLines[li], new Vector2(noteRect.X + 3, noteRect.Y + 2 + li * lineH), new Color(255, 244, 204) * (highlightChain?.Contains(node.Id)==false?0.25f:1f), ns);
 
                 if (editingThisNote)
                     DrawInlineCaretInLines(spriteBatch, noteRect, noteLines, ns, lineH, 3, 2);
@@ -1871,8 +1753,8 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         DrawStrokesAndFreeTexts(spriteBatch, px, board, nodeMap, canvas, mouse);
 
         // 3. Draw node cards (normal vs bird's-eye LOD) with live inventory/craft/boss status & frontier pulse
-        var dependencyBoard=highlightFrontier?completeBoard??board:board;
-        var liveMap=LiveStatuses(dependencyBoard);
+        var dependencyBoard=highlightFrontier || missingOnly?completeBoard??board:board;
+        var liveMap=filteredStatuses??filteredWith??LiveStatuses(dependencyBoard);
         var frontierSet=highlightFrontier?(cachedFrontier??=ComputeActionableFrontier(dependencyBoard,liveMap)):null;
         float pulse = 0.65f + 0.35f * MathF.Sin((float)Main.gameTimeCache.TotalGameTime.TotalSeconds * 4.5f);
 
@@ -1882,12 +1764,10 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             if (!nr.Intersects(canvas))
                 continue;
 
-            bool isHovered = canvas.Contains(mouse) && nr.Contains(mouse) && !contextMenuOpen && entityPicker is null && nodeEditor is null && boardRenamer is null && (quickInspector is null || !quickInspector.ContainsScreenPoint(mouse));
-            if (isHovered) hoveredNode = node;
-
+            bool isHovered=node==hoveredNode;
             NodeLiveStatus live = liveMap.GetValueOrDefault(node.Id);
             bool isFrontier = frontierSet is not null && frontierSet.Contains(node.Id);
-            bool inChain = (highlightChain is null || highlightChain.Contains(node.Id)) && (frontierSet is null || isFrontier);
+            bool inChain = highlightChain?.Contains(node.Id) ?? (frontierSet==null || isFrontier);
             float chainFade = inChain ? 1f : 0.46f;
             bool isSelected = selectedNodeIds.Contains(node.Id) || node.Id == selectedNodeId;
             Color border = node.Id == linkingFromNodeId
@@ -1912,7 +1792,16 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                 PlannerNodeStatus.InProgress => new Color(76, 86, 142) * (0.95f * chainFade),
                 _ => (isSelected ? VanillaWikiTheme.CardSelected : (isHovered ? VanillaWikiTheme.CardHover : VanillaWikiTheme.CardBg)) * chainFade
             };
-            if (isFrontier)
+            if(highlightChain!=null && inChain)
+            {
+                border=isHovered?VanillaWikiTheme.AccentGold:
+                    highlightChain.Materials.Contains(node.Id)?MaterialColor:ProductColor;
+                fill=isHovered?new Color(100,78,43):Color.Lerp(VanillaWikiTheme.WindowSurface,border,0.16f);
+                var rim=nr;
+                rim.Inflate(isHovered?4:2,isHovered?4:2);
+                VanillaWikiTheme.DrawVanillaBox(spriteBatch,rim,border*(isHovered?0.4f:0.22f),border*(isHovered?1f:0.7f));
+            }
+            if (isFrontier && inChain)
             {
                 Rectangle glow = new(nr.X - 2, nr.Y - 2, nr.Width + 4, nr.Height + 4);
                 VanillaWikiTheme.DrawVanillaBox(spriteBatch, glow, Color.Transparent, VanillaWikiTheme.AccentGold * (0.45f * pulse));
@@ -1921,6 +1810,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
 
             bool hasIcon = node.Icon is not null && node.Icon.Kind != WikiIconKind.None;
 
+            var disclosure=DisclosureRect(node,nr);
             if (isLodBirdEye)
             {
                 // Bird's-eye LOD: crisp big centered icon + clear status border, no tiny garbled text!
@@ -1952,6 +1842,11 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                     statusTxt = "✓ 已完成";
                     stCol = new Color(132, 236, 162);
                 }
+                else if(missingOnly && live.Shortfall>0)
+                {
+                    statusTxt=WikiL10n.T($"还缺 {live.Shortfall}  ·  {live.OwnedCount}/{live.RequiredCount}",$"Need {live.Shortfall}  ·  {live.OwnedCount}/{live.RequiredCount}");
+                    stCol=new Color(255,177,134);
+                }
                 else if (!string.IsNullOrEmpty(live.LiveBadge))
                 {
                     statusTxt = live.LiveBadge;
@@ -1962,8 +1857,13 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                     statusTxt = node.Status == PlannerNodeStatus.InProgress ? "● 进行中" : "○ 未开始";
                     stCol = node.Status == PlannerNodeStatus.InProgress ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextMuted;
                 }
-                VanillaWikiTheme.DrawBorderedText(spriteBatch, Truncate(statusTxt, nr.Right - tx - 7, textScale * 0.84f), new Vector2(tx, nr.Y + nr.Height * 0.52f), stCol, textScale * 0.84f);
+                float statusRight=disclosure.IsEmpty?nr.Right:disclosure.Left+3;
+                VanillaWikiTheme.DrawBorderedText(spriteBatch, Truncate(statusTxt, statusRight - tx - 7, textScale * 0.84f), new Vector2(tx, nr.Y + nr.Height * 0.52f), stCol, textScale * 0.84f);
             }
+            if(!disclosure.IsEmpty)DrawDisclosure(spriteBatch,node,disclosure,mouse);
+            // Dim the entire card, including the native item sprite and outlined text.
+            if(highlightChain!=null && !inChain)
+                spriteBatch.Draw(px,nr,new Color(18,26,51)*0.73f);
         }
 
         // 4. Right-drag Marquee Selection Rectangle
@@ -2037,8 +1937,11 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         }
 
         DrawFloatingToolDock(spriteBatch, canvas, Main.MouseScreen.ToPoint());
+        DrawBranchLegend(spriteBatch,highlightChain);
 
-        if (hoveredNode is not null && !panningCanvas && draggingNodeId is null && draggingNoteNodeId is null)
+        if (hoveredNode!=null && DisclosureRect(hoveredNode,GetNodeScreenRect(hoveredNode,canvas)).Contains(Main.MouseScreen.ToPoint()))
+            WikiHover.Offer(this,null,folds.IsFolded(hoveredNode.Id)?WikiL10n.T("展开材料","Expand materials"):WikiL10n.T("收起材料","Fold materials"));
+        else if (hoveredNode is not null && !panningCanvas && draggingNodeId is null && draggingNoteNodeId is null)
         {
             string stLabel = hoveredNode.Status switch
             {
@@ -2118,26 +2021,13 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     {
         base.DrawChildren(spriteBatch);
 
-        if (contextMenuOpen && contextMenuItems.Count > 0)
-        {
-            Rectangle menuRect = GetContextMenuRect();
-            VanillaWikiTheme.DrawVanillaBox(spriteBatch, menuRect, VanillaWikiTheme.HeaderBg * 0.98f, VanillaWikiTheme.AccentGold, VanillaWikiTheme.WindowInnerBorder);
-            Point mouse = Main.MouseScreen.ToPoint();
-            for (int i = 0; i < contextMenuItems.Count; i++)
-            {
-                Rectangle itemRect = new(menuRect.X + 4, menuRect.Y + 4 + i * 28, menuRect.Width - 8, 26);
-                bool hover = itemRect.Contains(mouse);
-                if (hover)
-                    spriteBatch.Draw(TextureAssets.MagicPixel.Value, itemRect, VanillaWikiTheme.CardSelected);
-                VanillaWikiTheme.DrawBorderedText(spriteBatch, contextMenuItems[i].Label, new Vector2(itemRect.X + 8, itemRect.Y + 6), hover ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, 0.74f);
-            }
-        }
+        if(contextMenuOpen)DrawMenu(spriteBatch);
     }
 
     private void DrawBlueprintGrid(SpriteBatch sb, Rectangle canvas, Texture2D px)
     {
         float step = Math.Max(14f, 40f * viewZoom);
-        Color gridCol = new Color(110, 140, 220) * 0.12f;
+        Color gridCol = new Color(110, 140, 220) * (0.12f*CanvasAlpha);
         float startX = (viewOffset.X * viewZoom) % step;
         if (startX < 0) startX += step;
         for (float x = canvas.X + startX; x < canvas.Right; x += step)
@@ -2185,6 +2075,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     private sealed class ToolbarBtn : UIElement
     {
         public string Label { get; set; }
+        public bool Active {get;set;}
         public string Tooltip {get;set;}
         private readonly Action onClick;
         public ToolbarBtn(string label, string tooltip, Action onClick) { Label = label; Tooltip = tooltip; this.onClick = onClick; }
@@ -2200,8 +2091,8 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         {
             Rectangle rect = GetDimensions().ToRectangle();
             bool hover = IsMouseHovering && !Blocked(Main.MouseScreen.ToPoint());
-            VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, hover ? VanillaWikiTheme.ButtonHover : VanillaWikiTheme.ButtonBg, VanillaWikiTheme.WindowBorder);
-            VanillaWikiTheme.DrawCenteredButtonText(spriteBatch, Label, rect, hover ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, 0.74f);
+            VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, Active ? VanillaWikiTheme.CardSelected : hover ? VanillaWikiTheme.ButtonHover : VanillaWikiTheme.ButtonBg, Active ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.WindowBorder);
+            VanillaWikiTheme.DrawCenteredButtonText(spriteBatch, Label, rect, hover || Active ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, 0.74f);
             if (hover && !string.IsNullOrEmpty(Tooltip))
                 WikiHover.Offer(this,null,Tooltip);
         }

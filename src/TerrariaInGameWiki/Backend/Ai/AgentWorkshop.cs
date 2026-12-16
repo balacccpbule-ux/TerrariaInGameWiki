@@ -16,12 +16,17 @@ internal sealed partial class AgentWorkspace
         else await host.Dispatcher.Run(()=>Personal,token).ConfigureAwait(false);
     }
 
-    internal (long Count,string Source,bool Partial)? CountForClaim(WikiEntry item,bool chest,bool bag)
+    internal (long Count,string Source,bool Partial)? CountForClaim(WikiEntry item,bool chest,bool bag,bool magic=false)
     {
         if(item.PrimaryIcon?.ResolvedId is not int id)return null;
         if(BackpackScopeOnly && chest)return null;
         if((bag || BackpackScopeOnly) && !chest)return backpack==null?null:(backpack.Where(i=>i.ItemId==id).Sum(i=>(long)i.Stack),"背包",false);
         if(personal==null || workshop==null)return null;
+        if(magic)
+        {
+            if(!workshop.ModStock.TryGetValue("MagicStorage",out var counts))return (0,"魔法存储",true);
+            return (counts.GetValueOrDefault(id),"魔法存储",workshop.Scope!=ChestCoverage.Complete);
+        }
         long stored=workshop.Items.GetValueOrDefault(id)?.Count??0;
         bool partial=workshop.Scope!=ChestCoverage.Complete;
         return chest?(stored,"工作区箱子",partial):((long)personal.GetValueOrDefault(id)+stored,"个人与工作区库存",partial);
@@ -43,7 +48,7 @@ internal sealed partial class AgentWorkspace
     internal static bool NeedsWorkshop(string question,string? previousAnswer=null)
     {
         string key=Pinyin.Key(question);
-        string[] topics=["箱","储物","仓库","合成","制作","能做","能造","做什么","材料","缺什么","够不够","库存","缺多少","工作台","工作站","熔炉","装备建议","打造","备战","下一步",
+        string[] topics=["存储","储存","容器","存春","magicstorage","storage","配装","先换","装备和","家里","箱","储物","仓库","合成","制作","能做","能造","做什么","材料","缺什么","够不够","库存","缺多少","工作台","工作站","熔炉","装备建议","打造","备战","下一步",
             "xiangzi","xiangli","hecheng","zhizuo","cailiao","gongzuotai","ronglu","chest","craft"];
         if(topics.Any(key.Contains))return true;
         return previousAnswer!=null && (key is "可以" or "好" or "看看" or "帮我看看" or "查一下" or "继续" or "好啊" or "keyi" or "hao") &&
@@ -61,7 +66,7 @@ internal sealed partial class AgentWorkspace
         bool partial=Workshop.Scope!=ChestCoverage.Complete;
         return new {entry=Reference(item),required,personal=carried,
             station_chests=Workshop.Scope==ChestCoverage.Unobserved?(int?)null:stored,
-            known_owned=owned,owned=partial?(long?)null:owned,missing=partial && owned<required?(long?)null:Math.Max(0,required-owned),
+            known_owned=owned,mod_storage_included=Workshop.SourcesFor(id),owned=partial?(long?)null:owned,missing=partial && owned<required?(long?)null:Math.Max(0,required-owned),
             unconfirmed=Math.Max(0,required-owned),storage_scope=Workshop.Coverage};
     }
     private bool VisibleRecipe(WikiRecipe recipe)=>!guard.Gated || !(guard.Blocks(Item(recipe.ResultId)) ||
@@ -99,10 +104,10 @@ internal sealed partial class AgentWorkspace
     {
         var area=Workshop;
         var items=area.Items.Values.Where(VisibleMaterial).OrderByDescending(i=>i.Count).ThenBy(i=>i.Id).ToArray();
-        return new {coverage=area.Coverage,chest_count=area.ChestCount,
+        return new {coverage=area.Coverage,storage_mods=area.ModStock.Keys,chest_count=area.ChestCount,
             stations=area.Stations.Select(s=>s.Type).Distinct().Where(id=>!guard.Mentions(host.StationName(id)) && !guard.Blocks(host.Repo.ResolveLink(new(TileId:id))))
                 .Select(host.StationName).ToArray(),material_kinds=items.Length,
-            materials=args.Page(items.Select(i=>new {title=i.Name,entry_id=Item(i.Id)?.Id,chest_count=i.Count,personal=Personal.GetValueOrDefault(i.Id)})),
+            materials=args.Page(items.Select(i=>new {title=i.Name,entry_id=Item(i.Id)?.Id,chest_count=i.Count,mod_storage_included=area.SourcesFor(i.Id),personal=Personal.GetValueOrDefault(i.Id)})),
             recipe_scope="最多 12 个使用箱中物品的单步配方示例；personal 包含背包、随身仓和已识别的随身模组储物，额外条件仍需满足。",
             material_ready_recipes=Suggestions(items)};
     }

@@ -434,7 +434,7 @@ internal sealed class VanillaInfoboxElement : UIElement, IReflowableElement
             int rowTop = rect.Y + (int)flow.Top.Pixels - 2;
             int rowH = (int)flow.Height.Pixels + 4;
             if (i % 2 == 1)
-                spriteBatch.Draw(px, new Rectangle(rect.X + 2, rowTop, rect.Width - 4, rowH), Color.Black * 0.14f);
+                spriteBatch.Draw(px, new Rectangle(rect.X + 2, rowTop, rect.Width - 4, rowH), Color.Black * (0.14f*VanillaWikiTheme.SurfaceAlpha));
 
             VanillaWikiTheme.DrawBorderedText(spriteBatch, key, new Vector2(rect.X + 10, rect.Y + flow.Top.Pixels + 1), VanillaWikiTheme.AccentGold, 0.80f);
         }
@@ -536,7 +536,7 @@ internal sealed class VanillaTableElement : UIElement, IReflowableElement
 
         if (headers.Count > 0)
         {
-            spriteBatch.Draw(px, new Rectangle(rect.X + 2, rect.Y + 2, rect.Width - 4, (int)headerHeight), VanillaWikiTheme.HeaderBg);
+            spriteBatch.Draw(px, new Rectangle(rect.X + 2, rect.Y + 2, rect.Width - 4, (int)headerHeight), VanillaWikiTheme.HeaderBg * VanillaWikiTheme.SurfaceAlpha);
             for (int c = 0; c < headers.Count && c < colLefts.Length; c++)
             {
                 VanillaWikiTheme.DrawBorderedText(spriteBatch, headers[c], new Vector2(rect.X + colLefts[c] + 5f, rect.Y + 6), VanillaWikiTheme.AccentGold, 0.78f);
@@ -548,7 +548,7 @@ internal sealed class VanillaTableElement : UIElement, IReflowableElement
             int y = rect.Y + (int)rowTops[r];
             int h = (int)rowHeights[r];
             if (r % 2 == 1)
-                spriteBatch.Draw(px, new Rectangle(rect.X + 2, y, rect.Width - 4, h), Color.Black * 0.14f);
+                spriteBatch.Draw(px, new Rectangle(rect.X + 2, y, rect.Width - 4, h), Color.Black * (0.14f*VanillaWikiTheme.SurfaceAlpha));
             spriteBatch.Draw(px, new Rectangle(rect.X + 2, y, rect.Width - 4, 1), VanillaWikiTheme.DividerColor);
         }
     }
@@ -664,6 +664,10 @@ internal sealed class CollapsibleSectionCard : UIElement, IReflowableElement
     }
 
     public string Heading => heading;
+    internal bool Collapsed => collapsed;
+    internal Func<(string Label,bool Enabled,bool Ready)>? TranslationAction;
+    internal Action? Translate;
+    private Rectangle translationRect;
 
     public void ExpandIfCollapsed()
     {
@@ -685,6 +689,15 @@ internal sealed class CollapsibleSectionCard : UIElement, IReflowableElement
         Point local = new((int)evt.MousePosition.X - dims.X, (int)evt.MousePosition.Y - dims.Y);
         if (headerLocalRect.Contains(local))
         {
+            if (TranslationAction != null && translationRect.Contains(evt.MousePosition.ToPoint()))
+            {
+                if (TranslationAction().Enabled && AdventureLayout.ContainsVisible(this,evt.MousePosition.ToPoint()))
+                {
+                    SoundEngine.PlaySound(SoundID.MenuTick);
+                    Translate?.Invoke();
+                }
+                return;
+            }
             collapsed = !collapsed;
             foreach (UIElement el in children)
             {
@@ -724,14 +737,26 @@ internal sealed class CollapsibleSectionCard : UIElement, IReflowableElement
     protected override void DrawSelf(SpriteBatch spriteBatch)
     {
         Rectangle rect = GetDimensions().ToRectangle();
-        VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, VanillaWikiTheme.CardBg, VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder);
+        VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, WikiChrome.Row, WikiChrome.Steel, VanillaWikiTheme.WindowInnerBorder);
 
         Rectangle headerRect = new(rect.X + 2, rect.Y + 2, Math.Max(1, rect.Width - 4), 28);
         bool hoverHeader = headerRect.Contains(Main.MouseScreen.ToPoint());
-        spriteBatch.Draw(TextureAssets.MagicPixel.Value, headerRect, hoverHeader ? VanillaWikiTheme.CardHover : VanillaWikiTheme.HeaderBg * 0.85f);
+        spriteBatch.Draw(TextureAssets.MagicPixel.Value, headerRect, hoverHeader ? WikiChrome.Hover : WikiChrome.Deep);
 
         string prefix = collapsed ? "▸ " : "▾ ";
-        VanillaWikiTheme.DrawBorderedText(spriteBatch, prefix + heading, new Vector2(rect.X + 10, rect.Y + 7), VanillaWikiTheme.AccentGold, 0.88f);
+        string title = prefix + heading;
+        if (TranslationAction != null)
+        {
+            var state = TranslationAction();
+            int width = Math.Min(rect.Width / 2,Math.Max(82,(int)VanillaWikiTheme.MeasureText(state.Label,.7f).X+18));
+            translationRect = new Rectangle(headerRect.Right-width-4,headerRect.Y+2,width,24);
+            bool hover = translationRect.Contains(Main.MouseScreen.ToPoint());
+            WikiChrome.Button(spriteBatch,translationRect,state.Enabled,hover,false);
+            VanillaWikiTheme.DrawCenteredButtonText(spriteBatch,state.Label,translationRect,
+                hover ? WikiChrome.Gold : state.Ready ? new Color(123,228,197) : VanillaWikiTheme.LinkColor,.7f);
+            title = WikiTranslateBarElement.FitText(title,rect.Width-width-24,.85f);
+        }
+        VanillaWikiTheme.DrawBorderedText(spriteBatch, title, new Vector2(rect.X + 10, rect.Y + 7), WikiChrome.Gold, 0.85f);
     }
 }
 

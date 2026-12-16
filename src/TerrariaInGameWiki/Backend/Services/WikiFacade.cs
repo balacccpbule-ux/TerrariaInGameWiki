@@ -91,6 +91,17 @@ public sealed class WikiFacade
         return combinedMaterials;
     }
 
+    internal bool GuideScanPending=>pendingWorldScan!=null;
+    internal bool GuideScanReady=>pendingWorldScan?.IsCompleted==true;
+
+    internal WorkstationStorage GuideStock(bool refresh)
+    {
+        if(refresh)scannedAt=0;
+        var stock=PlanningMaterials();
+        return cachedWorkshop!=null && ReferenceEquals(stock,combinedMaterials)
+            ? cachedWorkshop : WorkstationStorage.Unavailable with {PersonalAtCapture=stock};
+    }
+
     internal WikiFacade(Mod mod)
     {
         var docs=new List<WikiEntry>();
@@ -109,7 +120,8 @@ public sealed class WikiFacade
         using var reader=new StreamReader(mod.GetFileStream("Assets/WikiData/pinyin.tsv"));
         var pinyin=new Pinyin(reader);
         SearchIndex=new WikiSearchEngine(Repository.GetAllSummaries(),pinyin,
-            ()=>ModContent.GetInstance<WikiClientConfig>().ShowModContent);
+            ()=>ModContent.GetInstance<WikiClientConfig>().ShowModContent,
+            ModLoader.Mods.ToDictionary(m => m.Name, m => m.DisplayNameClean, StringComparer.OrdinalIgnoreCase));
         Context=new CursorResolver(recipes);
         var config=ModContent.GetInstance<WikiClientConfig>();
         var directory=Path.Combine(Main.SavePath,"TerrariaInGameWiki");

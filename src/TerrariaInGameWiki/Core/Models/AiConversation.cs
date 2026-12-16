@@ -6,6 +6,8 @@ public enum AiActivityStage { Idle, CapturingContext, CompactingMemory, Thinking
 public sealed record AiPersonaPreset(string Id,string Name,string Description,string Prompt,bool IsBuiltIn=false);
 public sealed record AiStoredMessage(string Role,string Content,DateTimeOffset Timestamp)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AiQuestionOptions? QuestionOptions {get;init;}
     internal string ReadableContent()=>Role=="assistant"?AiToolText.Historical(Content):Content;
     public IReadOnlyList<string> QuickReplies { get; init; } = [];
     public AiPlanProposal? Proposal { get; init; }

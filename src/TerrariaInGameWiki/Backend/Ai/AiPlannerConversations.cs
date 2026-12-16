@@ -78,13 +78,17 @@ public sealed partial class AiPlannerService
         IProgress<AiActivityStage>? progress=null,CancellationToken cancellationToken=default)=>
         ForMode(mode).SendTurn(settings,userText,mode,false,progress,cancellationToken);
 
+    internal Task<AiAssistantTurn> AskWithOptions(AiPlannerSettings settings,string text,AiChatMode mode,
+        AiQuestionOptions? options,IProgress<AiActivityStage>? progress,CancellationToken cancellationToken)=>
+        ForMode(mode).SendTurn(settings,text,mode,false,progress,cancellationToken,options);
+
     public Task<AiAssistantTurn> RegenerateAsync(AiPlannerSettings settings,AiChatMode mode,
         IProgress<AiActivityStage>? progress=null,CancellationToken cancellationToken=default)=>
         mode==AiChatMode.FullK?SendTurn(settings,"",mode,true,progress,cancellationToken):
             Task.FromResult(new AiAssistantTurn(false,"快速 AI 没有历史对话，请重新提问。","",[],null));
 
     private async Task<AiAssistantTurn> SendTurn(AiPlannerSettings settings,string userText,AiChatMode mode,
-        bool regenerate,IProgress<AiActivityStage>? progress,CancellationToken cancellationToken)
+        bool regenerate,IProgress<AiActivityStage>? progress,CancellationToken cancellationToken,AiQuestionOptions? options=null)
     {
         static AiAssistantTurn Error(string reason)=>new(false,reason,"",[],null);
         if(!regenerate && string.IsNullOrWhiteSpace(userText))return Error("请先输入消息。");
@@ -102,12 +106,14 @@ public sealed partial class AiPlannerService
                 if(historyBefore.Count<2 || historyBefore[^2].Role!="user" || historyBefore[^1].Role!="assistant")
                     return Error("还没有可重新生成的回复。");
                 userText=historyBefore[^2].Content;
+                options=historyBefore[^2].QuestionOptions;
                 turn=turn with {Session=turn.Session with {Messages=historyBefore.SkipLast(2).ToArray()}};
             }
             var token=turn.Source.Token;
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             token.ThrowIfCancellationRequested();
             var visibility=Guard(settings,context);
+            options=options?.ForMode(mode);
             var memory=AgentWorkspace.IsBackpackLookup(userText)?new Memory(turn.Session.MemorySummary,turn.Session.CompactedMessageCount):
                 await Compress(settings,turn,false,progress).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
@@ -118,6 +124,8 @@ public sealed partial class AiPlannerService
             messages.AddRange(history);
             ForRequest(settings,out var secrets);
             string content=Redact(userText,secrets);
+            // This is an independent, visible user block. Keep the original question last for intent and tool matching.
+            if(options!=null)messages.Add(new("user",options.Block));
             messages.Add(new("user",content));
             progress?.Report(AiActivityStage.Thinking);
             var reply=await RunAgent(settings,messages,turn,context,visibility,progress).ConfigureAwait(false);
@@ -162,7 +170,7 @@ public sealed partial class AiPlannerService
             var receipt=reply.Work==null?null:new AiAgentReceipt(reply.Work.Actions.ToArray(),undo,reply.Work.Pending.ToArray()){Boards=reply.Work.BoardChanges()};
             answer=answer with {Agent=receipt,Proposal=undo!=null?null:answer.Proposal};
             var now=DateTimeOffset.UtcNow;
-            bool committed=await PersistTurn(turn,memory,[new("user",content,now),
+            bool committed=await PersistTurn(turn,memory,[new AiStoredMessage("user",content,now){QuestionOptions=options},
                 new AiStoredMessage("assistant",answer.AssistantText,now){QuickReplies=answer.QuickReplies,Proposal=answer.Proposal,Agent=receipt,VerifiedRecipe=answer.VerifiedRecipe}],
                 regenerate,reply.Adopted,reply.Work,before,after).ConfigureAwait(false);
             return committed?answer:Error("请求已取消或会话已切换。");

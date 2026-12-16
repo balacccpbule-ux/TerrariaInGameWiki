@@ -64,6 +64,16 @@ internal static class PlannerRoutes
     }
 
     internal static List<Stroke> Build(IReadOnlyDictionary<string,Card> cards,IReadOnlyList<PlannerEdge> edges)
+        => Build(cards,edges,null,null);
+
+    // Keep the full set of taps when routing a highlight. Rebuilding with just
+    // the selected edges would move shared rails or change a secondary path.
+    internal static List<Stroke> Trace(IReadOnlyDictionary<string,Card> cards,IReadOnlyList<PlannerEdge> edges,
+        IReadOnlyList<Stroke> original,IReadOnlySet<string> trace)
+        => Build(cards,edges,original,trace);
+
+    private static List<Stroke> Build(IReadOnlyDictionary<string,Card> cards,IReadOnlyList<PlannerEdge> edges,
+        IReadOnlyList<Stroke>? original,IReadOnlySet<string>? trace)
     {
         var lines=new List<Stroke>(edges.Count*2);
         var families=new Dictionary<string,List<Tap>>();
@@ -72,7 +82,7 @@ internal static class PlannerRoutes
         foreach(var e in edges)
         {
             if(!cards.TryGetValue(e.FromNodeId,out var child) || !cards.TryGetValue(e.ToNodeId,out var parent))continue;
-            if(e.Style!=PlannerEdgeStyle.Arrow) { Direct(lines,e,child,parent);continue; }
+            if(e.Style!=PlannerEdgeStyle.Arrow) { if(trace==null)Direct(lines,e,child,parent);continue; }
             if(!assigned.Add(e.FromNodeId)) {extra.Add(e);continue;}
             if(!families.TryGetValue(e.ToNodeId,out var group))families.Add(e.ToNodeId,group=[]);
             group.Add(new(e,child));
@@ -86,16 +96,18 @@ internal static class PlannerRoutes
             {
                 var tap=taps[i];
                 if(vertical?tap.Card.Y>parent.Bottom:tap.Card.Right<parent.X)continue;
-                Direct(lines,tap.Edge,tap.Card,parent);
+                if(trace==null || trace.Contains(tap.Edge.Id))Direct(lines,tap.Edge,tap.Card,parent);
                 taps.RemoveAt(i);
             }
-            if(taps.Count>0) Family(lines,parent,taps,vertical);
+            if(taps.Count>0) Family(lines,parent,taps,vertical,trace);
         }
-        foreach(var e in extra) Secondary(lines,e,cards);
+        if(trace==null)foreach(var e in extra) Secondary(lines,e,cards);
+        else foreach(var s in original!)
+            if(s.Secondary && trace.Contains(s.Edge.Id))lines.Add(s);
         return lines;
     }
 
-    private static void Family(List<Stroke> lines,Card parent,List<Tap> taps,bool vertical)
+    private static void Family(List<Stroke> lines,Card parent,List<Tap> taps,bool vertical,IReadOnlySet<string>? trace)
     {
         // Rotate the horizontal case into the same (across, depth) coordinate frame.
         Vector2 Point(float across,float depth)=>vertical?new(across,depth):new(-depth,across);
@@ -110,10 +122,11 @@ internal static class PlannerRoutes
         }
 
         var rows=taps.OrderBy(t=>Near(t.Card)).ToList();
+        int last=trace==null?rows.Count-1:rows.FindLastIndex(t=>trace.Contains(t.Edge.Id));
         float prev=Far(parent),feed=Across(parent),lastBus=0;
         bool notes=vertical && parent.Note;
         int first=0;
-        while(first<rows.Count)
+        while(first<=last)
         {
             int end=first+1;
             float near=Near(rows[first].Card),far=Far(rows[first].Card);
@@ -125,7 +138,7 @@ internal static class PlannerRoutes
             }
             float bus=(prev+near)/2;
             if(notes)bus=Math.Max(bus,near-22);
-            var edge=rows[first].Edge;
+            var edge=rows[trace==null?first:last].Edge;
             if(first==0)
             {
                 if(notes)
@@ -145,12 +158,13 @@ internal static class PlannerRoutes
             for(int i=first;i<end;i++)
             {
                 var tap=rows[i];
+                notes|=vertical && tap.Card.Note;
+                if(trace!=null && !trace.Contains(tap.Edge.Id))continue;
                 float cross=Across(tap.Card);
                 lo=Math.Min(lo,cross);hi=Math.Max(hi,cross);
-                notes|=vertical && tap.Card.Note;
                 Add(Point(cross,Near(tap.Card)),Point(cross,bus),tap.Edge,trunk:false);
             }
-            if(end<rows.Count)
+            if(end<=last)
             {
                 // Continue through the closest free gutter in this row. Later
                 // rows get their own rail instead of wires behind the first row.

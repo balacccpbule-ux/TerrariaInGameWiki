@@ -3,153 +3,174 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.Audio;
+using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.UI;
 
 namespace TerrariaInGameWiki.UI;
 
-/// <summary>
-/// Reusable inline bar for real-time AI translation of foreign-language Wiki entries.
-/// Works in both WikiMainUIState and QuickSearchUIState with instant disk-cache support
-/// and optional auto-translate when AiPlannerSettings.AutoTranslateWiki is enabled.
-/// </summary>
+/// <summary>One coordinator for the header and every chapter action in a single wiki view.</summary>
 internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
 {
     private readonly WikiFacade facade;
     private readonly WikiEntry original;
-    private readonly Action<WikiEntry, bool> onStateChanged;
-    private bool showingTranslated;
+    private readonly Action<bool,string?> refresh;
+    private readonly bool showingTranslated;
+    private readonly string language = WikiTranslationService.CurrentTargetLang;
+    private WikiTranslationView view;
     private bool translating;
-    private bool hasCache;
+    private int? activeSection;
+    private int? refreshProgress;
     private int cacheRevision;
-    private readonly string language;
-    private string statusText;
-    private Rectangle buttonRect;
+    private string? message;
+    private readonly List<(Rectangle Rect,Action Click)> actions = [];
 
-    internal WikiTranslateBarElement(WikiFacade facade, WikiEntry original, bool hasCached, bool showingTranslated, Action<WikiEntry, bool> onStateChanged)
+    internal WikiTranslateBarElement(WikiFacade facade, WikiEntry original, WikiTranslationView view,
+        bool showingTranslated, Action<bool,string?> refresh, string? message = null)
     {
         this.facade = facade;
         this.original = original;
-        hasCache = hasCached;
-        cacheRevision = facade.Translator.CacheRevision;
-        language = WikiTranslationService.CurrentTargetLang;
+        this.view = view;
         this.showingTranslated = showingTranslated;
-        this.onStateChanged = onStateChanged;
-
-        statusText = hasCached
-            ? (showingTranslated
-                ? WikiL10n.T("🌐 已加载 AI 译文（本地缓存）", "🌐 AI Translation (cached)")
-                : WikiL10n.T("🌐 当前显示原文（已有本地译文缓存）", "🌐 Showing original (translation cached)"))
-            : WikiL10n.T("🌐 检测到外文词条，可使用已配置的 AI API 实时翻译", "🌐 Foreign entry detected — translate with your AI API");
-
-        if (!hasCached && AdventureChat.Settings.AiEnabled && AdventureChat.Settings.AutoTranslateWiki)
-            TriggerTranslate();
+        this.refresh = refresh;
+        this.message = message;
+        cacheRevision = facade.Translator.CacheRevision;
+        if (view.Entry == null && message == null && AdventureChat.Settings is { AiEnabled:true, AutoTranslateWiki:true })
+            Trigger(null,false);
     }
 
-    private void TriggerTranslate()
+    internal void Attach(CollapsibleSectionCard card, int index)
+    {
+        if (!view.Chapters.ContainsKey(index)) return;
+        card.TranslationAction = () =>
+        {
+            var state = view.Chapters[index];
+            string label = translating && activeSection == index
+                ? WikiL10n.T("翻译中…","Working…")
+                : state == WikiChapterState.Ready ? WikiL10n.T("已译 · 重译","Retranslate")
+                : state == WikiChapterState.Partial || message != null || view.Entry != null ? WikiL10n.T("补译本节","Retry")
+                : WikiL10n.T("翻译本节","Translate");
+            return (label,!translating,state == WikiChapterState.Ready);
+        };
+        card.Translate = () => Trigger(index,view.Chapters[index] == WikiChapterState.Ready);
+    }
+
+    private void Trigger(int? index, bool force)
     {
         if (translating) return;
-        if (!AdventureChat.Settings.AiEnabled)
+        var settings = AdventureChat.Settings;
+        if (!settings.AiEnabled)
         {
-            statusText = WikiL10n.T("请先在「⚙ 配置」中启用 AI 并填入 API。", "Enable AI & set API key in Settings first.");
+            message = WikiL10n.T("请在配置中启用 AI","Enable AI in settings");
             return;
         }
         translating = true;
-        statusText = WikiL10n.T("🌐 正在调用 AI 实时翻译，请稍候…", "🌐 Translating via AI...");
-        var settings = AdventureChat.Settings;
-        var captured = original;
+        activeSection = index;
+        refreshProgress = force && !index.HasValue ? 0 : null;
+        message = null;
         _ = Task.Run(async () =>
         {
-            var res = await facade.Translator.TranslateEntryAsync(captured, settings, language).ConfigureAwait(false);
+            WikiTranslationResult result;
+            try
+            {
+                result = await facade.Translator.TranslateAsync(original,settings,language,default,index,force,
+                    (chapter,done) => AdventureChat.Post(() =>
+                    {
+                        activeSection = chapter;
+                        if (refreshProgress.HasValue) refreshProgress = done;
+                    })).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                result = new(false,original,WikiL10n.T("请求失败，请重试。","Translation failed. Please retry."));
+            }
             AdventureChat.Post(() =>
             {
                 translating = false;
+                refreshProgress = null;
                 if (Parent == null || language != WikiTranslationService.CurrentTargetLang) return;
-                if (res.Success)
-                {
-                    hasCache = true;
-                    showingTranslated = true;
-                    statusText = res.Message;
-                    onStateChanged(res.Entry, true);
-                }
-                else
-                {
-                    statusText = res.Message;
-                }
+                message = result.Success ? null : result.Message;
+                if (result.HasTranslation) refresh(true,message);
             });
         });
     }
 
     public float Reflow(float availableWidth)
     {
-        Width.Set(availableWidth, 0f);
-        Height.Set(34f, 0f);
-        return 34f;
+        Width.Set(availableWidth,0f);
+        Height.Set(64f,0f);
+        return 64f;
     }
 
     public override void LeftClick(UIMouseEvent evt)
     {
         base.LeftClick(evt);
-        if (!buttonRect.Contains(evt.MousePosition.ToPoint()) || !AdventureLayout.ContainsVisible(this,evt.MousePosition.ToPoint())) return;
-        SoundEngine.PlaySound(SoundID.MenuTick);
-        if (translating) return;
-
-        if (facade.Translator.TryGetCached(original) is { } cached)
-        {
-            bool nextShow = !showingTranslated;
-            showingTranslated = nextShow;
-            onStateChanged(nextShow ? cached : original, nextShow);
-        }
-        else
-        {
-            TriggerTranslate();
-        }
+        var point = evt.MousePosition.ToPoint();
+        if (translating || !AdventureLayout.ContainsVisible(this,point)) return;
+        foreach (var action in actions)
+            if (action.Rect.Contains(point))
+            {
+                SoundEngine.PlaySound(SoundID.MenuTick);
+                action.Click();
+                return;
+            }
     }
 
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
-        if (hasCache || translating || cacheRevision == facade.Translator.CacheRevision) return;
+        if (cacheRevision == facade.Translator.CacheRevision) return;
         cacheRevision = facade.Translator.CacheRevision;
-        if (facade.Translator.TryGetCached(original, language) == null) return;
-        hasCache = true;
-        statusText = WikiL10n.T("本地译文已就绪", "Cached translation ready");
+        view = facade.Translator.Inspect(original,language);
     }
 
     protected override void DrawSelf(SpriteBatch sb)
     {
         Rectangle rect = GetDimensions().ToRectangle();
-        VanillaWikiTheme.DrawVanillaBox(sb, rect, new Color(30, 44, 78) * 0.92f, new Color(92, 134, 198), new Color(56, 82, 136));
+        VanillaWikiTheme.DrawVanillaBox(sb,rect,WikiChrome.Deep,WikiChrome.Steel);
+        bool hasCache = view.Entry != null;
+        int done = refreshProgress ?? view.Completed, total = view.Total;
+        string status = translating ? WikiL10n.T("翻译中","Translating") :
+            hasCache && !showingTranslated ? WikiL10n.T("原文","Original") : WikiL10n.T("已翻译","Translated");
+        status += WikiL10n.T($" {done}/{total} 章",$" {done}/{total}");
+        if (message != null) status += "  ·  " + message;
+        else if (!translating && hasCache && done < total) status += WikiL10n.T("  ·  未完成部分显示原文","  ·  Missing text shown in original");
+        VanillaWikiTheme.DrawBorderedText(sb,FitText(status,rect.Width-16,.72f),new Vector2(rect.X+8,rect.Y+5),
+            message != null || translating ? WikiChrome.Gold : VanillaWikiTheme.TextPrimary,.72f);
+        var rail = new Rectangle(rect.X+8,rect.Y+25,Math.Max(1,rect.Width-16),3);
+        sb.Draw(TextureAssets.MagicPixel.Value,rail,WikiChrome.Steel);
+        if (done > 0) sb.Draw(TextureAssets.MagicPixel.Value,new Rectangle(rail.X,rail.Y,rail.Width*done/total,3),new Color(110,225,186));
 
-        string btnLabel = translating
-            ? WikiL10n.T("翻译中…", "Working...")
-            : hasCache
-                ? (showingTranslated ? WikiL10n.T("查看原文", "Original") : WikiL10n.T("切换译文", "Translated"))
-                : WikiL10n.T("🌐 AI 翻译", "🌐 Translate");
-
-        int btnW = (int)Math.Max(78f, VanillaWikiTheme.MeasureText(btnLabel, 0.72f).X + 18f);
-        buttonRect = new Rectangle(rect.Right - btnW - 6, rect.Y + 5, btnW, 24);
-        bool hover = !translating && buttonRect.Contains(Main.MouseScreen.ToPoint());
-
-        VanillaWikiTheme.DrawVanillaBox(sb, buttonRect,
-            hover ? VanillaWikiTheme.ButtonHover : (hasCache && showingTranslated ? VanillaWikiTheme.CardSelected : VanillaWikiTheme.ButtonBg),
-            hover ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.WindowBorder);
-        VanillaWikiTheme.DrawCenteredButtonText(sb, btnLabel, buttonRect,
-            hover ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, 0.72f);
-
-        float textMaxW = Math.Max(40f, buttonRect.X - rect.X - 16f);
-        string shown = FitText(statusText, textMaxW, 0.72f);
-        VanillaWikiTheme.DrawBorderedText(sb, shown, new Vector2(rect.X + 10, rect.Y + 8),
-            translating ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextSecondary, 0.72f);
+        actions.Clear();
+        int count = hasCache ? (done < total ? 3 : 2) : 1;
+        int width = (rect.Width-16-5*(count-1))/count;
+        void Button(string label,Action action,bool primary)
+        {
+            var r = new Rectangle(rect.X+8+actions.Count*(width+5),rect.Y+33,width,25);
+            bool hover = !translating && r.Contains(Main.MouseScreen.ToPoint());
+            WikiChrome.Button(sb,r,!translating,hover,primary);
+            float scale = VanillaWikiTheme.MeasureText(label,.72f).X > width-8 ? .62f : .72f;
+            VanillaWikiTheme.DrawCenteredButtonText(sb,FitText(label,width-6,scale),r,
+                hover || primary ? WikiChrome.Gold : VanillaWikiTheme.TextPrimary,scale);
+            actions.Add((r,action));
+        }
+        if (!hasCache)
+            Button(translating ? WikiL10n.T("翻译中…","Translating…") : WikiL10n.T("AI 翻译全文","Translate all"),()=>Trigger(null,false),true);
+        else
+        {
+            Button(showingTranslated ? WikiL10n.T("查看原文","Original") : WikiL10n.T("查看译文","Translated"),
+                ()=>refresh(!showingTranslated,null),false);
+            if (done < total) Button(WikiL10n.T("补译缺失","Fill gaps"),()=>Trigger(null,false),true);
+            Button(width < 103 ? WikiL10n.T("全文重译","Redo all") : WikiL10n.T("重新翻译全文","Retranslate all"),
+                ()=>Trigger(null,true),false);
+        }
     }
 
-    private static string FitText(string text, float maxWidth, float scale)
+    internal static string FitText(string text,float maxWidth,float scale)
     {
-        if (string.IsNullOrEmpty(text) || VanillaWikiTheme.MeasureText(text, scale).X <= maxWidth)
-            return text;
-        int len = text.Length;
-        while (len > 1 && VanillaWikiTheme.MeasureText(text[..len] + "…", scale).X > maxWidth)
-            len--;
-        return text[..len] + "…";
+        if (VanillaWikiTheme.MeasureText(text,scale).X <= maxWidth) return text;
+        int length = text.Length;
+        while (length > 0 && VanillaWikiTheme.MeasureText(text[..length]+"…",scale).X > maxWidth) length--;
+        return text[..length]+"…";
     }
 }

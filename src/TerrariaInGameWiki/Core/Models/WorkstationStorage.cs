@@ -13,7 +13,7 @@ internal readonly record struct FurnitureBounds(int X,int Y,int Width,int Height
 }
 internal sealed record WorkshopStation(FurnitureBounds Bounds,int Type,int[] CraftsAt);
 internal sealed record ChestMaterial(int Id,string Name,int Count);
-internal sealed record WorkshopChest(FurnitureBounds Bounds,IEnumerable<ChestMaterial> Items);
+internal sealed record WorkshopChest(FurnitureBounds Bounds,IEnumerable<ChestMaterial> Items,string? Source=null);
 internal enum ChestCoverage { Complete, Unobserved, OpenOnly }
 
 internal sealed class KnownMaterialCounts(Dictionary<int,int> counts,ChestCoverage coverage)
@@ -29,6 +29,8 @@ internal sealed class KnownMaterialCounts(Dictionary<int,int> counts,ChestCovera
 internal sealed record WorkstationStorage(string Coverage,IReadOnlyList<WorkshopStation> Stations,int ChestCount,
     IReadOnlyDictionary<int,ChestMaterial> Items)
 {
+    internal IReadOnlyDictionary<string,Dictionary<int,int>> ModStock {get;init;}=new Dictionary<string,Dictionary<int,int>>();
+    internal Dictionary<string,int> SourcesFor(int id)=>ModStock.Where(p=>p.Value.ContainsKey(id)).ToDictionary(p=>p.Key,p=>p.Value[id]);
     internal ChestCoverage Scope {get;init;}=ChestCoverage.Complete;
     internal IReadOnlyDictionary<int,int>? PersonalAtCapture {get;init;}
     internal static readonly WorkstationStorage Unavailable=new("当前无法读取世界箱子",[],0,new Dictionary<int,ChestMaterial>()){Scope=ChestCoverage.Unobserved};
@@ -58,14 +60,20 @@ internal sealed record WorkstationStorage(string Coverage,IReadOnlyList<Workshop
     internal static WorkstationStorage Collect(string coverage,IReadOnlyList<WorkshopStation> stations,IEnumerable<WorkshopChest> chests,Func<FurnitureBounds,bool>? eligible=null)
     {
         var inRange=eligible??InStationRange(stations);
+        var breakdown=new Dictionary<string,Dictionary<int,int>>();
         int count=0;var items=new Dictionary<int,ChestMaterial>();var seen=new HashSet<(int,int)>();
         foreach(var chest in chests)
         {
             if(!inRange(chest.Bounds) || !seen.Add((chest.Bounds.X,chest.Bounds.Y)))continue;
             count++;
-            AddItems(items,chest.Items);
+            if(chest.Source is not {Length:>0} source){AddItems(items,chest.Items);continue;}
+            var contents=chest.Items.ToArray();
+            AddItems(items,contents);
+            if(!breakdown.TryGetValue(source,out var totals))breakdown[source]=totals=[];
+            foreach(var m in contents)
+                if(m.Id>0 && m.Count>0)totals[m.Id]=(int)Math.Min(int.MaxValue,(long)totals.GetValueOrDefault(m.Id)+m.Count);
         }
-        return new(coverage,stations,count,items);
+        return new(coverage,stations,count,items){ModStock=breakdown};
     }
 }
 

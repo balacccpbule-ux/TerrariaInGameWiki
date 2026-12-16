@@ -21,6 +21,14 @@ Configs: {
 			Tooltip: View tasks in the Portable Encyclopedia. Enable this to also show pinned tasks and item counts in the corner during play.
 		}
 
+		WikiBackgroundOpacity: {
+			Label: Wiki background opacity
+			Tooltip: 0 is transparent and 100 is opaque. Text, icons and input stay active.
+		}
+		PlannerBackgroundOpacity: {
+			Label: Planner canvas opacity
+			Tooltip: 0 is transparent and 100 is opaque. Text, icons and input stay active.
+		}
 		TodoHudScale: {
 			Label: Task HUD scale
 			Tooltip: Adjust the size of the pinned task display.

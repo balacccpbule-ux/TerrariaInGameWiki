@@ -14,6 +14,7 @@ internal static class AdventureChat
     private static CancellationTokenSource? cancellation;
     private static long generation;
     private static string? inFlight;
+    internal static AiQuestionOptions? PendingOptions {get;private set;}
     private static bool regenerating;
     private static readonly Stopwatch clock=new();
     internal static WikiFacade? Facade {get;private set;}
@@ -73,7 +74,7 @@ internal static class AdventureChat
     {
         if(!Settings.AiEnabled || previous.StoryPlayMode!=Settings.StoryPlayMode){PortableChat.ResetAll();Cancel();ShowUntil=default;return;}
         if(!Working || Settings.ActivePersonaId==previous.ActivePersonaId)return;
-        if(inFlight!=null || regenerating)Send(inFlight??"",Mode,regenerating);
+        if(inFlight!=null || regenerating)Send(inFlight??"",Mode,regenerating,options:PendingOptions);
         else Cancel();
     }
     internal static void ReloadSettings()
@@ -88,22 +89,22 @@ internal static class AdventureChat
     internal static void Cancel()
     {
         generation++;var old=cancellation;cancellation=null;old?.Cancel();
-        inFlight=null;regenerating=false;Stage=AiActivityStage.Idle;clock.Reset();lastTool=0;
+        inFlight=null;PendingOptions=null;regenerating=false;Stage=AiActivityStage.Idle;clock.Reset();lastTool=0;
     }
     internal static void Post(Action action)=>pending.Enqueue(action);
     internal static void Pump(){while(pending.TryDequeue(out var apply))apply();}
-    internal static bool Send(string text,AiChatMode mode,bool regenerate=false,bool compact=false,string? displayText=null)
+    internal static bool Send(string text,AiChatMode mode,bool regenerate=false,bool compact=false,string? displayText=null,AiQuestionOptions? options=null)
     {
-        if(mode!=AiChatMode.FullK)return !compact && !regenerate && PortableChat.For(mode).Send(text,displayText);
+        if(mode!=AiChatMode.FullK)return !compact && !regenerate && PortableChat.For(mode).Send(text,displayText,options);
         if(AiVisitPlayer.Current is {} visits && (!visits.CanUse || visits.Inviting))return false;
         if(Facade is null || !Settings.AiEnabled || (!compact && !regenerate && string.IsNullOrWhiteSpace(text)))return false;
-        if(regenerate && inFlight is {} question){text=question;regenerate=false;}
-        Cancel();long seq=generation; Mode=mode;inFlight=compact||regenerate?null:text;regenerating=regenerate;
+        if(regenerate && inFlight is {} question){text=question;options=PendingOptions;regenerate=false;}
+        Cancel();long seq=generation; PendingOptions=options;Mode=mode;inFlight=compact||regenerate?null:text;regenerating=regenerate;
         var cts=new CancellationTokenSource();cancellation=cts;ShowUntil=default;Notice="";clock.Restart();Revision++;
         var progress=new StageSink(s=>pending.Enqueue(()=>{if(seq==generation && Working && s!=AiActivityStage.Idle)Stage=s;}));
-        _=Execute(Facade.AiPlanner);
+        _=Execute(Facade.ChatService);
         return true;
-        async Task Execute(IAiPlannerService ai)
+        async Task Execute(AiPlannerService ai)
         {
             string result;
             try
@@ -113,14 +114,14 @@ internal static class AdventureChat
                 else
                 {
                     var turn=await (regenerate?ai.RegenerateAsync(Settings,mode,progress,cts.Token):
-                        ai.ChatAsync(Settings,text,mode,progress,cts.Token)).ConfigureAwait(false);
+                        ai.AskWithOptions(Settings,text,mode,options,progress,cts.Token)).ConfigureAwait(false);
                     result=turn.Success?"AI 已回复":turn.ErrorMessage??"请求未完成。";
                 }
             }
             catch(OperationCanceledException){result="请求已中断。";}
             catch(Exception){result="本轮请求未完成，请检查本地配置或会话。";}
             pending.Enqueue(()=>{
-                if(seq==generation){cancellation=null;inFlight=null;regenerating=false;Stage=AiActivityStage.Idle;
+                if(seq==generation){cancellation=null;inFlight=null;PendingOptions=null;regenerating=false;Stage=AiActivityStage.Idle;
                     clock.Stop();Notice=result;ShowUntil=DateTimeOffset.UtcNow.AddSeconds(5);Refresh();}
                 cts.Dispose();
             });

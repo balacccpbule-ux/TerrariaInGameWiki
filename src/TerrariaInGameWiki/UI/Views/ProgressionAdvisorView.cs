@@ -11,7 +11,7 @@ using Terraria.UI;
 
 namespace TerrariaInGameWiki.UI;
 
-internal sealed class ProgressionAdvisorView : UIElement
+internal sealed partial class ProgressionAdvisorView : UIElement
 {
     private readonly Action<WikiLinkTarget> onNavigateToWiki;
     private readonly Action<string> onStatusMessage;
@@ -60,6 +60,8 @@ internal sealed class ProgressionAdvisorView : UIElement
         stageList.Top.Set(44f, 0f);
         stageList.Width.Set(StageSidebarWidth - 32f, 0f);
         stageList.ListPadding = 4f;
+        stageList.ManualSortMethod=static _=>{};
+        stageList.OverflowHidden=true;
         Append(stageList);
 
         stageScrollbar = new UIScrollbar();
@@ -73,6 +75,8 @@ internal sealed class ProgressionAdvisorView : UIElement
         contentList.Left.Set(StageSidebarWidth + 12f, 0f);
         contentList.Top.Set(8f, 0f);
         contentList.ListPadding = 8f;
+        contentList.ManualSortMethod=static _=>{};
+        contentList.OverflowHidden=true;
         Append(contentList);
 
         contentScrollbar = new UIScrollbar();
@@ -85,6 +89,7 @@ internal sealed class ProgressionAdvisorView : UIElement
     public void BindFacade(WikiFacade wikiFacade)
     {
         facade = wikiFacade;
+        ReadOutfits();
         Refresh(syncToCurrentStage: false);
     }
 
@@ -92,7 +97,20 @@ internal sealed class ProgressionAdvisorView : UIElement
     {
         if (facade is null)
             return;
+        if(syncToCurrentStage){forceStock=true;ReadOutfits();}
         progress = facade.Progression.CaptureCurrentProgress();
+        if(!manualClass && progress.IsWorldLoaded && !Main.gameMenu && !Main.dedServ)
+        {
+            var held=Main.LocalPlayer.HeldItem;
+            string? mod=held.ModItem?.Mod.Name;
+            extraRole=OutfitCatalog.HeldRole(mod,held.DamageType?.Name??"");
+            chosenSource=extraRole=="Rogue"?OutfitCatalog.Cal:mod;
+            selectedClass=held.CountsAsClass(Terraria.ModLoader.DamageClass.Ranged)?PlayerClassRole.Ranged:
+                held.CountsAsClass(Terraria.ModLoader.DamageClass.Magic)?PlayerClassRole.Magic:
+                held.CountsAsClass(Terraria.ModLoader.DamageClass.Summon)?PlayerClassRole.Summoner:
+                held.CountsAsClass(Terraria.ModLoader.DamageClass.Melee)?PlayerClassRole.Melee:PlayerClassRole.Mixed;
+        }
+        pick=0;
         selectedStage = selection.Resolve(Main.ActiveWorldFileData?.UniqueId, progress.CurrentStage, syncToCurrentStage);
 
         RebuildStageList();
@@ -161,6 +179,8 @@ internal sealed class ProgressionAdvisorView : UIElement
             : ((int)rec.Stage < (int)current ? "✓ 已通过阶段" : "后续预览阶段");
 
         contentList.Add(new StageTitleBanner(rec.Heading, stageBadge, rec.Stage == current));
+        bool showGear=progress?.IsWorldLoaded==true && rec.Stage==current && !Main.gameMenu && !Main.dedServ;
+        if(showGear)AddLoadout(rec,GoalRow);
         contentList.Add(new InlineFlowElement([new TextInline(rec.Summary)], onNavigateToWiki, 0.80f, VanillaWikiTheme.TextSecondary));
 
         StageGoalRow GoalRow(StageGoalItem goal) => new(goal,
@@ -194,18 +214,8 @@ internal sealed class ProgressionAdvisorView : UIElement
         AddGoalSection(StageGoalKind.Preparation, rec.Stage == ProgressionStageId.Endgame ? "长期制作目标" : "建议准备");
         AddGoalSection(StageGoalKind.OptionalChallenge, rec.Stage == ProgressionStageId.Endgame ? "重复挑战" : "可选挑战");
 
-        // Tier 2 (Middle): Inline Class Selector + In-Place Swappable Gear Table (no Boss section jump!)
-        var classBar = new ClassSwitcherBar(selectedClass, role =>
-        {
-            if (selectedClass == role)
-                return;
-            selectedClass = role;
-            classTableHost?.SetClass(role);
-            ReflowContent();
-            SoundEngine.PlaySound(SoundID.MenuTick);
-        });
-        contentList.Add(classBar);
-
+        if(!showGear)
+            contentList.Add(new ClassSwitcherBar(selectedClass,ChangeClass));
         classTableHost = new ClassTableHostCard(rec, selectedClass, onNavigateToWiki, ReflowContent);
         contentList.Add(classTableHost);
 
@@ -264,7 +274,7 @@ internal sealed class ProgressionAdvisorView : UIElement
     {
         Rectangle rect = GetDimensions().ToRectangle();
         Rectangle side = new(rect.X, rect.Y, (int)StageSidebarWidth, rect.Height);
-        spriteBatch.Draw(TextureAssets.MagicPixel.Value, side, VanillaWikiTheme.SidebarBg);
+        spriteBatch.Draw(TextureAssets.MagicPixel.Value, side, VanillaWikiTheme.SidebarBg*VanillaWikiTheme.SurfaceAlpha);
         spriteBatch.Draw(TextureAssets.MagicPixel.Value, new Rectangle(side.Right, side.Y, 2, side.Height), VanillaWikiTheme.WindowBorder);
     }
 
@@ -354,15 +364,16 @@ internal sealed class ProgressionAdvisorView : UIElement
 
         public float Reflow(float availableWidth)
         {
-            float x = 112f;
+            float x = Math.Min(112f,availableWidth*.25f);
+            float step=Math.Min(74f,(availableWidth-x-4)/5f);
             float y = 7f;
             foreach (ClassRoleButton b in buttons)
             {
                 b.Left.Set(x, 0f);
                 b.Top.Set(y, 0f);
-                b.Width.Set(68f, 0f);
+                b.Width.Set(step-5, 0f);
                 b.Height.Set(28f, 0f);
-                x += 74f;
+                x += step;
             }
             Width.Set(availableWidth, 0f);
             Height.Set(42f, 0f);
@@ -373,7 +384,7 @@ internal sealed class ProgressionAdvisorView : UIElement
         {
             Rectangle rect = GetDimensions().ToRectangle();
             VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, VanillaWikiTheme.HeaderBg * 0.92f, VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder);
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, "切换职业装备：", new Vector2(rect.X + 10, rect.Y + 12), VanillaWikiTheme.AccentGold, 0.76f);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, rect.Width<445?"职业":"切换职业装备：", new Vector2(rect.X + 10, rect.Y + 12), VanillaWikiTheme.AccentGold, 0.76f);
         }
     }
 
@@ -489,7 +500,7 @@ internal sealed class ProgressionAdvisorView : UIElement
         private readonly MiniActionButton todoBtn;
         private readonly MiniActionButton planBtn;
 
-        public StageGoalRow(StageGoalItem goal, Action onWiki, Action onAddTodo, Action onAddPlanner)
+        public StageGoalRow(StageGoalItem goal, Action onWiki, Action onAddTodo, Action onAddPlanner,bool recipe=false)
         {
             this.goal = goal;
             iconSlot = new NativeIconSlot(goal.Icon, 34f, goldenFrame: goal.IsCompleted, fallbackTooltip: goal.Title, onActivated: onWiki);
@@ -507,7 +518,7 @@ internal sealed class ProgressionAdvisorView : UIElement
 
             wikiBtn = new MiniActionButton("词条", onWiki);
             todoBtn = new MiniActionButton("+待办", onAddTodo);
-            planBtn = new MiniActionButton("+规划", onAddPlanner);
+            planBtn = new MiniActionButton(recipe?"合成树":"+规划", onAddPlanner);
             Append(wikiBtn);
             Append(todoBtn);
             Append(planBtn);

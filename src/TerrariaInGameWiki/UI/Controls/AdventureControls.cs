@@ -16,10 +16,10 @@ internal sealed class AdventureButton(string label,Action click) : UIElement
     {
         var rect=GetDimensions().ToRectangle();
         bool hover=!Disabled && IsMouseHovering && rect.Contains(Main.MouseScreen.ToPoint());
-        VanillaWikiTheme.DrawVanillaBox(sb,rect,Selected?VanillaWikiTheme.CardSelected:hover?VanillaWikiTheme.ButtonHover:VanillaWikiTheme.ButtonBg,
-            hover?VanillaWikiTheme.AccentGold:VanillaWikiTheme.WindowBorder);
-        if(Selected)VanillaWikiTheme.DrawActiveUnderline(sb,rect,VanillaWikiTheme.AccentGold);
-        VanillaWikiTheme.DrawCenteredButtonText(sb,Label,rect,Disabled?VanillaWikiTheme.TextMuted:Selected?VanillaWikiTheme.AccentGold:VanillaWikiTheme.TextPrimary,0.74f);
+        WikiChrome.Button(sb,rect,!Disabled,hover,Selected&&!Disabled);
+        float size=Math.Min(.74f,Math.Max(1,rect.Width-6)/Math.Max(1f,VanillaWikiTheme.MeasureText(Label,1).X));
+        WikiChrome.Label(sb,Label,rect,Disabled?VanillaWikiTheme.TextMuted:
+            Selected||hover?WikiChrome.Gold:VanillaWikiTheme.TextPrimary,size);
     }
 }
 

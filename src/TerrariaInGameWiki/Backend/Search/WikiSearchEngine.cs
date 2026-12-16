@@ -4,12 +4,24 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
 {
     private record Indexed(WikiEntry Entry, string Id, string Title, string English, string[] Aliases,
         string[] Full, string[] Initials, string Summary, string[] Headings, string SortKey);
+    internal ModSource? Source(string? id)=>mods.Find(id);
+    internal ModSource[] Sources(string filter)=>mods.Directory(filter,showModContent());
+
+    private static bool Description(string text)=>text.StartsWith('#') || text.StartsWith('＃');
+    private static string? DescriptionLine(Indexed row,string phrase)
+    {
+        if (phrase.Length==0 || row.Entry.RuntimeData?.Item is not {} item) return null;
+        return item.Tooltip.FirstOrDefault(s=>!string.IsNullOrEmpty(s) && s.Contains(phrase,StringComparison.OrdinalIgnoreCase));
+    }
     private readonly List<Indexed> rows;
+    private readonly Dictionary<string, Indexed[]> bySource;
     private readonly Dictionary<int, Indexed> itemsById = [];
     private readonly Func<bool> showModContent;
+    private readonly ModSearchCatalog mods;
 
     public WikiSearchEngine(IEnumerable<WikiEntry> entries,Pinyin pinyin) : this(entries,pinyin,()=>true) { }
-    internal WikiSearchEngine(IEnumerable<WikiEntry> entries,Pinyin pinyin,Func<bool> showModContent)
+    internal WikiSearchEngine(IEnumerable<WikiEntry> entries,Pinyin pinyin,Func<bool> showModContent,
+        IReadOnlyDictionary<string,string>? displayNames = null)
     {
         this.showModContent=showModContent;
         rows = entries.Select(e => {
@@ -21,28 +33,39 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
                 pinyin.SortKey(e.Title));
         }).OrderBy(r=>r.SortKey,StringComparer.Ordinal)
             .ThenBy(r=>r.Entry.Title,StringComparer.Ordinal).ThenBy(r=>r.Entry.Id,StringComparer.Ordinal).ToList();
+        mods = new ModSearchCatalog(rows.Select(r => r.Entry), pinyin, displayNames);
+        bySource = rows.GroupBy(row => row.Entry.SourceMod, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
+        {
+            mods.ReserveEntryName(row.Title);
+            mods.ReserveEntryName(row.English);
+            mods.ReserveEntryName(row.Id);
+            foreach (string alias in row.Aliases) mods.ReserveEntryName(alias);
             if (row.Entry.Kind == WikiEntryKind.Item && row.Entry.PrimaryIcon is { Kind: WikiIconKind.Item, ResolvedId: int id })
                 itemsById.TryAdd(id, row);
+        }
     }
 
     internal HashSet<int> MatchItemIds(string query, IEnumerable<int> itemIds)
     {
         var matches = new HashSet<int>();
-        var phrase = Pinyin.Key(query);
-        if (phrase.Length == 0)
+        var parsed = mods.Parse(query);
+        var phrase = Pinyin.Key(parsed.Text);
+        if (phrase.Length == 0 && (parsed.Sources is null || parsed.Text.Length != 0))
             return matches;
-        var terms = Terms(query);
+        var terms = Terms(parsed.Text);
         bool showMods = showModContent();
         foreach (int id in itemIds)
             if (itemsById.TryGetValue(id, out var row) && (showMods || row.Entry.SourceMod == "Terraria") &&
-                RankTerms(row, terms, phrase).Item1 > 0)
+                parsed.Matches(row.Entry.SourceMod) && (Description(parsed.Text)
+                    ? DescriptionLine(row,parsed.Text[1..].Trim())!=null : RankTerms(row, terms, phrase).Item1 > 0))
                 matches.Add(id);
         return matches;
     }
 
     public IReadOnlyList<SearchHit> Search(string query, WikiEntryKind? kind = null,string? sourceMod = null,int limit = 50) =>
-        Query(query,WikiBrowseCategory.All,kind,sourceMod,limit);
+        Query(mods.Parse(query),WikiBrowseCategory.All,kind,sourceMod,limit);
 
     public IReadOnlyList<SearchHit> Browse(string query, WikiBrowseCategory category,string? sourceMod=null,int limit=120)
         =>BrowseSnapshot(query,category,sourceMod,limit,showModContent());
@@ -54,7 +77,30 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
             if(sourceMod is not null && !string.Equals(sourceMod,"Terraria",StringComparison.OrdinalIgnoreCase)) return [];
             sourceMod="Terraria";
         }
-        return Query(query,category,null,sourceMod,limit);
+        return Query(mods.Parse(query),category,null,sourceMod,limit);
+    }
+
+    internal PlayerSearchResults BrowseForPlayer(string text, WikiBrowseCategory category,
+        string? sourceMod = null, IReadOnlyList<string>? bookmarks = null)
+    {
+        bool includeMods = showModContent();
+        var parsed = mods.Parse(text);
+        if (parsed.Sources is { } sourceOptions)
+        {
+            // The typed filter is temporary. Clearing the search restores the sidebar's source.
+            sourceMod = null;
+            var choices = includeMods ? sourceOptions : sourceOptions.Where(s => s.Id == "Terraria").ToArray();
+            if (choices.Length != 1 || text.Trim() is "@" or "＠")
+                return new([], choices, null, parsed.Text, true);
+            parsed = new(parsed.Text, choices);
+        }
+        if (!includeMods)
+        {
+            if (sourceMod is not null && sourceMod != "Terraria") return PlayerSearchResults.Empty;
+            sourceMod = "Terraria";
+        }
+        var hits = Query(parsed, category, null, sourceMod, int.MaxValue, bookmarks);
+        return new(hits, [], parsed.Sources?.Single(), parsed.Text, parsed.Sources != null);
     }
 
     private static bool EquipmentOverview(WikiEntry e) =>
@@ -82,15 +128,43 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
         return new(e.Id,e.Title,e.EnglishTitle,e.Kind,e.SourceMod,e.PrimaryIcon,score,reason)
             { InitialLetter=Pinyin.GroupLetter(row.SortKey) };
     }
-    private IReadOnlyList<SearchHit> Query(string query,WikiBrowseCategory category,WikiEntryKind? kind,string? sourceMod,int limit)
+    private IReadOnlyList<SearchHit> Query(ModQuery parsed,WikiBrowseCategory category,WikiEntryKind? kind,string? sourceMod,int limit,
+        IReadOnlyList<string>? bookmarks = null)
     {
-        if(limit<=0) return [];
-        var candidates=rows.Where(r=>(!kind.HasValue || kind==r.Entry.Kind) && Matches(r.Entry,category) &&
-            (sourceMod is null || string.Equals(sourceMod,r.Entry.SourceMod,StringComparison.OrdinalIgnoreCase)));
+        if(limit<=0 || parsed.Sources is { Length: 0 }) return [];
+        if (parsed.Sources is [var selected])
+        {
+            if (sourceMod != null && !selected.Id.Equals(sourceMod, StringComparison.OrdinalIgnoreCase)) return [];
+            sourceMod = selected.Id;
+        }
+        IEnumerable<Indexed> pool = rows;
+        if (sourceMod != null)
+        {
+            if (!parsed.Matches(sourceMod) || !bySource.TryGetValue(sourceMod, out var filtered)) return [];
+            pool = filtered;
+        }
+        else if (parsed.Sources != null) pool = rows.Where(r => parsed.Matches(r.Entry.SourceMod));
+        string query = parsed.Text;
+        var saved = bookmarks?.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var candidates=pool.Where(r=>(!kind.HasValue || kind==r.Entry.Kind) && Matches(r.Entry,category) &&
+            (saved is null || saved.Contains(r.Entry.Id)));
         if(string.IsNullOrWhiteSpace(query))
         {
+            if (bookmarks != null)
+            {
+                var byId = candidates.ToDictionary(r => r.Entry.Id, StringComparer.OrdinalIgnoreCase);
+                return bookmarks.Where(byId.ContainsKey).Take(limit).Select(id => Hit(byId[id],1,"收藏")).ToArray();
+            }
             if(category==WikiBrowseCategory.Guides) candidates=candidates.OrderBy(GuideOrder);
             return candidates.Take(limit).Select(r=>Hit(r,1,"分类浏览")).ToArray();
+        }
+        if(Description(query))
+        {
+            string term=query[1..].Trim();
+            if(term.Length==0)return [];
+            return candidates.Select(row=>(row,line:DescriptionLine(row,term)))
+                .Where(r=>r.line!=null).Take(limit)
+                .Select(r=>Hit(r.row,85,r.line!) with { DescriptionMatch=term }).ToArray();
         }
         var q=Pinyin.Key(query);
         if(q.Length==0) return [];

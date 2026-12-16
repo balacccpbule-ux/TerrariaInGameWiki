@@ -84,6 +84,8 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
         return capture();
     }
 
+    internal static bool IsConfigured(AiPlannerSettings settings) => Validate(settings,out _) == null;
+
     private static string? Validate(AiPlannerSettings settings,out Uri? endpoint)
     {
         if(!Uri.TryCreate(settings.EndpointUrl,UriKind.Absolute,out endpoint) || endpoint.Host.Length==0 ||

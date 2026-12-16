@@ -7,11 +7,12 @@ using Terraria.UI;
 
 namespace TerrariaInGameWiki.UI;
 
-internal sealed class AdventureChatView : UIElement
+internal sealed partial class AdventureChatView : UIElement
 {
     private readonly AiChatMode mode;
     private readonly Action<WikiLinkTarget> navigate;
     private readonly Action openConfig;
+    internal Action? OfflineGuide {get;set;}
     private readonly Func<string> entryReference,boardReference;
     private readonly VanillaSearchInput input=new(){Placeholder=WikiL10n.T("输入问题，回车发送","Ask anything, press Enter to send")};
     private readonly VanillaSearchInput sessionName=new(){Placeholder=WikiL10n.T("会话名称","Chat title")};
@@ -65,7 +66,7 @@ internal sealed class AdventureChatView : UIElement
     }
     internal void ResetPortable()
     {
-        if(Full)return;Portable.Reset();Blur();input.SetText("");panels.Clear();rows.Clear();list.Clear();
+        if(Full)return;Portable.Reset();Blur();LoadOptions();input.SetText("");panels.Clear();rows.Clear();list.Clear();
         openRecipes.Clear();openAnswers.Clear();selectedSteps.Clear();expandedReceipts.Clear();lastSession=null;revision=-1;
         scroll.ViewPosition=0;followSend=true;morePanels=false;sessionHeading="";
     }
@@ -91,15 +92,17 @@ internal sealed class AdventureChatView : UIElement
         if(onToggleMode!=null){modeToggle=new AdventureButton(toggleLabel??WikiL10n.T("切换模式","Switch"),onToggleMode);Append(modeToggle);}
         if(mode==AiChatMode.PlannerPopup)
             AdventureLayout.Place(this,new AdventureButton(WikiL10n.T("引用画板","Cite Board"),()=>Cite(boardReference())),6,4,84,25);
-        Append(list);Append(scroll);Append(input);Append(send);list.SetScrollbar(scroll);chatControls=Children.ToArray();
+        Append(list);Append(scroll);Append(input);Append(send);list.SetScrollbar(scroll);
+        BuildQuestionControls();
+        chatControls=Children.ToArray();
     }
     internal void SetModeToggleLabel(string label,bool disabled)
     {
         if(modeToggle==null)return;
         modeToggle.Label=label;modeToggle.Disabled=disabled;
     }
-    internal void Blur(){input.Blur();sessionName.Blur();}
-    private bool SendMessage(string text)
+    internal void Blur(){input.Blur();sessionName.Blur();CloseQuestionMenu();}
+    private bool SendMessage(string text,AiQuestionOptions options)
     {
         string wireText=text;
         if(mode==AiChatMode.PlannerPopup)
@@ -108,10 +111,18 @@ internal sealed class AdventureChatView : UIElement
             if(!string.IsNullOrWhiteSpace(ctx))
                 wireText=ctx+"\n"+WikiL10n.T("玩家针对该节点提问：","Player question about this node: ")+text;
         }
-        if(!AdventureChat.Send(wireText,mode,displayText:text))return false;
+        if(!AdventureChat.Send(wireText,mode,displayText:text,options:options))return false;
         showTools=false;followSend=true;pageStart=null;return true;
     }
-    private void Submit(){if(SendMessage(input.Text))input.SetText("");}
+    internal void PrepareLoadout(string prompt)
+    {
+        selection=new(-1,selection.SafeDepth);revision=-1;
+        // Nothing is sent until the player reviews the request and presses Enter.
+        input.SetText(string.IsNullOrWhiteSpace(input.Text)?prompt:input.Text+" "+prompt);
+        input.Focus();
+    }
+
+    private void Submit()=>RequestQuestion(input.Text,true);
     private void Add(UIElement element)=>(inMessage?parts:rows).Add(element);
     private sealed class MessagePanel(bool player):UIElement
     {
@@ -440,6 +451,7 @@ internal sealed class AdventureChatView : UIElement
                 else navigate(target);
             }
             RenderBody(expandedAnswer?fullText:preview??fullText,!player,question,Follow);
+            if(player && message.QuestionOptions is {} choices)AddQuestionBlock(choices);
             if(preview!=null)Buttons((expandedAnswer?"收起详情":"展开详情",()=>{if(!openAnswers.Add(rowIndex))openAnswers.Remove(rowIndex);Redraw();}));
             if(binding!=null)
             {
@@ -488,16 +500,23 @@ internal sealed class AdventureChatView : UIElement
                 if(message.ApplyResult?.TodoStatus==AiApplyStatus.Applied)Line($"已张贴 {message.ApplyResult.CreatedTodoCount} 条待办");
             }
             if(Full && quick)
-                Buttons(message.QuickReplies.Select(q=>(q,(Action)(()=>SendMessage(q)))).ToArray());
+                Buttons(message.QuickReplies.Select(q=>(q,(Action)(()=>RequestQuestion(q,false)))).ToArray());
             EndMessage(index,player,ref top);
             panels[index]=new(message,quick,expanded,boardExists,rows[^1]);
         }
         if(Full && pageEnd<history.Count)Buttons(("查看较新的消息",()=>ShowPage(pageEnd>=latestStart?null:pageEnd)));
         if(end==history.Count && (Full?AdventureChat.PendingQuestion:Portable.Question) is {} pending)
         {
-            BeginMessage(WikiL10n.T("你 · 发送中","You · Sending..."),true);Line(pending);EndMessage(history.Count,true,ref top);
+            BeginMessage(WikiL10n.T("你 · 发送中","You · Sending..."),true);Line(pending);
+            if((Full?AdventureChat.PendingOptions:Portable.PendingOptions) is {} options)AddQuestionBlock(options);
+            EndMessage(history.Count,true,ref top);
         }
-        if(Full && rows.Count==0)Line("想先推进哪个目标？");
+        if(rows.Count==0)
+        {
+            Line(Full?"直接输入你的问题。点输入栏上方的「回答方式」，可调整回答的详细程度。":
+                "直接输入问题，或从输入栏上方的「提问选项」选择快捷问题。");
+            if(OfflineGuide!=null)Buttons(("离线时期推荐",OfflineGuide),("配置向导",openConfig));
+        }
         list.AddRange(rows);list.Recalculate();
         scroll.ViewPosition=pageChanged && !followSend?0:reading.Restore(anchors,list.GetTotalHeight());
         pageChanged=false;
@@ -519,11 +538,11 @@ internal sealed class AdventureChatView : UIElement
                 if(Full){modeToggle.Left.Set(-186,1);modeToggle.Top.Set(4,0);modeToggle.Width.Set(88,0);modeToggle.Height.Set(25,0);}
                 else{modeToggle.Left.Set(6,0);modeToggle.Top.Set(4,0);modeToggle.Width.Set(118,0);modeToggle.Height.Set(25,0);}
             }
-            int bottom=Full?85:26;
-            int top=Full?34:(mode==AiChatMode.PlannerPopup || modeToggle!=null)?72:42;
+            int bottom=98;
+            int top=Full||mode==AiChatMode.PlannerPopup || modeToggle!=null?34:5;
             list.Left.Set(6,0);list.Top.Set(top,0);list.Width.Set(-34,1);list.Height.Set(-top-bottom,1);
             scroll.Left.Set(-24,1);scroll.Top.Set(top,0);scroll.Width.Set(18,0);scroll.Height.Set(-top-bottom,1);
-            float inputY=Full?-36:top-38;float inputAnchor=Full?1:0;
+            float inputY=-36;float inputAnchor=1;LayoutQuestionControls(w,h);
             input.Left.Set(4,0);input.Top.Set(inputY,inputAnchor);input.Width.Set(-76,1);input.Height.Set(32,0);
             send.Left.Set(-68,1);send.Top.Set(inputY,inputAnchor);send.Width.Set(62,0);send.Height.Set(32,0);
             float position=scroll.ViewPosition;
@@ -555,9 +574,9 @@ internal sealed class AdventureChatView : UIElement
         if(Full && sessionHeading.Length>0)VanillaWikiTheme.DrawBorderedText(sb,sessionHeading,
             new Vector2(r.X+(mode==AiChatMode.MinimalL?8:97),r.Y+7),VanillaWikiTheme.TextMuted,0.7f);
         string status=Full?AdventureChat.Status:Portable.Status;
-        if(Full)VanillaWikiTheme.DrawBorderedText(sb,"单击原位预览 · Shift+左键前往百科",
-            new Vector2(r.X+6,r.Bottom-78),VanillaWikiTheme.TextMuted,0.66f);
+        if(!Working && status.Length==0 && r.Width>=560)
+            VanillaWikiTheme.DrawBorderedText(sb,"单击预览 · Shift+左键查词",new Vector2(r.X+6,r.Bottom-92),VanillaWikiTheme.TextMuted,0.66f);
         if(status.Length>0 && (Full || Working || status!="AI 已回复"))VanillaWikiTheme.DrawBorderedText(sb,(Working?(Main.GameUpdateCount%60<30?"● ":"○ "):"")+status,
-            new Vector2(r.X+6,r.Bottom-(Full?60:23)),VanillaWikiTheme.AccentGold,0.69f);
+            new Vector2(r.X+6,r.Bottom-92),VanillaWikiTheme.AccentGold,0.69f);
     }
 }

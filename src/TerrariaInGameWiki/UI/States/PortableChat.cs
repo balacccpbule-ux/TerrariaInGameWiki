@@ -13,6 +13,7 @@ internal sealed class PortableChat(AiChatMode mode)
     internal AiConversationSession? Session {get;private set;}
     internal int Revision {get;private set;}
     internal string? Question {get;private set;}
+    internal AiQuestionOptions? PendingOptions {get;private set;}
     internal string Status {get;private set;}="";
     internal bool Working=>request!=null;
 
@@ -20,27 +21,27 @@ internal sealed class PortableChat(AiChatMode mode)
     internal void Reset()
     {
         var old=request;request=null;old?.Cancel();
-        service?.ClearPortable();service=null;Session=null;Question=null;Status="";Revision++;
+        service?.ClearPortable();service=null;Session=null;Question=null;PendingOptions=null;Status="";Revision++;
     }
-    internal bool Send(string text,string? displayText=null)
+    internal bool Send(string text,string? displayText=null,AiQuestionOptions? options=null)
     {
         if(string.IsNullOrWhiteSpace(text) || !AdventureChat.Settings.AiEnabled || AdventureChat.Facade is not {} facade)return false;
         Reset();
         var ai=facade.ChatService.ForMode(mode);service=ai;
-        var source=new CancellationTokenSource();request=source;Question=displayText??text;Status=WikiL10n.T("正在查询…","Querying...");Revision++;
+        var source=new CancellationTokenSource();request=source;PendingOptions=options;Question=displayText??text;Status=WikiL10n.T("正在查询…","Querying...");Revision++;
         _=Run();return true;
         async Task Run()
         {
             string status;
             try
             {
-                var result=await ai.ChatAsync(AdventureChat.Settings,text,mode,cancellationToken:source.Token).ConfigureAwait(false);
+                var result=await ai.AskWithOptions(AdventureChat.Settings,text,mode,options,null,source.Token).ConfigureAwait(false);
                 status=result.Success?"AI 已回复":result.ErrorMessage??"请求未完成。";
             }
             catch(OperationCanceledException){status="请求已取消。";}
             catch(Exception){status="本轮请求未完成，请检查 AI 配置。";}
             AdventureChat.Post(()=>{
-                if(ReferenceEquals(request,source)){request=null;Question=null;Status=status;Session=ai.ViewSession();Revision++;}
+                if(ReferenceEquals(request,source)){request=null;Question=null;PendingOptions=null;Status=status;Session=ai.ViewSession();Revision++;}
                 source.Dispose();
             });
         }

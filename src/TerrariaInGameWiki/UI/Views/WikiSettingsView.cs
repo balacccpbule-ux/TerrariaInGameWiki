@@ -48,6 +48,7 @@ internal sealed class WikiSettingsView:UIElement
         locked=true;dirty.Clear();editingPersona=null;rebuild=true;
     }
     internal void Open(){section=Section.General;scroll.ViewPosition=0;locked=true;rebuild=true;notice="";}
+    internal void OpenConnection() => Select(Section.Connection);
     private void Select(Section page)
     {
         if(page==section)return;
@@ -249,6 +250,23 @@ internal sealed class WikiSettingsView:UIElement
             inspect=WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor));
         Option(L("百科快捷键","Key bindings"),L($"[{wiki}] 打开百科     [{quick}] 便携速查     [{inspect}] 光标查词",
             $"[{wiki}] Wiki     [{quick}] Quick search     [{inspect}] Inspect"),null,()=>ModContent.GetInstance<WikiUISystem>().OpenHotkeyConfig(),L("修改键位","Edit keys"));
+        void Adjust(bool canvas,int next)
+        {
+            var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(ModContent.GetInstance<WikiClientConfig>());
+            if(canvas)pending.PlannerBackgroundOpacity=Math.Clamp(next,0,100);
+            else pending.WikiBackgroundOpacity=Math.Clamp(next,0,100);
+            try{notice=config.SaveChanges(pending)==ConfigSaveResult.Success?"":L("未能保存透明度","Could not save opacity");}
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){notice=L("未能保存透明度","Could not save opacity");}
+            rebuild=true;
+        }
+        void Opacity(bool canvas,string title,int value)
+        {
+            Text($"{title}    {value}%");
+            Buttons((L("透明","Clear"),()=>Adjust(canvas,0)),("−10%",()=>Adjust(canvas,value-10)),
+                ("50%",()=>Adjust(canvas,50)),("+10%",()=>Adjust(canvas,value+10)),(L("不透明","Opaque"),()=>Adjust(canvas,100)));
+        }
+        Opacity(false,L("百科界面 · 背景不透明度","Wiki background opacity"),config.WikiBackgroundOpacity);
+        Opacity(true,L("规划板 · 画布不透明度","Planner canvas opacity"),config.PlannerBackgroundOpacity);
         Option(L("边角待办","Pinned tasks"),L("在屏幕边角显示置顶任务和材料持有量。","Show pinned tasks and material counts while playing."),
             config.ShowTodoHud,()=>{
                 var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(config);
@@ -268,6 +286,8 @@ internal sealed class WikiSettingsView:UIElement
 
     private void Connection(AiPlannerSettings s)
     {
+        Option(L("AI 助手","AI guide"),L("保存配置后启用。联网提问使用你自己的服务。","Enable after setup. Online requests use your own provider."),
+            s.AiEnabled,()=>Save(Settings with {AiEnabled=!s.AiEnabled}));
         Buttons(EditButton(),
             (L("测试连接","Test connection"),()=>{Commit();if(dirty.Count>0){notice=L("请先完成当前编辑。","Finish editing first.");return;}AdventureChat.Test(Settings);notice="";}),
             (L("从剪贴板导入","Import clipboard"),ImportFromClipboard),

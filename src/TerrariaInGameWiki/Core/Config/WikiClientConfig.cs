@@ -12,6 +12,8 @@ public sealed class WikiClientConfig : ModConfig
     [DefaultValue(true)] public bool ShowModContent { get; set; } = true;
     [Range(1,500), DefaultValue(50)] public int MaxHistoryEntries { get; set; } = 50;
     [Range(0.5f,2f), DefaultValue(1f)] public float DefaultPanelScale { get; set; } = 1f;
+    [Range(0,100),DefaultValue(100)] public int WikiBackgroundOpacity {get;set;}=100;
+    [Range(0,100),DefaultValue(100)] public int PlannerBackgroundOpacity {get;set;}=100;
     [DefaultValue(false)] public bool ShowTodoHud { get; set; } = false;
     [Range(0.6f,1.6f), DefaultValue(1f)] public float TodoHudScale { get; set; } = 1f;
 }

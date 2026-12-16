@@ -7,9 +7,11 @@ namespace TerrariaInGameWiki;
 public sealed partial class AiPlannerService
 {
     private readonly Dictionary<(AdventureStage,bool),AgentSpoilers> guards=[];
-    private AgentSpoilers Guard(AiPlannerSettings settings,AiContextSnapshot context)
+    private AgentSpoilers Guard(AiPlannerSettings settings,AiContextSnapshot context)=>
+        StageGuard(context.Stage,settings.StoryPlayMode&&!context.DefeatedMoonLord);
+    internal AgentSpoilers StageGuard(AdventureStage stage,bool gated)
     {
-        var k=(context.Stage,settings.StoryPlayMode&&!context.DefeatedMoonLord);
+        var k=(stage,gated);
         lock(guards){if(!guards.TryGetValue(k,out var g))guards[k]=g=new(Agent.Repo,k.Item1,k.Item2);return g;}
     }
 
@@ -79,7 +81,7 @@ public sealed partial class AiPlannerService
         if(request.Build)wire[0]["content"]+=" 玩家要求实际修改规划板。工具要写到对应画板，制作树须添加节点与连线，要求备注须写入节点 note。只查数据、切换画板、生成待办均不算制作规划树。";
         if(request.Inspect)wire[0]["content"]+=" 玩家正在核对画板，此轮只查询。说明之前的写入目的地与实际变化。";
         AgentWorkspace? work=null;
-        wire[0]["content"]+=" 合成建议要主动参考工作区箱存与真实配方。get_workstation_storage 可分页查看；check_inventory_items 分开列出个人材料和箱存。材料已足的配方还需取出箱中材料，靠近配方要求的站点并满足额外条件。联机只统计当前玩家和已同步的合格箱子。station_chests、owned、missing 为 null 表示未知；known_owned 是已核实数量，unconfirmed 是待核实上限，不要称为实际缺口，也不使用队友物品数量。";
+        wire[0]["content"]+=" 合成与配装建议参考进度、当前装备、实际库存和真实配方。mod_storage_included 是箱存中按模组分列的已知数量，已计入箱存，禁止再次相加。MagicStorage 指魔法存储。只问某种仓储时按对应来源回答，未同步或没有读取到不能说是零。候选装备不宣称最强。get_workstation_storage 可分页查看；check_inventory_items 分开列出个人材料和箱存。材料已足的配方还需取出箱中材料，靠近配方要求的站点并满足额外条件。联机只统计当前玩家和已同步的合格箱子。station_chests、owned、missing 为 null 表示未知；known_owned 是已核实数量，unconfirmed 是待核实上限，不要称为实际缺口，也不使用队友物品数量。";
         if(!carriedAdvice && Agent.GetWorkstationStorage!=null && AgentWorkspace.NeedsWorkshop(input[^1].Content,turn.Session.Messages.LastOrDefault(m=>m.Role=="assistant")?.ReadableContent()))
         {
             work=new(Agent,parser,context,guard);

@@ -18,10 +18,14 @@ internal sealed class VanillaSearchInput : WikiTextField
     protected override bool HideCandidates=>MaskText;
     private bool submitNextUpdate;
     public bool MaskText { get; set; }
+    public bool HintWhileFocused { get; set; }
+    public bool ShowSearchIcon { get; set; }
+    private int TextInset => ShowSearchIcon ? 32 : 10;
     public string Placeholder { get; set; } = "搜索 中文 / 英文 / 拼音(tlr)...";
 
     public event Action<string>? OnTextChanged;
     public event Action<string>? OnSubmitted;
+    public event Action<int>? OnPageRequested;
 
     private int blinkTimer;
     private float focusGlow;
@@ -85,7 +89,7 @@ internal sealed class VanillaSearchInput : WikiTextField
         if (!MaskText && Text.Length > 0)
         {
             float scale = rect.Height <= 28 ? 0.76f : 0.82f;
-            float relX = evt.MousePosition.X - (rect.X + 10f);
+            float relX = evt.MousePosition.X - (rect.X + TextInset);
             int start = Math.Clamp(viewStart, 0, Text.Length);
             int best = start;
             float bestDist = Math.Abs(relX);
@@ -116,6 +120,10 @@ internal sealed class VanillaSearchInput : WikiTextField
         blinkTimer = 0;
         switch (key)
         {
+            case Keys.PageUp:
+            case Keys.PageDown:
+                OnPageRequested?.Invoke(key == Keys.PageUp ? -1 : 1);
+                break;
             case Keys.Left:
                 if (caret > 0) caret--;
                 break;
@@ -161,6 +169,8 @@ internal sealed class VanillaSearchInput : WikiTextField
             else if (kb.IsKeyDown(Keys.Home)) pressed = Keys.Home;
             else if (kb.IsKeyDown(Keys.End)) pressed = Keys.End;
             else if (kb.IsKeyDown(Keys.Delete)) pressed = Keys.Delete;
+            else if (OnPageRequested != null && kb.IsKeyDown(Keys.PageUp)) pressed = Keys.PageUp;
+            else if (OnPageRequested != null && kb.IsKeyDown(Keys.PageDown)) pressed = Keys.PageDown;
 
             if (pressed != Keys.None)
             {
@@ -175,7 +185,7 @@ internal sealed class VanillaSearchInput : WikiTextField
                     navRepeatTimer -= dt;
                     if (navRepeatTimer <= 0f)
                     {
-                        navRepeatTimer = 0.045f;
+                        navRepeatTimer = pressed is Keys.PageUp or Keys.PageDown ? 0.16f : 0.045f;
                         ApplyNavKey(pressed);
                     }
                 }
@@ -229,20 +239,24 @@ internal sealed class VanillaSearchInput : WikiTextField
         }
 
         float scale = rect.Height <= 28 ? 0.76f : 0.82f;
-        int maxTextWidth = Math.Max(20, rect.Width - (string.IsNullOrEmpty(Text) ? 18 : 42));
+        int maxTextWidth = Math.Max(20, rect.Width - TextInset - (string.IsNullOrEmpty(Text) ? 8 : 32));
 
         string preedit = Focused ? Ime.CompositionString ?? "" : "";
-        bool showPlaceholder = string.IsNullOrEmpty(Text) && string.IsNullOrEmpty(preedit) && !Focused;
+        bool showPlaceholder = string.IsNullOrEmpty(Text) && string.IsNullOrEmpty(preedit) && (!Focused || HintWhileFocused);
         Color textColor = showPlaceholder ? VanillaWikiTheme.TextMuted : VanillaWikiTheme.TextPrimary;
 
         float lineH = VanillaWikiTheme.MeasureText("测A", scale).Y;
         float textY = rect.Y + (rect.Height - lineH) * 0.5f + 1.8f * scale;
-        Vector2 textPos = new(rect.X + 10, textY);
+        if (ShowSearchIcon)
+            WikiChrome.Lens(spriteBatch,rect.X+9,rect.Center.Y-7,Focused?WikiChrome.Gold:VanillaWikiTheme.LinkColor);
+        Vector2 textPos = new(rect.X + TextInset, textY + (ShowSearchIcon ? 3f : 0f));
 
         if (showPlaceholder)
         {
             string ph = TrimToWidth(Placeholder, maxTextWidth, scale);
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, ph, textPos, textColor, scale);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, ph, textPos + new Vector2(Focused ? 4 : 0, 0), textColor, scale);
+            if (Focused && (blinkTimer / 26) % 2 == 0)
+                spriteBatch.Draw(TextureAssets.MagicPixel.Value, new Rectangle((int)textPos.X,rect.Y+5,2,rect.Height-10),VanillaWikiTheme.AccentGold);
         }
         else if (MaskText)
         {

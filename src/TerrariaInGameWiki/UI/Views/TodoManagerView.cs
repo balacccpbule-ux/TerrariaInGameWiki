@@ -292,7 +292,7 @@ internal sealed class TodoManagerView : UIElement
                     "还没有待办任务",
                     [new ParagraphBlock([
                         new TextInline("你可以在上方输入自定义任务，或者在任意百科词条页点击「+ 待办 / + 追踪配方」，也能从「时期推荐」或「规划板」一键送入这里。\n"),
-                        new TextInline("提示：材料进度按背包+猪猪+保险箱+护卫熔炉+虚空袋实时盘点（防反复丢弃误判），达标仅亮绿提示，永远由你手动勾选完成（完全兼容魔法储存等仓储 Mod）。", HexColor: "#A4B3D6")
+                        new TextInline("提示：材料进度按背包+猪猪+保险箱+护卫熔炉+虚空袋实时盘点（防反复丢弃误判），达标仅亮绿提示，永远由你手动勾选完成。魔法存储等工作区库存可在时期推荐查看。", HexColor: "#A4B3D6")
                     ])]),
                 onNavigateToWiki,
                 ReflowTasks);
