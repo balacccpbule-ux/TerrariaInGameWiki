@@ -471,6 +471,9 @@ internal static class VanillaWikiTheme
                     if (ContentSamples.ItemsByType.TryGetValue(itemId, out Item? sample) && sample is not null)
                     {
                         Item clone = sample.Clone();
+                        string? canonical = WikiFacade.Instance?.Repository.ResolveLink(new(ItemId: itemId))?.Title;
+                        if (!string.IsNullOrWhiteSpace(canonical) && !string.Equals(canonical, clone.Name, StringComparison.Ordinal))
+                            clone.SetNameOverride(canonical);
                         var previous=Main.HoverItem;
                         string previousName=Main.hoverItemName;
                         try

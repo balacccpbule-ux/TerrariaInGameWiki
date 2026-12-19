@@ -54,6 +54,7 @@ internal static class TerrariaAiContext
         var housed=new HashSet<string>();
         foreach(var n in Main.ActiveNPCs)
             if(TerrariaWorkshopHome.HasAssignedHome(n))housed.Add(wiki.Repository.ResolveLink(new(NpcId:n.type))?.Title??n.TypeName);
+        string ItemName(Item i)=>wiki.Repository.ResolveLink(new(ItemId:i.type))?.Title??i.Name;
         return new()
         {
             IncludeModSearch=ModContent.GetInstance<WikiClientConfig>().ShowModContent,
@@ -62,10 +63,10 @@ internal static class TerrariaAiContext
             DefeatedBosses=progress.DefeatedBosses.Where(p=>p.Value).Select(p=>wiki.Repository.ResolveLink(new(NpcId:p.Key))?.Title
                 ?? Terraria.Lang.GetNPCNameValue(p.Key)).ToArray(),
             HousedNpcs=housed.ToArray(),WorldPeriod=Main.IsItDay()?"白天":"夜晚",CarriedSummons=Summons(player,wiki),
-            HeldItem=player.HeldItem.IsAir?"":player.HeldItem.Name,
-            EquippedArmor=player.armor.Take(3).Where(i=>!i.IsAir).Select(i=>i.Name).ToArray(),
-            EquippedAccessories=accessories.Where(i=>!i.IsAir).Select(i=>i.Name).ToArray(),
-            TopWeapons=weapons.Select(i=>i.Name).ToArray(),
+            HeldItem=player.HeldItem.IsAir?"":ItemName(player.HeldItem),
+            EquippedArmor=player.armor.Take(3).Where(i=>!i.IsAir).Select(ItemName).ToArray(),
+            EquippedAccessories=accessories.Where(i=>!i.IsAir).Select(ItemName).ToArray(),
+            TopWeapons=weapons.Select(ItemName).ToArray(),
             ActiveTodoTitles=wiki.ChatTodos(),
             CurrentBoardName=board.Name,CurrentBoardNodes=board.Titles,
             InstalledMods=ModLoader.Mods.Select(m=>m.Name).Where(s=>s!="Terraria" && s!="ModLoader").Order().ToArray(),

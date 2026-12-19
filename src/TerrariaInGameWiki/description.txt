@@ -1,6 +1,9 @@
-In-game Terraria Encyclopedia, Visual Crafting Planner, Multi-level Todo HUD & Optional AI Guide (English & Simplified Chinese).
-Press K for the full Wiki, L for Portable Quick Search, or I to inspect any item, drop, enemy, NPC, tile, or buff under your cursor (H stays reserved for Quick Heal; built-in visual keybind editor with conflict protection). Indexes live recipes, drops, crates/lockboxes, NPC shops & Shimmer for all loaded mods. Includes 1-click non-destructive Recipe Tree Fold/Unfold, Frontier Highlight (F), Universal Storage Mod & Home detection, NoSync Multiplayer Team Sync, and an optional Multi-Provider AI Guide (16 presets, native Claude/OpenAI, clipboard import & live/batch wiki translation — OFF by default).
+Afires的游戏内Wiki/自定义规划板「AI辅助」：按 K 打开 Afires的游戏内Wiki，从词条一键生成合成树，在自定义规划板上只看缺料，把下一步加入待办。L 便携速查，I 直查光标目标。原版与已加载模组的本地检索、时期配装推荐和规划板均可离线使用。
 
-游戏内集成离线中文百科、实时模组配方/掉落/宝匣/NPC商店查询、可视化合成规划板（支持一键无损展开/收起合成树与前沿高亮）、多级待办 HUD、内置防冲突快捷键编辑器、通用仓储模组家园判定、NoSync 联机同队共享，以及可选多供应商 AI 向导（16 种预设、剪贴板导入与外文词条实时/批量翻译，默认关闭）。按 K 开百科，按 L 便携速查，按 I 直查光标目标，H 保留给快速治疗。
+可选的 AI 辅助功能能参考进度、装备和可访问的库存给出建议，创建规划板并展开真实配方。AI 默认关闭，需自配模型，云端服务可能收费。
 
-Discussion & Feedback QQ Group / 模组讨论与反馈 QQ 群：1134858263
+Afires's In-Game Wiki / Custom Planner 「AI-Assisted」: press K for the Wiki, L for quick search or I to inspect under the cursor. Browse vanilla and loaded mods, check class setups, build custom recipe trees, filter missing materials and track tasks offline.
+
+The optional AI-assisted guide can suggest upgrades based on progression, equipment and accessible storage, then build a crafting plan. AI is off by default. Bring your own model or API access. Provider fees may apply.
+
+Discussion & Feedback QQ Group / 模组讨论与反馈 QQ 群　1134858263

@@ -13,7 +13,7 @@ internal static class TerrariaInventory
     {
         if(Main.dedServ || Main.gameMenu || Main.LocalPlayer is not {active:true} player)return null;
         return player.inventory.Take(58).Select((item,index)=>(item,index)).Where(s=>s.item is {IsAir:false} && !WikiFieldNote.IsNote(s.item))
-            .Select(s=>new BackpackSlot(s.index+1,s.item.type,s.item.Name,s.item.stack){
+            .Select(s=>new BackpackSlot(s.index+1,s.item.type,WikiFacade.Instance?.Repository.ResolveLink(new(ItemId:s.item.type))?.Title??s.item.Name,s.item.stack){
                 ShootsArrows=s.item.useAmmo==Terraria.ID.AmmoID.Arrow,IsArrow=s.item.ammo==Terraria.ID.AmmoID.Arrow}).ToArray();
     }
 

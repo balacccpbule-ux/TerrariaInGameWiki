@@ -78,6 +78,36 @@ public class ProgressionTests
         Assert.Equal("item:675",merged.ResolveLink(new(Title:"真永夜刃"))!.Id);
         Assert.Equal("item:675",merged.ResolveLink(new(Title:"真永夜之刃"))!.Id);
         Assert.Equal("item:675",merged.ResolveLink(new(Title:"模组测试异名"))!.Id);
+        // Legacy Terraria 1.4.4 zh-Hans mistranslations must not overwrite canonical wiki titles at runtime,
+        // while remaining searchable as aliases.
+        var legacyCases=new[]{
+            ("item:674",WikiIconKind.Item,674,"真断钢剑","原版断钢剑"),
+            ("item:675",WikiIconKind.Item,675,"真永夜刃","原版永夜刃"),
+            ("item:155",WikiIconKind.Item,155,"村正","村正大刀"),
+            ("buff:80",WikiIconKind.Buff,80,"黑视","灯火管制"),
+            ("buff:207",WikiIconKind.Buff,207,"酒足饭饱","精美毛绒玩具"),
+        };
+        var legacyOfflines=legacyCases.Select(c=>repo.GetById(c.Item1)!).ToArray();
+        var legacyLive=legacyCases.Select(c=>
+        {
+            var entry=repo.GetById(c.Item1)! with {Title=c.Item5,SourceMod="Terraria"};
+            return c.Item1=="buff:80"
+                ? entry with {RuntimeData=new(Buff:new(80,"Terraria",c.Item5,"无法视物",true))}
+                : entry;
+        }).ToArray();
+        var legacyMerged=new WikiRepository(legacyOfflines,legacyLive);
+        foreach(var (id,kind,vid,canonical,legacy) in legacyCases)
+        {
+            var resolved=kind==WikiIconKind.Item
+                ? legacyMerged.ResolveLink(new(ItemId:vid))
+                : legacyMerged.ResolveLink(new(BuffId:vid));
+            Assert.NotNull(resolved);
+            Assert.Equal(id,resolved!.Id);
+            Assert.Equal(canonical,resolved.Title);
+            Assert.Equal(id,legacyMerged.ResolveLink(new(Title:legacy))!.Id);
+            if(id=="buff:80")
+                Assert.Equal("黑视",resolved.RuntimeData!.Buff!.Name);
+        }
     }
 
     [Fact]

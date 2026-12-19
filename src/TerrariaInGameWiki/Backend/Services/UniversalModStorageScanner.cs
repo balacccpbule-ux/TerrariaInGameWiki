@@ -237,7 +237,7 @@ internal static class UniversalModStorageScanner
                 !Allowed(entity)){incomplete();continue;}
             var acc=GetAccessor(entity.GetType());
             var items=new List<ChestMaterial>();
-            void Add(Item item)=>items.Add(new(item.type,item.Name,item.stack));
+            void Add(Item item)=>items.Add(new(item.type,WikiFacade.Instance?.Repository.ResolveLink(new(ItemId:item.type))?.Title??item.Name,item.stack));
             if(entity.Mod?.Name=="MagicStorage")
             {
                 // Read real linked storage units once, including remote links. Crafting slots,

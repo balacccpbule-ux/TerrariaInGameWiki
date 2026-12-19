@@ -146,7 +146,7 @@ internal sealed class TerrariaWorkshopStorage
             bool present=ReferenceEquals(Main.chest[chest.Index],chest.Container) && (!multiplayer || player.chest==chest.Index);
             if(present && !Chest.IsLocked(chest.Container.x,chest.Container.y))
                 inventories.Add(new(chest.Bounds,chest.Container.item.Where(i=>i is {IsAir:false} && seen.Add(i))
-                    .Select(i=>new ChestMaterial(i.type,i.Name,i.stack)),TileLoader.GetTile(Main.tile[chest.Container.x,chest.Container.y].TileType)?.Mod.Name));
+                    .Select(i=>new ChestMaterial(i.type,WikiFacade.Instance?.Repository.ResolveLink(new(ItemId:i.type))?.Title??i.Name,i.stack)),TileLoader.GetTile(Main.tile[chest.Container.x,chest.Container.y].TileType)?.Mod.Name));
         }
         inventories.AddRange(UniversalModStorageScanner.WorldContents(acceptedModStores,seen,()=>incomplete=true));
         string coverage=multiplayer?"多人：仅当前打开且已同步的合格箱子或有权访问的魔法存储，其他仓储未知":

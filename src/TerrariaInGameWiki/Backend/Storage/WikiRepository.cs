@@ -43,13 +43,22 @@ public sealed class WikiRepository : IWikiRepository
             {
                 runtimeIds[live.Id] = doc.Id;
                 // Prefer live in-game localized title so cards & vanilla tooltips never disagree (e.g. 阿比盖尔之花 vs 阿比盖尔的花),
-                // while preserving the wiki.gg title in Aliases for search & link resolution.
-                string preferredTitle = !string.IsNullOrWhiteSpace(live.Title) && live.Kind is WikiEntryKind.Item or WikiEntryKind.Npc or WikiEntryKind.Boss or WikiEntryKind.Buff
+                // except known legacy Terraria 1.4.4 zh-Hans mistranslations (e.g. 原版断钢剑 -> 真断钢剑).
+                // Both titles remain searchable via Aliases.
+                bool keepCanonicalTitle = WikiL10n.IsChinese
+                    && string.Equals(doc.SourceMod, "Terraria", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(live.SourceMod, "Terraria", StringComparison.OrdinalIgnoreCase)
+                    && icon.VanillaId is int vanillaId
+                    && VanillaLegacyChineseTitles.IsLegacyTitle(icon.Kind, vanillaId, live.Title);
+                string preferredTitle = !keepCanonicalTitle && !string.IsNullOrWhiteSpace(live.Title) && live.Kind is WikiEntryKind.Item or WikiEntryKind.Npc or WikiEntryKind.Boss or WikiEntryKind.Buff
                     ? live.Title
                     : doc.Title;
+                var runtimeData = keepCanonicalTitle && live.RuntimeData?.Buff is {} buff
+                    ? live.RuntimeData with { Buff = buff with { Name = preferredTitle } }
+                    : live.RuntimeData;
                 entries[doc.Id] = doc with {
                     Title = preferredTitle,
-                    RuntimeData = live.RuntimeData, PrimaryIcon = icon,
+                    RuntimeData = runtimeData, PrimaryIcon = icon,
                     Aliases = doc.Aliases.Concat(live.Aliases).Append(doc.Title).Append(live.Title).Append(live.EnglishTitle)
                         .Where(s => !string.IsNullOrWhiteSpace(s) && s!=preferredTitle && s!=doc.EnglishTitle)
                         .Distinct(StringComparer.OrdinalIgnoreCase).ToList()

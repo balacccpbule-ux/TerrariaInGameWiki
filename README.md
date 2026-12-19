@@ -1,4 +1,5 @@
-# Terraria In-Game Wiki / 泰拉瑞亚游戏内百科
+# Afires's In-Game Wiki / Custom Planner 「AI-Assisted」
+# Afires的游戏内Wiki/自定义规划板「AI辅助」
 
 An all-in-one **tModLoader (1.4.4)** mod providing an in-game Encyclopedia, Visual Crafting Planner, Multi-level Todo HUD, Universal Storage Mod integration, NoSync Multiplayer Team Sync, and an optional Multi-Provider AI Guide — automatically adapted for both **Simplified Chinese** and **English** clients.
 
@@ -49,7 +50,7 @@ You can rebind any hotkey visually inside the Wiki's **`⚙ Config`** tab or tMo
 
 ## Building & Testing / 构建与测试
 
-### Run Unit Tests (438 tests, no tModLoader required)
+### Run Unit Tests (546 tests, no tModLoader required)
 ```bash
 dotnet test tests/TerrariaInGameWiki.Tests/TerrariaInGameWiki.Tests.csproj -c Release
 ```
