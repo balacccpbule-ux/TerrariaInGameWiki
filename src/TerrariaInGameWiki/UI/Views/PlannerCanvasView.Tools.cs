@@ -19,12 +19,12 @@ internal sealed partial class PlannerCanvasView
 
     private static readonly (string Name, string Hex, Color Col)[] TextColorPresets =
     [
-        ("淡黄", "#FFF4CC", new Color(255, 244, 204)),
-        ("纯白", "#F4F7FF", new Color(244, 247, 255)),
-        ("亮金", "#FFE745", new Color(255, 231, 69)),
-        ("天蓝", "#84DCFF", new Color(132, 220, 255)),
-        ("翠绿", "#78F09C", new Color(120, 240, 156)),
-        ("浅红", "#FF9E9E", new Color(255, 158, 158))
+        (WikiUi.T("淡黄","Pale yellow"), "#FFF4CC", new Color(255, 244, 204)),
+        (WikiUi.T("纯白","White"), "#F4F7FF", new Color(244, 247, 255)),
+        (WikiUi.T("亮金","Gold"), "#FFE745", new Color(255, 231, 69)),
+        (WikiUi.T("天蓝","Sky"), "#84DCFF", new Color(132, 220, 255)),
+        (WikiUi.T("翠绿","Green"), "#78F09C", new Color(120, 240, 156)),
+        (WikiUi.T("浅红","Pink"), "#FF9E9E", new Color(255, 158, 158))
     ];
 
     private static readonly (string Hex, Color Col)[] PenPalette =
@@ -101,14 +101,54 @@ internal sealed partial class PlannerCanvasView
     private Dictionary<string,NodeLiveStatus> nodeStatuses=[];
     private HashSet<string>? cachedFrontier;
 
+    // Items from mods and NPC progress must stay on the game thread. Resolve
+    // them in short batches while the prepared document is still cancellable.
+    private Dictionary<string,NodeLiveStatus>? previewStatuses;
+    private PlannerWorkspace? previewVersion;
+    private IReadOnlyDictionary<int,int>? previewStock;
+    private int checkedNodes;
+    internal void ClearRecipePreview()
+    {
+        previewStatuses=null;previewVersion=null;previewStock=null;checkedNodes=0;
+    }
+    internal bool CheckRecipePreview(RecipeBuild job,ref int count)
+    {
+        var prepared=job.Work.Result;
+        var workspace=prepared.Workspace;
+        var board=workspace.Boards.First(b=>b.Id==workspace.ActiveBoardId);
+        if(!ReferenceEquals(previewVersion,workspace))
+        {
+            previewVersion=workspace;previewStock=job.Inventory??TerrariaInventory.Counts;
+            previewStatuses=new(board.Nodes.Count);checkedNodes=0;
+        }
+        long start=System.Diagnostics.Stopwatch.GetTimestamp();
+        while(checkedNodes<board.Nodes.Count)
+        {
+            var node=board.Nodes[checkedNodes++];
+            previewStatuses![node.Id]=EvaluateNodeLiveStatus(node,previewStock!);
+            if(checkedNodes%32==0 && System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds>=2.5)break;
+        }
+        count=Math.Max(0,prepared.Added.Count-(board.Nodes.Count-checkedNodes));
+        return checkedNodes==board.Nodes.Count;
+    }
+    private static bool SameStock(IReadOnlyDictionary<int,int>? a,IReadOnlyDictionary<int,int> b)=>
+        ReferenceEquals(a,b) || a!=null && a.Count==b.Count && KnownMaterialCounts.Scope(a)==KnownMaterialCounts.Scope(b) &&
+        a.All(kv=>b.TryGetValue(kv.Key,out var value) && kv.Value==value);
+
     private Dictionary<string,NodeLiveStatus> LiveStatuses(PlannerBoard board)
     {
         var inventory=TerrariaInventory.Counts;
         var progress=GetCachedProgress();
-        if(!ReferenceEquals(liveBoard,board) || !ReferenceEquals(liveMaterials,inventory) || !ReferenceEquals(liveProgress,progress))
+        bool changed=!ReferenceEquals(liveBoard,board);
+        if(changed || !ReferenceEquals(liveMaterials,inventory) || !ReferenceEquals(liveProgress,progress))
         {
-            nodeStatuses=board.Nodes.ToDictionary(n=>n.Id,n=>EvaluateNodeLiveStatus(n,inventory));
-            liveBoard=board;liveMaterials=inventory;liveProgress=progress;cachedFrontier=null;
+            if(changed && previewStatuses!=null && facade?.Planner is PlannerService ps &&
+                ReferenceEquals(ps.ReadVersion,previewVersion) && SameStock(previewStock,inventory))
+                nodeStatuses=previewStatuses;
+            else if(changed || !SameStock(liveMaterials,inventory) ||
+                (!ReferenceEquals(liveProgress,progress) && board.Nodes.Any(n=>n.NpcId is >0)))
+                nodeStatuses=board.Nodes.ToDictionary(n=>n.Id,n=>EvaluateNodeLiveStatus(n,inventory));
+            liveBoard=board;liveMaterials=inventory;liveProgress=progress;
         }
         return nodeStatuses;
     }
@@ -130,14 +170,14 @@ internal sealed partial class PlannerCanvasView
             if(node.MaterialRequirement is {Position:not null} nested)
             {
                 allocation=RecipeTree.Progress(facade.Repository,nested,inventory);
-                if(allocation==null)return new(true,false,false,false,0,req,"所选路线已失效",Color.Orange);
+                if(allocation==null)return new(true,false,false,false,0,req,WikiUi.T("所选路线已失效","Route unavailable"),Color.Orange);
                 req=allocation.Needed;owned=allocation.Owned;
-                if(req==0)return new(true,true,false,false,0,0,"上级已满足",VanillaWikiTheme.TextMuted);
+                if(req==0)return new(true,true,false,false,0,0,WikiUi.T("上级已满足","Parent fulfilled"),VanillaWikiTheme.TextMuted);
             }
             else if (node.MaterialRequirement is { } source)
             {
                 int? credit = RecipeRoute.Credit(facade.Repository,source,inventory);
-                if (!credit.HasValue) return new(true,false,false,false,0,req,"所选配方已失效",Color.Orange);
+                if (!credit.HasValue) return new(true,false,false,false,0,req,WikiUi.T("所选配方已失效","Recipe unavailable"),Color.Orange);
                 owned = credit.Value;
             }
             bool enough = owned >= req;
@@ -145,7 +185,7 @@ internal sealed partial class PlannerCanvasView
             var itemInfo = facade.Repository.ResolveLink(new WikiLinkTarget(ItemId: id))?.RuntimeData?.Item;
             var selected = node.SelectedRecipe == null ? null : RecipeRoute.Find(itemInfo,node.SelectedRecipe);
             if (node.SelectedRecipe != null && selected == null)
-                return new(true,enough,false,false,owned,req,"所选配方已失效",Color.Orange);
+                return new(true,enough,false,false,owned,req,WikiUi.T("所选配方已失效","Recipe unavailable"),Color.Orange);
             if(allocation!=null)craftable=allocation.DirectReady;
             else if (!enough && itemInfo is { CraftedFrom.Count: > 0 })
             {
@@ -158,19 +198,19 @@ internal sealed partial class PlannerCanvasView
             }
 
             if (enough)
-                return new(true, true, false, false, owned, req, req > 1 ? WikiL10n.T($"✓ 已有 {owned}/{req}", $"✓ {owned}/{req}") : WikiL10n.T($"✓ 已有 {owned}", $"✓ Owned {owned}"), new Color(118, 242, 156));
+                return new(true, true, false, false, owned, req, req > 1 ? WikiUi.T($"✓ 已有 {owned}/{req}", $"✓ {owned}/{req}") : WikiUi.T($"✓ 已有 {owned}", $"✓ Owned {owned}"), new Color(118, 242, 156));
             if (craftable)
-                return new(true, false, true, false, owned, req, WikiL10n.T("✦ 目标材料齐", "✦ Craftable"), VanillaWikiTheme.AccentGold);
+                return new(true, false, true, false, owned, req, WikiUi.T("✦ 目标材料齐", "✦ Craftable"), VanillaWikiTheme.AccentGold);
             var scope=KnownMaterialCounts.Scope(inventory);
-            if(scope!=ChestCoverage.Complete)return new(true,false,false,false,owned,req,WikiL10n.T($"已核实 {owned}/{req} · {KnownMaterialCounts.Label(scope)}",$"Verified {owned}/{req}"),Color.Khaki);
-            return new(true, false, false, false, owned, req, node.MaterialRequirement != null ? WikiL10n.T($"还缺 {req-owned}（{owned}/{req}）", $"Need {req-owned} ({owned}/{req})") : WikiL10n.T($"库存 {owned}/{req}", $"Stock {owned}/{req}"), VanillaWikiTheme.TextMuted,Math.Max(0,req-owned-(allocation?.FromPlanned??0)));
+            if(scope!=ChestCoverage.Complete)return new(true,false,false,false,owned,req,WikiUi.T($"已核实 {owned}/{req} · {KnownMaterialCounts.Label(scope)}",$"Verified {owned}/{req}"),Color.Khaki);
+            return new(true, false, false, false, owned, req, node.MaterialRequirement != null ? WikiUi.T($"还缺 {req-owned}（{owned}/{req}）", $"Need {req-owned} ({owned}/{req})") : WikiUi.T($"库存 {owned}/{req}", $"Stock {owned}/{req}"), VanillaWikiTheme.TextMuted,Math.Max(0,req-owned-(allocation?.FromPlanned??0)));
         }
 
         if (node.NpcId is int npcId && npcId > 0 && node.Icon?.ModFullName is null)
         {
             bool defeated = GetCachedProgress()?.Defeated(npcId) == true;
             if (defeated)
-                return new(true, false, false, true, 0, 1, WikiL10n.T("✦ 世界已击败", "✦ Defeated"), VanillaWikiTheme.AccentGold);
+                return new(true, false, false, true, 0, 1, WikiUi.T("✦ 世界已击败", "✦ Defeated"), VanillaWikiTheme.AccentGold);
         }
 
         return default;
@@ -243,7 +283,7 @@ internal sealed partial class PlannerCanvasView
         inlineHeldKey = Keys.None;
         inlinePrevEnter = Keyboard.GetState().IsKeyDown(Keys.Enter);
 
-        onStatusMessage("原地编辑文本中（支持中文输入法 · Enter 换行 · 点击空白/Esc/Ctrl+Enter 完成）");
+        onStatusMessage(WikiUi.T("原地编辑文本中（支持中文输入法 · Enter 换行 · 点击空白/Esc/Ctrl+Enter 完成）","Editing text · Enter for a new line · Click outside, Esc or Ctrl+Enter to finish"));
     }
 
     private void CommitInlineTextEdit()
@@ -536,11 +576,11 @@ internal sealed partial class PlannerCanvasView
 
         if (!IsAnyInputFocused && !contextMenuOpen && !ctrl)
         {
-            if (kV && !prevV) { toolMode = CanvasToolMode.Select; activeStrokePoints = null; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage("切换工具：选择 / 拖拽 (V)"); }
-            else if (kP && !prevP) { toolMode = CanvasToolMode.Pen; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage("切换工具：画笔 (P) · 左键绘画，右键或 V 返回选择"); }
-            else if (kE && !prevE) { toolMode = CanvasToolMode.Eraser; activeStrokePoints = null; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage("切换工具：橡皮擦 (E) · 支持整线/圆形区域擦除"); }
-            else if (kT && !prevT) { toolMode = CanvasToolMode.Text; activeStrokePoints = null; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage("切换工具：原地插入文本 (T) · 点击画布任意位置直接打字"); }
-            else if (kF && !prevF) { highlightFrontier = !highlightFrontier; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage(highlightFrontier ? "已开启「高亮可推进前沿」：脉动金框标出当前可立即执行的节点！" : "已关闭前沿高亮。"); }
+            if (kV && !prevV) { toolMode = CanvasToolMode.Select; activeStrokePoints = null; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage(WikiUi.T("切换工具：选择 / 拖拽 (V)","Select / move (V)")); }
+            else if (kP && !prevP) { toolMode = CanvasToolMode.Pen; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage(WikiUi.T("切换工具：画笔 (P) · 左键绘画，右键或 V 返回选择","Draw (P) · Right-click or V to select")); }
+            else if (kE && !prevE) { toolMode = CanvasToolMode.Eraser; activeStrokePoints = null; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage(WikiUi.T("切换工具：橡皮擦 (E) · 支持整线/圆形区域擦除","Erase (E) · Stroke or circle")); }
+            else if (kT && !prevT) { toolMode = CanvasToolMode.Text; activeStrokePoints = null; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage(WikiUi.T("切换工具：原地插入文本 (T) · 点击画布任意位置直接打字","Text (T) · Click to type")); }
+            else if (kF && !prevF) { highlightFrontier = !highlightFrontier; SoundEngine.PlaySound(SoundID.MenuTick); onStatusMessage(highlightFrontier ? WikiUi.T("已开启「高亮可推进前沿」：脉动金框标出当前可立即执行的节点！","Gold borders highlight available actions.") : WikiUi.T("已关闭前沿高亮。","Next actions hidden.")); }
         }
 
         prevV = kV; prevP = kP; prevE = kE; prevT = kT; prevF = kF;
@@ -583,7 +623,7 @@ internal sealed partial class PlannerCanvasView
         // 2. Active Text tool: click anywhere in canvas to start direct in-place typing (no popup box!)
         if (toolMode == CanvasToolMode.Text)
         {
-            if (rightPressed) { toolMode = CanvasToolMode.Select; onStatusMessage("已切回选择模式。"); return true; }
+            if (rightPressed) { toolMode = CanvasToolMode.Select; onStatusMessage(WikiUi.T("已切回选择模式。","Selection mode.")); return true; }
             if (leftPressed && inCanvas)
             {
                 PlannerNode? hitNode = FindHitNode(board, canvas, mouse);
@@ -596,7 +636,7 @@ internal sealed partial class PlannerCanvasView
         // 3. Active Pen tool
         if (toolMode == CanvasToolMode.Pen)
         {
-            if (rightPressed) { activeStrokePoints = null; toolMode = CanvasToolMode.Select; onStatusMessage("已切回选择模式。"); return true; }
+            if (rightPressed) { activeStrokePoints = null; toolMode = CanvasToolMode.Select; onStatusMessage(WikiUi.T("已切回选择模式。","Selection mode.")); return true; }
             if (leftPressed && inCanvas)
             {
                 Vector2 wp = ScreenToWorld(Main.MouseScreen, canvas);
@@ -639,7 +679,7 @@ internal sealed partial class PlannerCanvasView
         // 4. Active Eraser tool (Whole-Stroke OR Circular Area erase)
         if (toolMode == CanvasToolMode.Eraser)
         {
-            if (rightPressed) { erasingDrag = false; toolMode = CanvasToolMode.Select; onStatusMessage("已切回选择模式。"); return true; }
+            if (rightPressed) { erasingDrag = false; toolMode = CanvasToolMode.Select; onStatusMessage(WikiUi.T("已切回选择模式。","Selection mode.")); return true; }
             if (leftPressed && inCanvas) { erasingDrag = true; erasedAnyInDrag = false; }
             if (erasingDrag && leftDown && inCanvas)
             {
@@ -878,10 +918,10 @@ internal sealed partial class PlannerCanvasView
 
     private Rectangle DisclosureRect(PlannerNode node,Rectangle card)
     {
-        if(missingOnly || !(folds.IsFolded(node.Id) || folds.IsReady(node.Id)))return Rectangle.Empty;
+        if(viewZoom<0.16f || missingOnly || !(folds.IsFolded(node.Id) || smart && folds.IsReady(node.Id)))return Rectangle.Empty;
         bool full=card.Width>=154 && card.Height>=51;
         int h=full?22:Math.Clamp(card.Height/2,10,17);
-        int w=full?(WikiL10n.IsChinese?48:60):h;
+        int w=full?(WikiUi.Chinese?48:60):h;
         return new Rectangle(card.Right-w-(full?5:1),card.Bottom-h-(full?5:1),w,h);
     }
 
@@ -893,8 +933,8 @@ internal sealed partial class PlannerCanvasView
         var ink=hover?VanillaWikiTheme.AccentGold:VanillaWikiTheme.LinkColor;
         if(button.Width>button.Height)
         {
-            if(WikiL10n.IsChinese)button.Y+=3;
-            VanillaWikiTheme.DrawCenteredButtonText(sb,closed?WikiL10n.T("展开","Expand"):WikiL10n.T("收起","Fold"),button,ink,0.68f);
+            if(WikiUi.Chinese)button.Y+=3;
+            VanillaWikiTheme.DrawCenteredButtonText(sb,closed?WikiUi.T("展开","Expand"):WikiUi.T("收起","Fold"),button,ink,0.68f);
         }
         else
         {
@@ -905,7 +945,8 @@ internal sealed partial class PlannerCanvasView
         }
     }
 
-    private bool TreeExpanded(string id)=>folds.HasInputs(id) && !folds.IsFolded(id) && !(missingOnly && folds.IsReady(id));
+    private bool TreeExpanded(string id)=>folds.HasInputs(id) && !folds.IsFolded(id)
+        && !(missingOnly && folds.IsReady(id)) && !(firstLevelOnly && firstLevel.IsDirect(id));
 
     private void ToggleSelectedRecipeTree(string nodeId)
     {
@@ -913,11 +954,23 @@ internal sealed partial class PlannerCanvasView
         GetCachedBoard(out var nodes);
         if(!nodes.TryGetValue(nodeId,out var node))return;
         bool expand=!TreeExpanded(nodeId);
+        if(expand && firstLevelOnly && firstLevel.IsDirect(nodeId))
+        {
+            SetRecipeMode(RecipeView.All);
+            // This subtree was hidden by the depth filter alone. Do not
+            // accidentally toggle its saved recipe fold in the opposite direction.
+            if(TreeExpanded(nodeId))return;
+        }
         if(expand && missingOnly)ToggleMissing();
         string msg;
-        if(folds.IsReady(nodeId) && !node.RecipeCollapsed)
+        if(expand && !folds.HasInputs(nodeId) && ps.HasRecipe(node))
         {
-            msg=expand?WikiL10n.T("已展开材料。","Materials expanded."):WikiL10n.T("已收起材料。","Materials folded.");
+            Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ExpandRecipeNode(nodeId);
+            return;
+        }
+        if(smart && folds.IsReady(nodeId) && !node.RecipeCollapsed)
+        {
+            msg=expand?WikiUi.T("已展开材料。","Materials expanded."):WikiUi.T("已收起材料。","Materials folded.");
         }
         else
         {
@@ -961,48 +1014,48 @@ internal sealed partial class PlannerCanvasView
             x += w + 3;
         }
 
-        AddToolBtn(WikiL10n.T("V选择", "V Sel"), 52, toolMode == CanvasToolMode.Select, () => { toolMode = CanvasToolMode.Select; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("选择 / 拖拽画布与节点 (快捷键 V)", "Select / pan canvas & nodes (V)"));
-        AddToolBtn(WikiL10n.T("P画笔", "P Pen"), 52, toolMode == CanvasToolMode.Pen, () => { toolMode = CanvasToolMode.Pen; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("自由绘画 / 虚线 / 箭头 (快捷键 P)", "Freehand / dashed / arrow pen (P)"));
-        AddToolBtn(WikiL10n.T("E橡皮", "E Era"), 52, toolMode == CanvasToolMode.Eraser, () => { toolMode = CanvasToolMode.Eraser; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("擦除笔迹：支持整线与圆形区域 (快捷键 E)", "Erase strokes: whole or circular area (E)"));
-        AddToolBtn(WikiL10n.T("T文本", "T Txt"), 52, toolMode == CanvasToolMode.Text, () => { toolMode = CanvasToolMode.Text; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("点击画布任意位置原地直接打字（支持中文输入法，右键换色）", "Click anywhere on canvas to type in place (right-click for color)"));
-        AddToolBtn(WikiL10n.T("✦前沿", "✦Next"), 58, highlightFrontier, () =>
+        AddToolBtn(WikiUi.T("V选择", "V Sel"), 52, toolMode == CanvasToolMode.Select, () => { toolMode = CanvasToolMode.Select; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("选择 / 拖拽画布与节点 (快捷键 V)", "Select / pan canvas & nodes (V)"));
+        AddToolBtn(WikiUi.T("P画笔", "P Pen"), 52, toolMode == CanvasToolMode.Pen, () => { toolMode = CanvasToolMode.Pen; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("自由绘画 / 虚线 / 箭头 (快捷键 P)", "Freehand / dashed / arrow pen (P)"));
+        AddToolBtn(WikiUi.T("E橡皮", "E Era"), 52, toolMode == CanvasToolMode.Eraser, () => { toolMode = CanvasToolMode.Eraser; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("擦除笔迹：支持整线与圆形区域 (快捷键 E)", "Erase strokes: whole or circular area (E)"));
+        AddToolBtn(WikiUi.T("T文本", "T Txt"), 52, toolMode == CanvasToolMode.Text, () => { toolMode = CanvasToolMode.Text; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("点击画布任意位置原地直接打字（支持中文输入法，右键换色）", "Click anywhere on canvas to type in place (right-click for color)"));
+        AddToolBtn(WikiUi.T("✦前沿", "✦Next"), 58, highlightFrontier, () =>
         {
             highlightFrontier = !highlightFrontier;
             SoundEngine.PlaySound(SoundID.MenuTick);
             onStatusMessage(highlightFrontier
-                ? WikiL10n.T("已开启「高亮可推进前沿」：脉动金框标出当前可立即执行的节点！", "Frontier highlight ON: pulsing gold border marks actionable nodes!")
-                : WikiL10n.T("已关闭前沿高亮。", "Frontier highlight OFF."));
-        }, WikiL10n.T("高亮当前可立即推进的前沿节点（材料已齐 / 前置已完成，快捷键 F）", "Highlight actionable frontier nodes (craftable or ready, F)"));
+                ? WikiUi.T("已开启「高亮可推进前沿」：脉动金框标出当前可立即执行的节点！", "Frontier highlight ON: pulsing gold border marks actionable nodes!")
+                : WikiUi.T("已关闭前沿高亮。", "Frontier highlight OFF."));
+        }, WikiUi.T("高亮当前可立即推进的前沿节点（材料已齐 / 前置已完成，快捷键 F）", "Highlight actionable frontier nodes (craftable or ready, F)"));
         bool treeExpanded = selectedNodeId != null && TreeExpanded(selectedNodeId);
-        AddToolBtn(treeExpanded ? WikiL10n.T("▾收起树", "▾Fold") : WikiL10n.T("▸合成树", "▸Tree"), 66, treeExpanded, () =>
+        AddToolBtn(treeExpanded ? WikiUi.T("▾收起树", "▾Fold") : WikiUi.T("▸合成树", "▸Tree"), 66, treeExpanded, () =>
         {
             if (selectedNodeId == null)
             {
                 SoundEngine.PlaySound(SoundID.MenuTick);
-                onStatusMessage(WikiL10n.T("请先单击选中画板上的物品节点，再点击开关展开/收起合成树。", "Select an item node first to toggle its crafting tree."));
+                onStatusMessage(WikiUi.T("请先单击选中画板上的物品节点，再点击开关展开/收起合成树。", "Select an item node first to toggle its crafting tree."));
                 return;
             }
             ToggleSelectedRecipeTree(selectedNodeId);
-        }, WikiL10n.T("一键开关选中节点的真实合成树（原地展开/收起，无需召唤 AI）", "Toggle crafting tree for selected node in place (expand/collapse)"));
+        }, WikiUi.T("一键开关选中节点的真实合成树（原地展开/收起，无需召唤 AI）", "Toggle crafting tree for selected node in place (expand/collapse)"));
         if (WikiMultiplayerSync.CanOfferShare)
         {
-            AddToolBtn(WikiL10n.T("⇄同步", "⇄Sync"), 58, false, () =>
+            AddToolBtn(WikiUi.T("⇄同步", "⇄Sync"), 58, false, () =>
             {
                 if (facade is null) return;
                 string result = WikiMultiplayerSync.BroadcastBoard(PlannerService.VisibleBoard(facade.Planner.CurrentBoard));
                 SoundEngine.PlaySound(SoundID.MenuTick);
                 onStatusMessage(result);
-            }, WikiL10n.T("联机专属：将当前规划板分享给同队队友（需加入同色队伍，单人不显示）", "Multiplayer only: share current board with teammates on the same team"));
+            }, WikiUi.T("联机专属：将当前规划板分享给同队队友（需加入同色队伍，单人不显示）", "Multiplayer only: share current board with teammates on the same team"));
         }
         x += 4;
 
         if (toolMode == CanvasToolMode.Pen)
         {
-            AddToolBtn(WikiL10n.T("自由", "Free"), 36, penStyle == PlannerStrokeStyle.Freehand, () => { penStyle = PlannerStrokeStyle.Freehand; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("自由手绘", "Freehand"));
-            AddToolBtn(WikiL10n.T("直线", "Line"), 36, penStyle == PlannerStrokeStyle.Line, () => { penStyle = PlannerStrokeStyle.Line; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("直线预设", "Line"));
-            AddToolBtn(WikiL10n.T("箭头", "Arrw"), 36, penStyle == PlannerStrokeStyle.Arrow, () => { penStyle = PlannerStrokeStyle.Arrow; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("箭头预设", "Arrow"));
-            AddToolBtn(WikiL10n.T("虚线", "Dash"), 36, penStyle == PlannerStrokeStyle.Dashed, () => { penStyle = PlannerStrokeStyle.Dashed; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("虚线预设", "Dashed"));
-            AddToolBtn(WikiL10n.T("点线", "Dot"), 36, penStyle == PlannerStrokeStyle.Dotted, () => { penStyle = PlannerStrokeStyle.Dotted; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiL10n.T("点线预设", "Dotted"));
+            AddToolBtn(WikiUi.T("自由", "Free"), 36, penStyle == PlannerStrokeStyle.Freehand, () => { penStyle = PlannerStrokeStyle.Freehand; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("自由手绘", "Freehand"));
+            AddToolBtn(WikiUi.T("直线", "Line"), 36, penStyle == PlannerStrokeStyle.Line, () => { penStyle = PlannerStrokeStyle.Line; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("直线预设", "Line"));
+            AddToolBtn(WikiUi.T("箭头", "Arrw"), 36, penStyle == PlannerStrokeStyle.Arrow, () => { penStyle = PlannerStrokeStyle.Arrow; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("箭头预设", "Arrow"));
+            AddToolBtn(WikiUi.T("虚线", "Dash"), 36, penStyle == PlannerStrokeStyle.Dashed, () => { penStyle = PlannerStrokeStyle.Dashed; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("虚线预设", "Dashed"));
+            AddToolBtn(WikiUi.T("点线", "Dot"), 36, penStyle == PlannerStrokeStyle.Dotted, () => { penStyle = PlannerStrokeStyle.Dotted; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("点线预设", "Dotted"));
             foreach (var (hex, col) in PenPalette)
             {
                 if (x + 18 > toolDockRect.Right - 4) break;
@@ -1010,26 +1063,26 @@ internal sealed partial class PlannerCanvasView
                 bool sel = string.Equals(penColorHex, hex, StringComparison.OrdinalIgnoreCase);
                 VanillaWikiTheme.DrawVanillaBox(sb, sw, col, sel ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.WindowBorder);
                 string captured = hex;
-                toolDockZones.Add((sw, () => { penColorHex = captured; SoundEngine.PlaySound(SoundID.MenuTick); }, "切换画笔颜色"));
+                toolDockZones.Add((sw, () => { penColorHex = captured; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("切换画笔颜色","Pen color")));
                 x += 19;
             }
-            AddToolBtn(penThickness <= 2f ? "细" : penThickness <= 3.2f ? "中" : "粗", 26, false, () =>
+            AddToolBtn(penThickness <= 2f ? WikiUi.T("细","Thin") : penThickness <= 3.2f ? WikiUi.T("中","Mid") : WikiUi.T("粗","Bold"), 26, false, () =>
             {
                 penThickness = penThickness <= 2f ? 2.8f : (penThickness <= 3.2f ? 4.4f : 1.6f);
                 SoundEngine.PlaySound(SoundID.MenuTick);
-            }, "切换画笔粗细（细 / 中 / 粗）");
+            }, WikiUi.T("切换画笔粗细（细 / 中 / 粗）","Pen width"));
         }
         else if (toolMode == CanvasToolMode.Eraser)
         {
-            AddToolBtn("整线擦", 54, eraserMode == EraserMode.WholeStroke, () => { eraserMode = EraserMode.WholeStroke; SoundEngine.PlaySound(SoundID.MenuTick); }, "点击或划过即整条删除笔迹");
-            AddToolBtn("圆形擦", 54, eraserMode == EraserMode.CircleArea, () => { eraserMode = EraserMode.CircleArea; SoundEngine.PlaySound(SoundID.MenuTick); }, "按圆形范围精确擦断/清除笔迹");
+            AddToolBtn(WikiUi.T("整线擦","Stroke"), 54, eraserMode == EraserMode.WholeStroke, () => { eraserMode = EraserMode.WholeStroke; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("点击或划过即整条删除笔迹","Erase entire strokes"));
+            AddToolBtn(WikiUi.T("圆形擦","Circle"), 54, eraserMode == EraserMode.CircleArea, () => { eraserMode = EraserMode.CircleArea; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("按圆形范围精确擦断/清除笔迹","Erase inside the circle"));
             if (eraserMode == EraserMode.CircleArea)
             {
-                AddToolBtn(eraserRadiusWorld <= 18f ? "小" : eraserRadiusWorld <= 30f ? "中" : "大", 28, false, () =>
+                AddToolBtn(eraserRadiusWorld <= 18f ? WikiUi.T("小","S") : eraserRadiusWorld <= 30f ? WikiUi.T("中","Mid") : WikiUi.T("大","L"), 28, false, () =>
                 {
                     eraserRadiusWorld = eraserRadiusWorld <= 18f ? 26f : (eraserRadiusWorld <= 30f ? 44f : 14f);
                     SoundEngine.PlaySound(SoundID.MenuTick);
-                }, "切换圆形橡皮半径（小 / 中 / 大）");
+                }, WikiUi.T("切换圆形橡皮半径（小 / 中 / 大）","Eraser radius"));
             }
         }
 

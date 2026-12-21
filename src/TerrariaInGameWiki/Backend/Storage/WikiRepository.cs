@@ -68,6 +68,16 @@ public sealed class WikiRepository : IWikiRepository
         Index();
     }
 
+    // Never mutate dictionaries that a background AI lookup may still be reading.
+    private volatile WikiRepository? display;
+    internal void RefreshTerms(IEnumerable<WikiEntry> values)
+    {
+        var updated=new WikiRepository([]);
+        foreach(var entry in values) updated.entries[entry.Id]=entry;
+        foreach(var pair in runtimeIds)updated.runtimeIds[pair.Key]=pair.Value;
+        updated.Index();
+        display=updated;
+    }
     private void Index()
     {
         names.Clear(); normalizedNames.Clear(); modNames.Clear(); modEntities.Clear(); numbers.Clear();
@@ -75,7 +85,7 @@ public sealed class WikiRepository : IWikiRepository
         foreach (var doc in entries.Values)
         {
             foreach(var old in doc.FormerEntryIds) formerIds.TryAdd(old,doc.Id);
-            names.TryAdd(doc.Title, doc);
+            names.TryAdd(doc.Names?.Original??doc.Title, doc);
             if (doc.EnglishTitle.Length != 0) names.TryAdd(doc.EnglishTitle, doc);
             var icon = doc.PrimaryIcon;
             if (icon is null) continue;
@@ -92,9 +102,20 @@ public sealed class WikiRepository : IWikiRepository
             }
         }
         foreach (var doc in entries.Values)
-            foreach (var alias in doc.Aliases) names.TryAdd(alias,doc);
+            foreach (var alias in doc.Aliases)
+                if(doc.Names?.ExtraNames.Contains(alias,StringComparer.OrdinalIgnoreCase)!=true)names.TryAdd(alias,doc);
+        // User vocabulary may be ambiguous. Keep all search hits, but never resolve a
+        // bare alias to a random mod, or let a nickname shadow a canonical game name.
+        var extras=new Dictionary<string,WikiEntry?>(StringComparer.OrdinalIgnoreCase);
+        foreach(var doc in entries.Values)
+            foreach(var alias in doc.Names?.ExtraNames??[]){
+                string normalized=NormalizeTitle(alias);
+                if(!extras.TryAdd(normalized,doc)&&extras[normalized]?.Id!=doc.Id)extras[normalized]=null;
+            }
         foreach (var (name,doc) in names)
             normalizedNames.TryAdd(NormalizeTitle(name),doc);
+        foreach(var (name,doc) in extras)
+            if(doc!=null)normalizedNames.TryAdd(name,doc);
     }
     private static string NormalizeTitle(string title)
     {
@@ -105,9 +126,9 @@ public sealed class WikiRepository : IWikiRepository
         return key switch { "住房"=>"房屋", "护甲"=>"盔甲", "buff"=>"增益", "debuff"=>"减益",
             "制作站"=>"合成站", _=>key };
     }
-    public WikiEntry? GetById(string entryId) => entries.GetValueOrDefault(runtimeIds.GetValueOrDefault(entryId,entryId))
+    public WikiEntry? GetById(string entryId) => display is {} active ? active.GetById(entryId) : entries.GetValueOrDefault(runtimeIds.GetValueOrDefault(entryId,entryId))
         ?? (formerIds.TryGetValue(entryId,out var id)?entries.GetValueOrDefault(id):null);
-    public WikiEntry? ResolveLink(WikiLinkTarget t) =>
+    public WikiEntry? ResolveLink(WikiLinkTarget t) => display is {} active ? active.ResolveLink(t) :
         (t.EntryId is null ? null : GetById(t.EntryId))
         ?? (t.ItemId is int i ? numbers.GetValueOrDefault((WikiIconKind.Item,i)) : null)
         ?? (t.NpcId is int n ? numbers.GetValueOrDefault((WikiIconKind.Npc,n)) : null)
@@ -115,7 +136,7 @@ public sealed class WikiRepository : IWikiRepository
         ?? (t.TileId is int tile ? numbers.GetValueOrDefault((WikiIconKind.Tile,tile)) : null)
         ?? (t.ModFullName is null ? null : modNames.GetValueOrDefault(t.ModFullName))
         ?? (t.Title is null ? null : names.GetValueOrDefault(t.Title) ?? normalizedNames.GetValueOrDefault(NormalizeTitle(t.Title)));
-    public IEnumerable<WikiEntry> GetAllSummaries() => entries.Values;
-    public IEnumerable<WikiEntry> GetByKind(WikiEntryKind kind) => entries.Values.Where(e=>e.Kind==kind);
+    public IEnumerable<WikiEntry> GetAllSummaries() => display?.GetAllSummaries()??entries.Values;
+    public IEnumerable<WikiEntry> GetByKind(WikiEntryKind kind) => GetAllSummaries().Where(e=>e.Kind==kind);
     public IEnumerable<string> GetAvailableMods() => entries.Values.Select(e=>e.SourceMod).Distinct(StringComparer.OrdinalIgnoreCase).Order();
 }

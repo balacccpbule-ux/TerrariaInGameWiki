@@ -71,34 +71,34 @@ internal static class VanillaWikiTheme
 
     public static string GetCalloutLabel(CalloutKind kind) => kind switch
     {
-        CalloutKind.Tip => "小贴士",
-        CalloutKind.Note => "说明",
-        CalloutKind.Warning => "注意",
-        CalloutKind.Spoiler => "剧透/折叠",
-        _ => "提示"
+        CalloutKind.Tip => WikiUi.T("小贴士","Tip"),
+        CalloutKind.Note => WikiUi.T("说明","Info"),
+        CalloutKind.Warning => WikiUi.T("注意","Warning"),
+        CalloutKind.Spoiler => WikiUi.T("剧透/折叠","Spoiler"),
+        _ => WikiUi.T("提示","Hint")
     };
 
     public static string GetKindLabel(WikiEntryKind kind) => kind switch
     {
-        WikiEntryKind.Item => "物品",
+        WikiEntryKind.Item => WikiUi.T("物品","Item"),
         WikiEntryKind.Npc => "NPC",
         WikiEntryKind.Boss => "Boss",
-        WikiEntryKind.Buff => "增益",
-        WikiEntryKind.Tile => "物块",
-        WikiEntryKind.Biome => "群落",
-        WikiEntryKind.Event => "事件",
-        WikiEntryKind.Guide => "指南",
-        WikiEntryKind.Mechanic => "机制",
-        WikiEntryKind.ModContent => "模组",
-        _ => "其他"
+        WikiEntryKind.Buff => WikiUi.T("增益","Buff"),
+        WikiEntryKind.Tile => WikiUi.T("物块","Tile"),
+        WikiEntryKind.Biome => WikiUi.T("群落","Biome"),
+        WikiEntryKind.Event => WikiUi.T("事件","Event"),
+        WikiEntryKind.Guide => WikiUi.T("指南","Guide"),
+        WikiEntryKind.Mechanic => WikiUi.T("机制","Mechanic"),
+        WikiEntryKind.ModContent => WikiUi.T("模组","Mod"),
+        _ => WikiUi.T("其他","Other")
     };
 
     public static string GetOriginLabel(WikiOrigin origin) => origin switch
     {
-        WikiOrigin.Offline => "离线中文库",
-        WikiOrigin.RuntimeOnly => "实时游戏数据",
-        WikiOrigin.OnlineCache => "联网缓存",
-        _ => "未知来源"
+        WikiOrigin.Offline => WikiUi.T("离线中文库","Offline (ZH)"),
+        WikiOrigin.RuntimeOnly => WikiUi.T("实时游戏数据","Live data"),
+        WikiOrigin.OnlineCache => WikiUi.T("联网缓存","Web cache"),
+        _ => WikiUi.T("未知来源","Unknown")
     };
 
     public static Color GetOriginColor(WikiOrigin origin) => origin switch
@@ -127,16 +127,16 @@ internal static class VanillaWikiTheme
     public static string FormatCoins(int copperValue)
     {
         if (copperValue <= 0)
-            return "无价值";
+            return WikiUi.T("无价值","No value");
         int platinum = copperValue / 1_000_000;
         int gold = (copperValue % 1_000_000) / 10_000;
         int silver = (copperValue % 10_000) / 100;
         int copper = copperValue % 100;
         string result = "";
-        if (platinum > 0) result += $"{platinum}铂 ";
-        if (gold > 0) result += $"{gold}金 ";
-        if (silver > 0) result += $"{silver}银 ";
-        if (copper > 0 || result.Length == 0) result += $"{copper}铜";
+        if (platinum > 0) result += WikiUi.Chinese ? $"{platinum}铂 " : $"{platinum}p ";
+        if (gold > 0) result += WikiUi.Chinese ? $"{gold}金 " : $"{gold}g ";
+        if (silver > 0) result += WikiUi.Chinese ? $"{silver}银 " : $"{silver}s ";
+        if (copper > 0 || result.Length == 0) result += WikiUi.Chinese ? $"{copper}铜" : $"{copper}c";
         return result.Trim();
     }
 
@@ -325,6 +325,11 @@ internal static class VanillaWikiTheme
         if (string.IsNullOrEmpty(text))
             return;
         Vector2 sz = MeasureText(text, scale);
+        if(sz.X>rect.Width-6 && sz.X>0)
+        {
+            scale*=Math.Max(1,rect.Width-6)/sz.X;
+            sz=MeasureText(text,scale);
+        }
         // Terraria's CJK MouseText glyphs sit ~3px higher than Latin metrics inside MeasureString.
         float yOffset = ContainsCjk(text) ? 2.5f * scale : 1.0f * scale;
         Vector2 pos = new(

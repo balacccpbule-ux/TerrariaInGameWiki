@@ -1,0 +1,10 @@
+# C# raw strings retain source line endings. Keep the same literals on every platform.
+*.cs text eol=lf
+src/TerrariaInGameWiki/Backend/Ai/AiPromptCatalog.cs text eol=crlf
+src/TerrariaInGameWiki/Backend/Ai/AiPromptCatalog.Lore.cs text eol=crlf
+
+# Match the resources embedded in the release package.
+*.hjson text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+*.tsv text eol=crlf

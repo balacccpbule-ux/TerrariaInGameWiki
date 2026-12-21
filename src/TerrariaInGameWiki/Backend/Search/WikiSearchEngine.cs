@@ -2,16 +2,22 @@ namespace TerrariaInGameWiki;
 
 public sealed class WikiSearchEngine : IWikiSearchEngine
 {
+    private volatile WikiSearchEngine? display;
+    private readonly Pinyin phonetics;
+    private readonly IReadOnlyDictionary<string,string>? displayNames;
+    internal void RefreshTerms(IEnumerable<WikiEntry> source)
+        =>display=new WikiSearchEngine(source,phonetics,showModContent,displayNames,display??this);
     private record Indexed(WikiEntry Entry, string Id, string Title, string English, string[] Aliases,
         string[] Full, string[] Initials, string Summary, string[] Headings, string SortKey);
-    internal ModSource? Source(string? id)=>mods.Find(id);
-    internal ModSource[] Sources(string filter)=>mods.Directory(filter,showModContent());
+    internal ModSource? Source(string? id)=>(display?.mods??mods).Find(id);
+    internal ModSource[] Sources(string filter)=>(display?.mods??mods).Directory(filter,showModContent());
 
     private static bool Description(string text)=>text.StartsWith('#') || text.StartsWith('＃');
     private static string? DescriptionLine(Indexed row,string phrase)
     {
         if (phrase.Length==0 || row.Entry.RuntimeData?.Item is not {} item) return null;
-        return item.Tooltip.FirstOrDefault(s=>!string.IsNullOrEmpty(s) && s.Contains(phrase,StringComparison.OrdinalIgnoreCase));
+        return item.Tooltip.FirstOrDefault(s=>!string.IsNullOrEmpty(s) && s.Contains(phrase,StringComparison.OrdinalIgnoreCase))
+            ?? row.Entry.Names?.RawTips.FirstOrDefault(s=>s.Contains(phrase,StringComparison.OrdinalIgnoreCase));
     }
     private readonly List<Indexed> rows;
     private readonly Dictionary<string, Indexed[]> bySource;
@@ -21,10 +27,13 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
 
     public WikiSearchEngine(IEnumerable<WikiEntry> entries,Pinyin pinyin) : this(entries,pinyin,()=>true) { }
     internal WikiSearchEngine(IEnumerable<WikiEntry> entries,Pinyin pinyin,Func<bool> showModContent,
-        IReadOnlyDictionary<string,string>? displayNames = null)
+        IReadOnlyDictionary<string,string>? displayNames = null,WikiSearchEngine? previous=null)
     {
         this.showModContent=showModContent;
+        phonetics=pinyin;this.displayNames=displayNames;
+        var prior=previous?.rows.ToDictionary(r=>r.Entry.Id);
         rows = entries.Select(e => {
+            if(prior!=null&&prior.TryGetValue(e.Id,out var old)&&ReferenceEquals(old.Entry,e))return old;
             var forms = e.Aliases.Prepend(e.Title).SelectMany(pinyin.Expand).ToArray();
             return new Indexed(e,Pinyin.Key(e.Id),Pinyin.Key(e.Title),Pinyin.Key(e.EnglishTitle),
                 e.Aliases.Select(Pinyin.Key).ToArray(),forms.Select(f=>f.Full).Distinct().ToArray(),
@@ -49,6 +58,7 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
 
     internal HashSet<int> MatchItemIds(string query, IEnumerable<int> itemIds)
     {
+        if(display is {} newer)return newer.MatchItemIds(query,itemIds);
         var matches = new HashSet<int>();
         var parsed = mods.Parse(query);
         var phrase = Pinyin.Key(parsed.Text);
@@ -65,13 +75,14 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
     }
 
     public IReadOnlyList<SearchHit> Search(string query, WikiEntryKind? kind = null,string? sourceMod = null,int limit = 50) =>
-        Query(mods.Parse(query),WikiBrowseCategory.All,kind,sourceMod,limit);
+        display?.Search(query,kind,sourceMod,limit)??Query(mods.Parse(query),WikiBrowseCategory.All,kind,sourceMod,limit);
 
     public IReadOnlyList<SearchHit> Browse(string query, WikiBrowseCategory category,string? sourceMod=null,int limit=120)
         =>BrowseSnapshot(query,category,sourceMod,limit,showModContent());
 
     internal IReadOnlyList<SearchHit> BrowseSnapshot(string query,WikiBrowseCategory category,string? sourceMod,int limit,bool includeMods)
     {
+        if(display is {} newer)return newer.BrowseSnapshot(query,category,sourceMod,limit,includeMods);
         if(!includeMods)
         {
             if(sourceMod is not null && !string.Equals(sourceMod,"Terraria",StringComparison.OrdinalIgnoreCase)) return [];
@@ -83,6 +94,7 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
     internal PlayerSearchResults BrowseForPlayer(string text, WikiBrowseCategory category,
         string? sourceMod = null, IReadOnlyList<string>? bookmarks = null)
     {
+        if(display is {} newer)return newer.BrowseForPlayer(text,category,sourceMod,bookmarks);
         bool includeMods = showModContent();
         var parsed = mods.Parse(text);
         if (parsed.Sources is { } sourceOptions)

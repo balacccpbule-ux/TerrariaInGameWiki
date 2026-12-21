@@ -28,7 +28,7 @@ internal sealed class WikiSettingsView:UIElement
     private UIText? batchProgress;
     internal bool Focused=>fields.Values.Any(f=>f.Focused);
     private AiPlannerSettings Settings=>AdventureChat.Settings;
-    private static string L(string zh,string en)=>WikiL10n.T(zh,en);
+    private static string L(string zh,string en)=>WikiUi.T(zh,en);
 
     internal WikiSettingsView()
     {
@@ -47,7 +47,7 @@ internal sealed class WikiSettingsView:UIElement
         foreach(var f in fields.Values)f.Blur();
         locked=true;dirty.Clear();editingPersona=null;rebuild=true;
     }
-    internal void Open(){section=Section.General;scroll.ViewPosition=0;locked=true;rebuild=true;notice="";}
+    internal void Open(){choosingLanguage=confirmTranslation=false;section=Section.General;scroll.ViewPosition=0;locked=true;rebuild=true;notice="";}
     internal void OpenConnection() => Select(Section.Connection);
     private void Select(Section page)
     {
@@ -243,13 +243,64 @@ internal sealed class WikiSettingsView:UIElement
         }
     }
 
+    private bool choosingLanguage,confirmTranslation;
+    private int shownRevision=-1,shownCount=-1;
+    private bool shownBusy;
+    private void LanguageControls(AiPlannerSettings s)
+    {
+        bool busy=UiLanguageSession.Busy;
+        int count=UiLanguageSession.Count,total=UiLanguageSession.Total;
+        string auto=L("跟随游戏","Follow game");
+        string name=UiLanguageSession.Name;
+        Option(L("界面语言","UI language")+"  ·  "+name,
+            L("切换后重新打开百科即可生效。只改变界面，不改变词条或游戏语言。","Reopen the wiki to refresh all controls. Article and game languages stay unchanged."),
+            null,()=>{choosingLanguage=!choosingLanguage;confirmTranslation=false;},choosingLanguage?L("收起","Collapse"):L("切换语言","Language"));
+        if(busy)
+        {
+            Buttons((L("停止翻译","Stop translation")+$"  {count}/{total}",UiLanguageSession.Cancel));
+            return;
+        }
+        if(!choosingLanguage)return;
+        (string,Action) Choice(string id,string title)=>
+            ((UiLanguageSession.Preference==id?"✓ ":"")+title,()=>{
+                if(!UiLanguageSession.Select(id)){notice=L("无法保存语言。","Could not save language.");return;}
+                notice=L("重新打开百科以刷新全部界面。","Reopen the wiki to refresh all controls.");
+                confirmTranslation=false;rebuild=true;
+            });
+        Buttons(WikiUi.Native.Select(x=>Choice(x.Code,x.Name)).Prepend(Choice("auto",auto)).ToArray());
+        Text(L("更多语言 · 使用你配置的 AI 补译，缺失项保留英文或原文。","More languages · Translate with your own AI. Missing labels use English or the original text."));
+        Buttons(WikiUi.Additional.Select(x=>Choice(x.Code,x.Name)).ToArray());
+        if(total==0){Text(L("该语言已内置，无需调用 AI。","Built in. No AI required."));return;}
+        Text(L("AI 界面翻译","AI UI translation")+"  ·  "+name+$"  {count}/{total}");
+        if(WikiUi.Language=="en")Text("English controls are built in. AI can translate the remaining preset gear tips from Chinese.");
+        if(count==total)return;
+        if(UiLanguageSession.Interrupted)Text(L("翻译未完成。已保存可用译文，下次从缺失项继续。","Stopped early. Saved translations will be skipped on retry."));
+        if(!s.AiEnabled || !AiPlannerService.IsConfigured(s))
+        {
+            Buttons((L("配置 AI","Set up AI"),OpenConnection));
+            return;
+        }
+        if(!confirmTranslation)
+            Buttons((L("用 AI 补译界面","Translate UI with AI"),()=>{confirmTranslation=true;rebuild=true;}));
+        else
+        {
+            Text(L("仅发送内置界面文案和配装提示至当前 AI 服务。可能产生费用。结果仅保存到本机。","Only built-in UI labels and gear tips go to your AI provider. Charges may apply. Results stay on this device."));
+            Text(s.Model+"  ·  "+L("预计请求批次","Estimated requests")+" "+((total-count+23)/24));
+            Buttons((L("开始翻译","Start translation"),()=>{
+                confirmTranslation=false;
+                if(AdventureChat.Facade?.AiPlanner is AiPlannerService service)UiLanguageSession.Begin(service,Settings);
+                rebuild=true;
+            }),(L("取消","Cancel"),()=>{confirmTranslation=false;rebuild=true;}));
+        }
+    }
+
     private void General(AiPlannerSettings s)
     {
+        LanguageControls(s);
         var config=ModContent.GetInstance<WikiClientConfig>();
         string wiki=WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),quick=WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)),
             inspect=WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor));
-        Option(L("百科快捷键","Key bindings"),L($"[{wiki}] 打开百科     [{quick}] 便携速查     [{inspect}] 光标查词",
-            $"[{wiki}] Wiki     [{quick}] Quick search     [{inspect}] Inspect"),null,()=>ModContent.GetInstance<WikiUISystem>().OpenHotkeyConfig(),L("修改键位","Edit keys"));
+        Option(L("百科快捷键","Key bindings"),"["+wiki+"] "+L("打开百科","Open wiki")+"     ["+quick+"] "+L("便携速查","Quick search")+"     ["+inspect+"] "+L("光标查词","Inspect"),null,()=>ModContent.GetInstance<WikiUISystem>().OpenHotkeyConfig(),L("修改键位","Edit keys"));
         void Adjust(bool canvas,int next)
         {
             var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(ModContent.GetInstance<WikiClientConfig>());
@@ -262,7 +313,7 @@ internal sealed class WikiSettingsView:UIElement
         void Opacity(bool canvas,string title,int value)
         {
             Text($"{title}    {value}%");
-            Buttons((L("透明","Clear"),()=>Adjust(canvas,0)),("−10%",()=>Adjust(canvas,value-10)),
+            Buttons((L("透明","Transparent"),()=>Adjust(canvas,0)),("−10%",()=>Adjust(canvas,value-10)),
                 ("50%",()=>Adjust(canvas,50)),("+10%",()=>Adjust(canvas,value+10)),(L("不透明","Opaque"),()=>Adjust(canvas,100)));
         }
         Opacity(false,L("百科界面 · 背景不透明度","Wiki background opacity"),config.WikiBackgroundOpacity);
@@ -374,6 +425,11 @@ internal sealed class WikiSettingsView:UIElement
     }
     public override void Update(GameTime time)
     {
+        if(section==Section.General && (shownRevision!=UiLanguageSession.Revision || shownCount!=UiLanguageSession.Count || shownBusy!=UiLanguageSession.Busy))
+        {
+            shownRevision=UiLanguageSession.Revision;shownCount=UiLanguageSession.Count;shownBusy=UiLanguageSession.Busy;
+            rebuild=true;
+        }
         if(AdventureChat.Facade is {} facade)RefreshBatch(facade.Translator);
         int w=(int)GetDimensions().Width;
         if(w>100 && (w!=lastWidth || rebuild)){Commit();rebuild=false;lastWidth=w;Build();}

@@ -134,7 +134,7 @@ internal sealed class InlineFlowElement : UIElement, IReflowableElement
                 {
                     int groupId = nextLinkGroup++;
                     string display = string.IsNullOrEmpty(l.DisplayText)
-                        ? (WikiFacade.Instance?.Repository.ResolveLink(l.Target)?.Title ?? l.Target.Title ?? "相关词条")
+                        ? (WikiFacade.Instance?.Repository.ResolveLink(l.Target)?.Title ?? l.Target.Title ?? WikiUi.T("相关词条","Related entries"))
                         : l.DisplayText;
                     string tip = display;
 
@@ -772,7 +772,7 @@ internal static class RichTextFlowRenderer
             CalloutBlock c => new VanillaCalloutElement(c, onNavigate, onLayoutChanged),
             InfoboxBlock i => new VanillaInfoboxElement(i, onNavigate),
             DividerBlock => new VanillaDividerElement(),
-            _ => new InlineFlowElement([new TextInline("(暂不支持的块节点)")], onNavigate)
+            _ => new InlineFlowElement([new TextInline(WikiUi.T("(暂不支持的块节点)","(Unsupported content)"))], onNavigate)
         };
     }
 

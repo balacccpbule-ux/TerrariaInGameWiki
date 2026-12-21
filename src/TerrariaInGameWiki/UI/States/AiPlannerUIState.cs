@@ -165,8 +165,8 @@ internal sealed class AiPlannerUIState:UIState
     {
         VanillaWikiTheme.DrawVanillaBox(sb,Bounds,VanillaWikiTheme.WindowSurface,VanillaWikiTheme.AccentGold);
         string title=string.IsNullOrEmpty(focusedTitle)
-            ? WikiL10n.T("⋮⋮ 规划板 · 快速 AI","⋮⋮ Planner · Quick AI")
-            : WikiL10n.T($"⋮⋮ 快速 AI · {focusedTitle}",$"⋮⋮ Quick AI · {focusedTitle}");
+            ? WikiUi.T("⋮⋮ 规划板 · 快速 AI","⋮⋮ Planner · Quick AI")
+            : WikiUi.T($"⋮⋮ 快速 AI · {focusedTitle}",$"⋮⋮ Quick AI · {focusedTitle}");
         VanillaWikiTheme.DrawBorderedText(sb,title,Bounds.Location.ToVector2()+new Vector2(9,5),VanillaWikiTheme.AccentGold,0.80f);
     }
 }

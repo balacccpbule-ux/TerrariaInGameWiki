@@ -102,7 +102,7 @@ internal sealed class QuickSearchUIState : UIState
         {
             HintWhileFocused = true,
             ShowSearchIcon = true,
-            Placeholder = WikiL10n.T("名称 / 拼音 / @模组 / #描述 · 留空查看待办", "Name / @mod / #effect · clear for tasks")
+            Placeholder = WikiUi.T("名称 / 拼音 / @模组 / #描述 · 留空查看待办", "Name / @mod / #effect · clear for tasks")
         };
         searchInput.Left.Set(12f, 0f);
         searchInput.Top.Set(HeaderHeight + 8f, 0f);
@@ -111,7 +111,7 @@ internal sealed class QuickSearchUIState : UIState
         searchInput.OnSubmitted += _ => ActivateSelectedHit();
         searchInput.OnPageRequested += direction => ScrollHits(direction * VisibleHits);
 
-        backToSearchBtn = new QuickButton(WikiL10n.T("← 返回", "← Back"), () =>
+        backToSearchBtn = new QuickButton(WikiUi.T("← 返回", "← Back"), () =>
         {
             if(!BackFromEntry())OnCloseRequested?.Invoke();
             SoundEngine.PlaySound(SoundID.MenuTick);
@@ -121,7 +121,7 @@ internal sealed class QuickSearchUIState : UIState
         backToSearchBtn.Width.Set(66f, 0f);
         backToSearchBtn.Height.Set(24f, 0f);
 
-        manageTodoBtn = new QuickButton(WikiL10n.T("管理待办", "Todos"), () =>
+        manageTodoBtn = new QuickButton(WikiUi.T("管理待办", "Todos"), () =>
         {
             SoundEngine.PlaySound(SoundID.MenuTick);
             OnOpenTodoTab?.Invoke();
@@ -130,7 +130,7 @@ internal sealed class QuickSearchUIState : UIState
         manageTodoBtn.Width.Set(72f, 0f);
         manageTodoBtn.Height.Set(24f, 0f);
 
-        openFullBtn = new QuickButton(WikiL10n.T("↗ 百科", "↗ Full Wiki"), () =>
+        openFullBtn = new QuickButton(WikiUi.T("↗ 百科", "↗ Full Wiki"), () =>
         {
             if (activeEntry is not null)
                 OnOpenInFullWindow?.Invoke(new WikiLinkTarget(EntryId: activeEntry.Id));
@@ -155,7 +155,7 @@ internal sealed class QuickSearchUIState : UIState
         detailList.SetScrollbar(detailScrollbar);
 
         chat=new AdventureChatView(AiChatMode.MinimalL,NavigateWithinMinimal,()=>{},()=>"",()=>"");
-        toggleAi=new QuickButton(WikiL10n.T("速查 / 快速 AI", "Search / AI"),()=>{if(ShowsAi)ShowSearchMode();else OpenAi();});
+        toggleAi=new QuickButton(WikiUi.T("速查 / 快速 AI", "Search / AI"),()=>{if(ShowsAi)ShowSearchMode();else OpenAi();});
         toggleAi.Top.Set(4,0);toggleAi.Width.Set(88,0);toggleAi.Height.Set(24,0);
         ShowSearchMode(false);
     }
@@ -253,7 +253,7 @@ internal sealed class QuickSearchUIState : UIState
 
         if (!WikiUISystem.ApplyingAgentPage && entry.Sections.Count == 0 && facade is not null && ModContent.GetInstance<WikiClientConfig>().EnableOnlineFallback)
         {
-            onlineNote = "正在后台联网拉取 wiki.gg 正文...";
+            onlineNote = WikiUi.T("正在后台联网拉取 wiki.gg 正文...","Checking wiki.gg...");
             RebuildSingleDetail(entry);
             var cts = new CancellationTokenSource();
             enrichCts = cts;
@@ -366,7 +366,7 @@ internal sealed class QuickSearchUIState : UIState
         if (display.Sections.Count == 0 && !string.IsNullOrWhiteSpace(onlineNote))
         {
             detailList.Add(new VanillaCalloutElement(
-                new CalloutBlock(CalloutKind.Note, WikiL10n.T("联网补全状态", "Online Enrichment"), [new ParagraphBlock([new TextInline(onlineNote)])]),
+                new CalloutBlock(CalloutKind.Note, WikiUi.T("联网补全状态", "Online Enrichment"), [new ParagraphBlock([new TextInline(onlineNote)])]),
                 NavigateWithinMinimal,
                 ReflowDetail));
         }
@@ -458,7 +458,7 @@ internal sealed class QuickSearchUIState : UIState
             }
             else
             {
-                onlineNote = string.IsNullOrWhiteSpace(item.Result.Message) ? "暂未获取到联网正文。" : item.Result.Message;
+                onlineNote = string.IsNullOrWhiteSpace(item.Result.Message) ? WikiUi.T("暂未获取到联网正文。","Online article unavailable.") : item.Result.Message;
                 RebuildSingleDetail(activeEntry);
             }
         }
@@ -569,17 +569,17 @@ internal sealed class QuickSearchUIState : UIState
         spriteBatch.Draw(px, new Rectangle(box.X + 2, header.Bottom, box.Width - 4, 1), VanillaWikiTheme.WindowBorder);
 
         string hint = !ShowsAi && activeEntry == null && results.Choices.Length > 0
-            ? WikiL10n.T("点击模组或按 Enter 查看词条", "Click a mod or press Enter")
-            : WikiL10n.T("按住 Shift+左键前往百科", "Shift+click to open the wiki");
+            ? WikiUi.T("点击模组或按 Enter 查看词条", "Click a mod or press Enter")
+            : WikiUi.T("按住 Shift+左键前往百科", "Shift+click to open the wiki");
         VanillaWikiTheme.DrawBorderedText(spriteBatch,hint,new Vector2(box.X+14,box.Bottom-23),VanillaWikiTheme.TextMuted,0.70f);
-        if(ShowsAi){VanillaWikiTheme.DrawBorderedText(spriteBatch,"⋮⋮ 快速 AI",new Vector2(box.X+10,box.Y+7),VanillaWikiTheme.AccentGold,0.8f);return;}
+        if(ShowsAi){VanillaWikiTheme.DrawBorderedText(spriteBatch,WikiUi.T("⋮⋮ 快速 AI","⋮⋮ Quick AI"),new Vector2(box.X+10,box.Y+7),VanillaWikiTheme.AccentGold,0.8f);return;}
         if (activeEntry is not null)
         {
             VanillaWikiTheme.DrawBorderedText(spriteBatch, $"⋮⋮ {activeEntry.Title}", new Vector2(box.X + 82, box.Y + 7), VanillaWikiTheme.AccentGold, 0.84f);
             return;
         }
 
-        VanillaWikiTheme.DrawBorderedText(spriteBatch, "⋮⋮ 便携百科 · 速查与待办", new Vector2(box.X + 10, box.Y + 9), WikiChrome.Gold, 0.78f);
+        VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("⋮⋮ 便携百科 · 速查与待办","⋮⋮ Quick search · Tasks"), new Vector2(box.X + 10, box.Y + 9), WikiChrome.Gold, 0.78f);
 
         interactiveZones.Clear();
         Point mouse = Main.MouseScreen.ToPoint();
@@ -600,17 +600,17 @@ internal sealed class QuickSearchUIState : UIState
         int y = bodyTop;
         int last = Math.Min(firstHit + VisibleHits, results.Count);
         string range = $"{firstHit + 1}–{last} / {results.Count}";
-        if (last < results.Count || firstHit > 0) range = WikiL10n.T("滚轮 / ↑↓ / PgUp PgDn  ", "Scroll / ↑↓ / PgUp PgDn  ") + range;
+        if (last < results.Count || firstHit > 0) range = WikiUi.T("滚轮 / ↑↓ / PgUp PgDn  ", "Scroll / ↑↓ / PgUp PgDn  ") + range;
         VanillaWikiTheme.DrawBorderedText(spriteBatch, range,
             new Vector2(box.Right - 14 - VanillaWikiTheme.MeasureText(range, .70f).X, box.Bottom - 23), VanillaWikiTheme.TextMuted,.70f);
         for (int i = firstHit; i < last; i++)
         {
             ModSource? mod = results.Choices.Length > 0 ? results.Choices[i] : null;
             SearchHit? hit = mod == null ? results.Hits[i] : null;
-            string title = hit?.Title ?? (mod!.Id == "Terraria" ? WikiL10n.T("原版", "Vanilla") :
+            string title = hit?.Title ?? (mod!.Id == "Terraria" ? WikiUi.T("原版", "Vanilla") :
                 mod.Name == mod.Id ? "@" + mod.Id : $"{mod.Name}  ·  @{mod.Id}");
             string tag = hit != null ? VanillaWikiTheme.GetKindLabel(hit.Kind)
-                : WikiL10n.T($"{mod!.Count} 条", $"{mod!.Count} entries");
+                : WikiUi.T($"{mod!.Count} 条", $"{mod!.Count} entries");
             Rectangle row = new(box.X + 12, y, box.Width - 24, 34);
             int index = i;
             interactiveZones.Add((row, () =>
@@ -670,7 +670,7 @@ internal sealed class QuickSearchUIState : UIState
         if(facade==null)return;
         var rows=GetDisplayTodos().SelectMany(TodoTreeRow.Visible).ToArray();
         todoScrollOffset=Math.Clamp(todoScrollOffset,0,MaxScroll(rows,box));
-        if(rows.Length==0)VanillaWikiTheme.DrawBorderedText(sb,"暂无待办",new Vector2(box.X+16,startY+4),VanillaWikiTheme.TextMuted,0.76f);
+        if(rows.Length==0)VanillaWikiTheme.DrawBorderedText(sb,WikiUi.T("暂无待办","No tasks"),new Vector2(box.X+16,startY+4),VanillaWikiTheme.TextMuted,0.76f);
         foreach(var row in rows.Skip(todoScrollOffset))
         {
             var task=row.Task;var g=row.Goal;
@@ -691,11 +691,11 @@ internal sealed class QuickSearchUIState : UIState
                 interactiveZones.Add((fold,()=>{if(row.Depth==0)facade.Todos.ToggleTaskCollapsed(task.Id);else facade.Todos.ToggleSubTaskCollapsed(task.Id,g.Id);},null,null));
             }
             VanillaWikiTheme.DrawVanillaBox(sb,check,VanillaWikiTheme.ButtonBg,VanillaWikiTheme.WindowBorder);
-            VanillaWikiTheme.DrawCenteredButtonText(sb,g.IsCompleted?"✓":"待",check,g.IsCompleted?Color.LightGreen:VanillaWikiTheme.TextMuted,0.75f);
+            VanillaWikiTheme.DrawCenteredButtonText(sb,g.IsCompleted?"✓":WikiUi.T("待","To do"),check,g.IsCompleted?Color.LightGreen:VanillaWikiTheme.TextMuted,0.75f);
             interactiveZones.Add((check,()=>{if(row.Depth==0)facade.Todos.ToggleTaskCompleted(task.Id);else facade.Todos.ToggleSubTaskCompleted(task.Id,g.Id);},null,null));
             var body=new Rectangle(check.Right+4,r.Y,r.Right-check.Right-4,r.Height);
             var progress=g is TodoSubTask sub?facade.Todos.EvaluateSubTaskProgress(sub):facade.Todos.EvaluateProgress(task);
-            string qty=progress.RecipeUnavailable?"配方已失效":g.TargetItemId.HasValue || g.TargetModItemFullName!=null?$"{progress.OwnedCount}/{progress.RequiredCount}":g.TargetNpcId.HasValue?(progress.BossDefeated?"已击败":"待挑战"):"";
+            string qty=progress.RecipeUnavailable?WikiUi.T("配方已失效","Recipe unavailable"):g.TargetItemId.HasValue || g.TargetModItemFullName!=null?$"{progress.OwnedCount}/{progress.RequiredCount}":g.TargetNpcId.HasValue?(progress.BossDefeated?WikiUi.T("已击败","Defeated"):WikiUi.T("待挑战","Undefeated")):"";
             float progressW=VanillaWikiTheme.MeasureText(qty,0.72f).X;
             int textX=body.X;
             if(g.Icon is {} icon){VanillaWikiTheme.DrawNativeIcon(sb,icon,new Rectangle(textX,body.Y+3,24,24));textX+=28;}

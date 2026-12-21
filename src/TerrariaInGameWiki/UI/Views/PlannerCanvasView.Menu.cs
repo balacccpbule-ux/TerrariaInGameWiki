@@ -23,7 +23,7 @@ internal sealed partial class PlannerCanvasView
     private Vector2 contextMenuPos;
     private bool contextMenuOpen;
     private PlannerNode? menuAnchor;
-    private static string L(string cn,string en)=>WikiL10n.T(cn,en);
+    private static string L(string cn,string en)=>WikiUi.T(cn,en);
 
     private void BeginMenu(Vector2 pos,string title,string state="",WikiIconRef? icon=null,Action? back=null,PlannerNode? anchor=null)
     {
@@ -170,7 +170,7 @@ internal sealed partial class PlannerCanvasView
     private const int MenuHeader=38,MenuRow=30,MenuGap=7;
     private Rectangle GetContextMenuRect()
     {
-        int w=Math.Min(WikiL10n.IsChinese?224:252,Main.screenWidth-16);
+        int w=Math.Min(WikiUi.Chinese?224:252,Main.screenWidth-16);
         int h=MenuHeader+6+contextMenuItems.Count*MenuRow+contextMenuItems.Count(m=>m.Group)*MenuGap;
         int x=(int)contextMenuPos.X+9,y=(int)contextMenuPos.Y+7;
         if(x+w>Main.screenWidth-8)x=(int)contextMenuPos.X-w-9;

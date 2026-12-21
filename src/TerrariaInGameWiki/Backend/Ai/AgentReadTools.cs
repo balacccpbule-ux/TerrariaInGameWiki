@@ -3,7 +3,9 @@ namespace TerrariaInGameWiki;
 internal sealed partial class AgentWorkspace
 {
     private object Reference(WikiEntry? entry)=>entry==null?new {unavailable=true}:guard.Blocks(entry)?new {hidden=AgentSpoilers.Hidden}:
-        new {entry_id=entry.Id,title=entry.Title,kind=entry.Kind.ToString(),mod=guard.Safe(entry.SourceMod)};
+        new {entry_id=entry.Id,title=entry.Title,kind=entry.Kind.ToString(),mod=guard.Safe(entry.SourceMod),
+            original=entry.Names is {} names?guard.Safe(names.Original):null,translation_source=entry.Names?.Origin,
+            source=entry.Source.Origin.ToString()};
     private WikiEntry? Item(int id)=>host.Repo.ResolveLink(new(ItemId:id));
     private WikiEntry? Npc(int id)=>host.Repo.ResolveLink(new(NpcId:id));
     private object Recipe(WikiRecipe r)
@@ -33,6 +35,10 @@ internal sealed partial class AgentWorkspace
         if(sectionNotes.Length>0) output["wiki_notes"]=sectionNotes;
         if(e.RuntimeData?.Item is {} i)
         {
+            var raw=e.Names?.RawTips??i.Tooltip.ToArray();
+            output["game_tooltip"]=raw.Take(24).Select(s=>guard.Safe(s,384)).ToArray();
+            if(!i.Tooltip.SequenceEqual(raw))
+                output["translation_for_reference"]=i.Tooltip.Take(24).Select(s=>guard.Safe(s,384)).ToArray();
             output["stats"]=new{i.Damage,damage_type=guard.Safe(i.DamageType),i.Crit,i.UseTime,i.Knockback,i.Defense,i.Rarity,i.Value};
             if(section is "all" or "recipes")output["crafted_from"]=a.Page(i.CraftedFrom.Select(Recipe));
             if(section is "all" or "used_in")output["used_in"]=a.Page(i.UsedIn.Select(Recipe));

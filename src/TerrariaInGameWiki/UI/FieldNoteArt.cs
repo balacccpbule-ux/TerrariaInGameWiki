@@ -153,7 +153,7 @@ internal static class FieldNoteArt
         {
             Box(x-2,y-10,4,20,c);Box(x-9,y-2,18,4,c);Box(x-5,y-5,10,10,c);
         }
-        string T(string cn,string en)=>WikiL10n.T(cn,en);
+        string T(string cn,string en)=>WikiUi.T(cn,en);
 
         sb.Draw(px,new Rectangle(0,0,Main.screenWidth,Main.screenHeight),new Color(11,16,32)*0.58f);
         Card(7,10,642,484,9,new Color(18,12,26)*0.55f);

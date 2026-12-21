@@ -1,10 +1,11 @@
 namespace TerrariaInGameWiki;
 
-public sealed class PlannerService : IPlannerService
+public sealed partial class PlannerService : IPlannerService
 {
     public const float ColumnSpacing=230f;
     public const float RowSpacing=114f;
     internal int CardTier { get; set; }=2;
+    internal float LayoutAspect { get; set; }=2f;
     private readonly IWikiRepository repo;
     private readonly TodoService todos;
     private readonly WorldDocument<PlannerWorkspace> store;
@@ -43,7 +44,7 @@ public sealed class PlannerService : IPlannerService
     internal PlannerWorkspace Snapshot()=>new(ActiveBoardId,store.Value.Boards.Select(CopyBoard).ToList());
     internal PlannerService Fork(TodoService workingTodos,PlannerWorkspace snapshot)
     {
-        var fork=new PlannerService("",repo,workingTodos){CardTier=this.CardTier};fork.store.UseMemory(snapshot);fork.trackHistory=false;return fork;
+        var fork=new PlannerService("",repo,workingTodos){CardTier=this.CardTier,LayoutAspect=this.LayoutAspect};fork.store.UseMemory(snapshot);fork.trackHistory=false;return fork;
     }
     internal void Adopt(PlannerWorkspace workspace){store.Adopt(workspace);undoStack.Clear();redoStack.Clear();Revision++;}
     internal void EnsureWritable(string world)=>store.EnsureWritable(world);
@@ -60,11 +61,11 @@ public sealed class PlannerService : IPlannerService
     public PlannerBoard CurrentBoard=>CopyBoard(Board);
     internal (string Name,string[] Titles) ChatSummary(){var b=Board;return (b.Name,b.Nodes.Take(16).Select(n=>n.Title).ToArray());}
     public IReadOnlyList<PlannerBoard> Boards=>store.Value.Boards.Select(CopyBoard).ToArray();
-    private void Commit(PlannerWorkspace next,bool recordUndo=true)
+    private void Commit(PlannerWorkspace next,bool recordUndo=true,PreparedFile? prepared=null)
     {
         // All board edits replace their lists. Keep the prior version; public snapshots own defensive copies.
         var previous=recordUndo && trackHistory?store.Value:null;
-        store.Commit(next);
+        if(prepared==null)store.Commit(next);else store.PublishPrepared(next,prepared);
         if(previous!=null)
         {
             undoStack.Add(previous);
@@ -236,7 +237,7 @@ public sealed class PlannerService : IPlannerService
     public bool RelayoutBoardUniform(bool topDown=true,float originX=80f,float originY=80f)
     {
         var board=Board;
-        var offsets=PlannerLayout.Forest(board.Nodes,board.Edges,topDown,CardTier);
+        var offsets=PlannerLayout.Forest(board.Nodes,board.Edges,topDown,CardTier,LayoutAspect);
         var points=PlannerLayout.Place(offsets,[],topDown,originX,originY,automatic:true,CardTier);
         var positions=new Dictionary<string,(float X,float Y)>(points.Length);
         for(int i=0;i<points.Length;i++) positions.Add(board.Nodes[i].Id,points[i]);
@@ -431,7 +432,7 @@ public sealed class PlannerService : IPlannerService
                 throw new ArgumentException("导入连线包含无效端点、自环、重复边或未知样式。",nameof(edges));
             importedEdges.Add(new PlannerEdge(Guid.NewGuid().ToString("N"),from,to,edge.Label){Style=edge.Style});
         }
-        if(!explicitLayout) offsets=PlannerLayout.Forest(pasted,importedEdges,vertical,CardTier);
+        if(!explicitLayout) offsets=PlannerLayout.Forest(pasted,importedEdges,vertical,CardTier,LayoutAspect);
         var points=PlannerLayout.Place(offsets,board.Nodes,vertical,originX,originY,automatic:!explicitLayout,
             tier:CardTier,hasNotes:pasted.Any(n=>!string.IsNullOrWhiteSpace(n.Note)));
         for(int i=0;i<points.Length;i++)
@@ -474,7 +475,8 @@ public sealed class PlannerService : IPlannerService
     internal IReadOnlyList<PlannerNode> GenerateSelectedRecipeTree(int itemId,string key,int count=1) =>
         BuildRecipeTree(itemId,key,80f,80f,4,36,GoalEntities.Count(count));
 
-    private IReadOnlyList<PlannerNode> BuildRecipeTree(int targetItemId,string? key,float originX,float originY,int maxDepth,int maxNodes,int count=1)
+    private IReadOnlyList<PlannerNode> BuildRecipeTree(int targetItemId,string? key,float originX,float originY,int maxDepth,int maxNodes,int count=1,
+        RecipeBuild? build=null,string? signature=null,(float X,float Y)? position=null)
     {
         Finite(originX); Finite(originY);
         if(maxDepth<0 || maxNodes<0) throw new ArgumentOutOfRangeException(maxDepth<0?nameof(maxDepth):nameof(maxNodes));
@@ -484,10 +486,13 @@ public sealed class PlannerService : IPlannerService
         var tree=new List<Branch>{new(root,item,0,null)};
         if(key!=null)
         {
-            var bill=new RecipeTree(repo,item,RecipeRoute.Require(item,key),count);
+            var bill=BuildBill(repo,item,RecipeRoute.Require(item,key),count,build);
+            if(signature!=null && bill.Signature!=signature)
+                throw new InvalidOperationException("这条多级路线已变更，请重新核验。");
             tree.Clear();
             for(int i=0;i<bill.Nodes.Count;i++)
             {
+                if((i&63)==0)build?.Report(RecipeStep.Cards,i,bill.Nodes.Count);
                 var part=bill.Nodes[i];
                 var node=ItemNode(part.Item,part.Item.RuntimeData!.Item!.ItemId,part.Nominal) with {
                     MaterialRequirement=i==0?null:bill.Requirement(i),SelectedRecipe=part.Recipe==null?null:RecipeRoute.Key(part.Recipe),
@@ -515,10 +520,13 @@ public sealed class PlannerService : IPlannerService
             if(branch.Parent is {} parent)
                 edges.Add(new(Guid.NewGuid().ToString("N"),branch.Node.Id,parent.Node.Id,"原料"));
         }
-        var offsets=PlannerLayout.Forest(placed,edges,topDown:false,CardTier);
+        build?.Report(RecipeStep.Layout,placed.Count);
+        var offsets=PlannerLayout.Forest(placed,edges,topDown:false,CardTier,LayoutAspect);
         var points=PlannerLayout.Place(offsets,Board.Nodes,false,originX,originY,automatic:true,
             tier:CardTier,hasNotes:placed.Any(n=>!string.IsNullOrWhiteSpace(n.Note)));
-        for(int i=0;i<placed.Count;i++) placed[i]=placed[i] with {X=points[i].X,Y=points[i].Y};
+        float dx=position.HasValue?Finite(position.Value.X)-points[0].X:0;
+        float dy=position.HasValue?Finite(position.Value.Y)-points[0].Y:0;
+        for(int i=0;i<placed.Count;i++) placed[i]=placed[i] with {X=points[i].X+dx,Y=points[i].Y+dy};
         Save(Board with { Nodes=[..Board.Nodes,..placed],Edges=[..Board.Edges,..edges] });
         return placed;
     }
@@ -578,7 +586,7 @@ public sealed class PlannerService : IPlannerService
         return node.LinkTarget is {} link?repo.ResolveLink(link):null;
     }
 
-    internal (bool Expanded,int ChangedCount,string Message) ToggleNodeRecipeTree(string nodeId,int maxDepth=4,int maxNodes=36)
+    internal (bool Expanded,int ChangedCount,string Message) ToggleNodeRecipeTree(string nodeId,int maxDepth=int.MaxValue,int maxNodes=int.MaxValue,RecipeBuild? build=null)
     {
         var board=Board;
         var root=board.Nodes.Find(n=>n.Id==nodeId);
@@ -601,7 +609,7 @@ public sealed class PlannerService : IPlannerService
         var selected=root.SelectedRecipe==null?itemInfo.CraftedFrom[0]:RecipeRoute.Find(itemInfo,root.SelectedRecipe);
         if(selected==null)return (false,0,WikiL10n.T("所选配方已失效，请重新选择。","Selected recipe unavailable. Select a new recipe."));
         if(maxDepth<1 || maxNodes<1)return (false,0,WikiL10n.T("已达到展开上限。","Expansion limit reached."));
-        var bill=new RecipeTree(repo,entry,selected,Math.Max(1,root.Count));
+        var bill=BuildBill(repo,entry,selected,Math.Max(1,root.Count),build);
         if(bill.Nodes.Count<=1)
             return (false,0,WikiL10n.T($"「{root.Title}」没有前置合成材料。",$"\"{root.Title}\" has no ingredient steps."));
 
@@ -609,6 +617,7 @@ public sealed class PlannerService : IPlannerService
         int limit=Math.Min(bill.Nodes.Count-1,maxNodes)+1;
         for(int i=1;i<limit;i++)
         {
+            if((i&63)==0)build?.Report(RecipeStep.Cards,i,bill.Nodes.Count);
             var part=bill.Nodes[i];
             if(part.Depth>maxDepth || part.Parent<0 || part.Parent>=tree.Count) continue;
             var node=ItemNode(part.Item,part.Item.RuntimeData!.Item!.ItemId,part.Nominal) with {
@@ -642,7 +651,8 @@ public sealed class PlannerService : IPlannerService
             PlannerRoutes.Card Bounds(PlannerNode n)=>new(n.X,n.Y,cardWidth*n.Scale,cardHeight*n.Scale);
             topDown=PlannerRoutes.TopDown(Bounds(product),board.Nodes.Where(n=>siblings.Contains(n.Id)).Select(Bounds));
         }
-        var offsets=PlannerLayout.Forest(placed,edges,topDown,CardTier);
+        build?.Report(RecipeStep.Layout,placed.Count);
+        var offsets=PlannerLayout.Forest(placed,edges,topDown,CardTier,LayoutAspect);
         var points=PlannerLayout.ExpandAt(root,offsets,board.Nodes,topDown,CardTier);
         var addedNodes=new List<PlannerNode>(placed.Count-1);
         for(int i=1;i<placed.Count;i++)

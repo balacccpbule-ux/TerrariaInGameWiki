@@ -57,7 +57,7 @@ internal sealed class WikiTranslationDocument
         {
             if (Glossary.Count >= 40) return;
             var english = WikiLookupTitles.Candidates(item,false).FirstOrDefault(s => !Han(s) && s.Any(char.IsAsciiLetter));
-            var localized = Han(item.Title) ? item.Title : item.Aliases.FirstOrDefault(Han);
+            var localized = item.Names is {Chinese.Length:>0} fields?fields.Chinese:Han(item.Title)?item.Title:item.Aliases.FirstOrDefault(Han);
             var target = chinese ? localized : english;
             if (string.IsNullOrEmpty(target) || target.Length > 100) return;
             void Pair(string? key)
@@ -65,6 +65,7 @@ internal sealed class WikiTranslationDocument
                 if (key is { Length: > 0 and <= 100 } && key != target && Han(key) != chinese && Glossary.Count < 40)
                     Glossary.TryAdd(key,target);
             }
+            if(chinese)Pair(item.Names?.Original);
             Pair(chinese ? english : localized);
             Pair(label);
         }
@@ -108,7 +109,7 @@ internal sealed class WikiTranslationDocument
                 if (Glossary.ContainsKey(name)) break;
                 var match = repo.ResolveLink(new(ModFullName:entry.SourceMod + "/" + name.Replace(" ","")));
                 if (match == null || match.SourceMod != entry.SourceMod) continue;
-                if (Han(match.Title)) Add(match, name);
+                if (Han(match.Title)||match.Names?.Chinese.Length>0) Add(match, name);
                 else if (match.Title == name) Glossary.TryAdd(name, name);
                 break;
             }

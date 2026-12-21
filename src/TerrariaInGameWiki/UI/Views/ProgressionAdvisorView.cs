@@ -47,7 +47,7 @@ internal sealed partial class ProgressionAdvisorView : UIElement
         {
             Refresh(syncToCurrentStage: true);
             SoundEngine.PlaySound(SoundID.MenuTick);
-            onStatusMessage("已重新扫描当前世界进度。");
+            onStatusMessage(WikiUi.T("已重新扫描当前世界进度。","World progress updated."));
         });
         refreshButton.Left.Set(8f, 0f);
         refreshButton.Top.Set(8f, 0f);
@@ -149,7 +149,7 @@ internal sealed partial class ProgressionAdvisorView : UIElement
         {
             bool isCurrent = stageId == current;
             bool isPassed = (int)stageId < (int)current;
-            var row = new StageListItem(definition.Heading, isCurrent, isPassed, stageId == selectedStage, () =>
+            var row = new StageListItem(StageName(stageId), isCurrent, isPassed, stageId == selectedStage, () =>
             {
                 selection.Preview(stageId);
                 selectedStage = stageId;
@@ -175,13 +175,13 @@ internal sealed partial class ProgressionAdvisorView : UIElement
         StageRecommendation rec = facade.Progression.GetStageRecommendation(selectedStage, progress);
         ProgressionStageId current = progress?.CurrentStage ?? ProgressionStageId.PreBoss;
         string stageBadge = rec.Stage == current
-            ? "★ 当前存档所处阶段"
-            : ((int)rec.Stage < (int)current ? "✓ 已通过阶段" : "后续预览阶段");
+            ? WikiUi.T("★ 当前存档所处阶段","★ Current stage")
+            : ((int)rec.Stage < (int)current ? WikiUi.T("✓ 已通过阶段","✓ Completed") : WikiUi.T("后续预览阶段","Coming up"));
 
-        contentList.Add(new StageTitleBanner(rec.Heading, stageBadge, rec.Stage == current));
+        contentList.Add(new StageTitleBanner(StageName(rec.Stage), stageBadge, rec.Stage == current));
         bool showGear=progress?.IsWorldLoaded==true && rec.Stage==current && !Main.gameMenu && !Main.dedServ;
         if(showGear)AddLoadout(rec,GoalRow);
-        contentList.Add(new InlineFlowElement([new TextInline(rec.Summary)], onNavigateToWiki, 0.80f, VanillaWikiTheme.TextSecondary));
+        contentList.Add(new InlineFlowElement([new TextInline(GuideText.Show(rec.Summary))], onNavigateToWiki, 0.80f, VanillaWikiTheme.TextSecondary));
 
         StageGoalRow GoalRow(StageGoalItem goal) => new(goal,
             onWiki: () =>
@@ -210,9 +210,9 @@ internal sealed partial class ProgressionAdvisorView : UIElement
             if (rows.Count > 0)
                 contentList.Add(new CollapsibleSectionCard(heading, false, rows, ReflowContent));
         }
-        AddGoalSection(StageGoalKind.Progression, rec.Stage == ProgressionStageId.PreBoss ? "推进目标 · 按世界任选其一" : "推进目标");
-        AddGoalSection(StageGoalKind.Preparation, rec.Stage == ProgressionStageId.Endgame ? "长期制作目标" : "建议准备");
-        AddGoalSection(StageGoalKind.OptionalChallenge, rec.Stage == ProgressionStageId.Endgame ? "重复挑战" : "可选挑战");
+        AddGoalSection(StageGoalKind.Progression, rec.Stage == ProgressionStageId.PreBoss ? WikiUi.T("推进目标 · 按世界任选其一","Next goal · Choose for your world") : WikiUi.T("推进目标","Next goal"));
+        AddGoalSection(StageGoalKind.Preparation, rec.Stage == ProgressionStageId.Endgame ? WikiUi.T("长期制作目标","Long-term crafting") : WikiUi.T("建议准备","Preparation"));
+        AddGoalSection(StageGoalKind.OptionalChallenge, rec.Stage == ProgressionStageId.Endgame ? WikiUi.T("重复挑战","Repeatable") : WikiUi.T("可选挑战","Optional"));
 
         if(!showGear)
             contentList.Add(new ClassSwitcherBar(selectedClass,ChangeClass));
@@ -225,11 +225,11 @@ internal sealed partial class ProgressionAdvisorView : UIElement
 
         if (otherGuides.Count > 0)
         {
-            var inlines = new List<WikiInline> { new TextInline("延伸官方指南：", HexColor: "#FFE745") };
+            var inlines = new List<WikiInline> { new TextInline(WikiUi.T("延伸官方指南：","Official guide: "), HexColor: "#FFE745") };
             for (int i = 0; i < otherGuides.Count; i++)
             {
                 WikiLinkTarget link = otherGuides[i];
-                string rawLabel = facade.Repository.ResolveLink(link)?.Title ?? link.Title ?? "相关指南";
+                string rawLabel = facade.Repository.ResolveLink(link)?.Title ?? link.Title ?? WikiUi.T("相关指南","Related");
                 string label = rawLabel.StartsWith("wiki:", StringComparison.OrdinalIgnoreCase) ? rawLabel[5..] : rawLabel;
                 if (i > 0) inlines.Add(new TextInline("   "));
                 inlines.Add(new LinkInline(label, link));
@@ -238,7 +238,7 @@ internal sealed partial class ProgressionAdvisorView : UIElement
         }
 
         if (guideBlocks.Count > 0)
-            contentList.Add(new CollapsibleSectionCard("延伸攻略", false, guideBlocks, ReflowContent));
+            contentList.Add(new CollapsibleSectionCard(WikiUi.T("延伸攻略","Guides"), false, guideBlocks, ReflowContent));
 
         lastContentWidth = -1f;
         ReflowContent();
@@ -260,14 +260,31 @@ internal sealed partial class ProgressionAdvisorView : UIElement
         contentList.Recalculate();
     }
 
+    internal static string StageName(ProgressionStageId stage)
+    {
+        string en=stage switch
+        {
+            ProgressionStageId.PreBoss=>"Pre-boss",
+            ProgressionStageId.PreSkeletron=>"Pre-Skeletron",
+            ProgressionStageId.PreWallOfFlesh=>"Pre-Wall of Flesh",
+            ProgressionStageId.PreMechBosses=>"Pre-mechanical bosses",
+            ProgressionStageId.PrePlantera=>"Pre-Plantera",
+            ProgressionStageId.PreGolem=>"Pre-Golem",
+            ProgressionStageId.PreCultist=>"Pre-Cultist",
+            ProgressionStageId.PreMoonLord=>"Pre-Moon Lord",
+            _=>"Endgame"
+        };
+        return WikiUi.T(StageCatalog.Stages[stage].Heading,en);
+    }
+
     private static string GetRoleName(PlayerClassRole role) => role switch
     {
-        PlayerClassRole.Melee => "近战",
-        PlayerClassRole.Ranged => "远程",
-        PlayerClassRole.Magic => "魔法",
-        PlayerClassRole.Summoner => "召唤",
-        PlayerClassRole.Mixed => "混合",
-        _ => "职业"
+        PlayerClassRole.Melee => WikiUi.T("近战","Melee"),
+        PlayerClassRole.Ranged => WikiUi.T("远程","Ranged"),
+        PlayerClassRole.Magic => WikiUi.T("魔法","Magic"),
+        PlayerClassRole.Summoner => WikiUi.T("召唤","Summon"),
+        PlayerClassRole.Mixed => WikiUi.T("混合","Mixed"),
+        _ => WikiUi.T("职业","Class")
     };
 
     protected override void DrawSelf(SpriteBatch spriteBatch)
@@ -287,7 +304,7 @@ internal sealed partial class ProgressionAdvisorView : UIElement
         {
             Rectangle rect = GetDimensions().ToRectangle();
             VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, IsMouseHovering ? VanillaWikiTheme.ButtonHover : VanillaWikiTheme.ButtonBg, VanillaWikiTheme.WindowBorder);
-            VanillaWikiTheme.DrawCenteredButtonText(spriteBatch, "↻ 同步当前世界进度", rect, VanillaWikiTheme.AccentGold, 0.76f);
+            VanillaWikiTheme.DrawCenteredButtonText(spriteBatch, WikiUi.T("↻ 同步当前世界进度","↻ Sync world progress"), rect, VanillaWikiTheme.AccentGold, 0.76f);
         }
     }
 
@@ -335,11 +352,11 @@ internal sealed partial class ProgressionAdvisorView : UIElement
             currentRole = initialRole;
             (PlayerClassRole Role, string Label)[] roles =
             [
-                (PlayerClassRole.Melee, "近战"),
-                (PlayerClassRole.Ranged, "远程"),
-                (PlayerClassRole.Magic, "魔法"),
-                (PlayerClassRole.Summoner, "召唤"),
-                (PlayerClassRole.Mixed, "混合")
+                (PlayerClassRole.Melee, WikiUi.T("近战","Melee")),
+                (PlayerClassRole.Ranged, WikiUi.T("远程","Ranged")),
+                (PlayerClassRole.Magic, WikiUi.T("魔法","Magic")),
+                (PlayerClassRole.Summoner, WikiUi.T("召唤","Summon")),
+                (PlayerClassRole.Mixed, WikiUi.T("混合","Mixed"))
             ];
             foreach (var (role, label) in roles)
             {
@@ -384,7 +401,7 @@ internal sealed partial class ProgressionAdvisorView : UIElement
         {
             Rectangle rect = GetDimensions().ToRectangle();
             VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, VanillaWikiTheme.HeaderBg * 0.92f, VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder);
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, rect.Width<445?"职业":"切换职业装备：", new Vector2(rect.X + 10, rect.Y + 12), VanillaWikiTheme.AccentGold, 0.76f);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, rect.Width<445?WikiUi.T("职业","Class"):WikiUi.T("切换职业装备：","Class setup"), new Vector2(rect.X + 10, rect.Y + 12), VanillaWikiTheme.AccentGold, 0.76f);
         }
     }
 
@@ -413,13 +430,13 @@ internal sealed partial class ProgressionAdvisorView : UIElement
                 var els = new List<UIElement>(blocks.Count);
                 foreach (WikiBlock b in blocks)
                     els.Add(RichTextFlowRenderer.CreateBlockElement(b, onNavigate, onLayoutChanged));
-                currentCard = new CollapsibleSectionCard($"官方《{rec.Heading} · {GetRoleName(role)}》推荐装备表", false, els, onLayoutChanged);
+                currentCard = new CollapsibleSectionCard(WikiUi.Format("官方《{0} · {1}》推荐装备表","Class setup · {0} · {1}",StageName(rec.Stage),GetRoleName(role)), false, els, onLayoutChanged);
                 Append(currentCard);
             }
             else
             {
-                currentCard = new CollapsibleSectionCard($"官方《{rec.Heading} · {GetRoleName(role)}》推荐装备表", false,
-                    [new InlineFlowElement([new TextInline("该职业在此阶段暂无单独表格，请参考「混合」或其他职业。", HexColor: "#A4B3D6")], onNavigate, 0.78f)],
+                currentCard = new CollapsibleSectionCard(WikiUi.Format("官方《{0} · {1}》推荐装备表","Class setup · {0} · {1}",StageName(rec.Stage),GetRoleName(role)), false,
+                    [new InlineFlowElement([new TextInline(WikiUi.T("该职业在此阶段暂无单独表格，请参考「混合」或其他职业。","No setup at this stage. Try Mixed or another class."), HexColor: "#A4B3D6")], onNavigate, 0.78f)],
                     onLayoutChanged);
                 Append(currentCard);
             }
@@ -509,16 +526,16 @@ internal sealed partial class ProgressionAdvisorView : UIElement
             var inlines = new List<WikiInline>
             {
                 new TextInline(goal.Title, Bold: true, HexColor: goal.IsCompleted ? "#84E8A0" : "#FFE745"),
-                new TextInline(goal.IsCompleted ? "  [已达成 ✓]" : "")
+                new TextInline(goal.IsCompleted ? WikiUi.T("  [已达成 ✓]","  [Done ✓]") : "")
             };
             if (!string.IsNullOrWhiteSpace(goal.Description))
-                inlines.Add(new TextInline("\n" + goal.Description, HexColor: "#CED9F2"));
+                inlines.Add(new TextInline("\n" + GuideText.Show(goal.Description), HexColor: "#CED9F2"));
             descFlow = new InlineFlowElement(inlines, _ => { }, 0.76f);
             Append(descFlow);
 
-            wikiBtn = new MiniActionButton("词条", onWiki);
-            todoBtn = new MiniActionButton("+待办", onAddTodo);
-            planBtn = new MiniActionButton(recipe?"合成树":"+规划", onAddPlanner);
+            wikiBtn = new MiniActionButton(WikiUi.T("词条","Wiki"), onWiki);
+            todoBtn = new MiniActionButton(WikiUi.T("+待办","+ Task"), onAddTodo);
+            planBtn = new MiniActionButton(recipe?WikiUi.T("合成树","Crafting tree"):WikiUi.T("+规划","+ Plan"), onAddPlanner);
             Append(wikiBtn);
             Append(todoBtn);
             Append(planBtn);

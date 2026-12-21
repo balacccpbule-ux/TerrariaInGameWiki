@@ -143,7 +143,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
     internal void RestoreAgentTrail(AgentTrail value)
     {
         var restored=value.Nodes.Select(n=>{
-            var entry=facade?.Repository.GetById(n.EntryId)??throw new InvalidOperationException("探索词条已不可用。");
+            var entry=facade?.Repository.GetById(n.EntryId)??throw new InvalidOperationException(WikiUi.T("探索词条已不可用。","This entry is no longer available."));
             return new TrailNode{Key=n.Key,EntryId=n.EntryId,Title=n.Title,Icon=entry.PrimaryIcon,
                 ItemId=entry.RuntimeData?.Item?.ItemId,NpcId=entry.RuntimeData?.Npc?.NpcId,
                 ParentKey=n.ParentKey,X=n.X,Y=n.Y,Scale=n.Scale};
@@ -432,7 +432,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
         }
 
         TrailNode? root = nodes.FirstOrDefault(n => n.ParentKey is null) ?? nodes.FirstOrDefault();
-        string name = root is not null ? $"{root.Title} 路线" : "探索路线";
+        string name = root is not null ? $"{root.Title} 路线" : WikiUi.T("探索路线","Exploration trail");
         return new ExportSubgraph(name, importNodes, importEdges, offsets);
     }
 
@@ -624,7 +624,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
             if (rightPressed && inCanvas)
             {
                 pendingGhost = null;
-                onStatusMessage("已取消自由放置。");
+                onStatusMessage(WikiUi.T("已取消自由放置。","Placement cancelled."));
                 prevLeftDown = leftDown; prevRightDown = rightDown; return;
             }
             if (leftPressed && inCanvas)
@@ -650,8 +650,8 @@ internal sealed class ExplorationTrailSidebar : UIElement
                 string capturedKey = hitNode.Key;
                 string capturedEntryId = hitNode.EntryId;
                 string capturedTitle = hitNode.Title;
-                contextItems.Add(new ContextItem("📖 跳转查看词条", () => onJumpToEntry(new WikiLinkTarget(EntryId: capturedEntryId, Title: capturedTitle))));
-                contextItems.Add(new ContextItem("🗑 删除该节点 (Del)", () => RemoveNodeDisconnectChildren(capturedKey)));
+                contextItems.Add(new ContextItem(WikiUi.T("📖 跳转查看词条","📖 Open entry"), () => onJumpToEntry(new WikiLinkTarget(EntryId: capturedEntryId, Title: capturedTitle))));
+                contextItems.Add(new ContextItem(WikiUi.T("🗑 删除该节点 (Del)","🗑 Remove node (Del)"), () => RemoveNodeDisconnectChildren(capturedKey)));
                 contextPos = Main.MouseScreen;
                 contextOpen = true;
                 SoundEngine.PlaySound(SoundID.MenuTick);
@@ -743,9 +743,9 @@ internal sealed class ExplorationTrailSidebar : UIElement
         {
             Rectangle expandBtn = new(rect.X + 3, rect.Y + 6, Math.Max(18, rect.Width - 6), 26);
             DrawSmallBtn(spriteBatch, expandBtn, "◂", expandBtn.Contains(mouse));
-            uiClickRegions.Add(new ClickRegion(expandBtn, () => { collapsed = false; onLayoutChanged(); FitViewportToTree(); }, "展开右侧 2D 探索树"));
+            uiClickRegions.Add(new ClickRegion(expandBtn, () => { collapsed = false; onLayoutChanged(); FitViewportToTree(); }, WikiUi.T("展开右侧 2D 探索树","Show the exploration tree")));
 
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, "树", new Vector2(rect.X + 6, rect.Y + 44), VanillaWikiTheme.AccentGold, 0.74f);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("树","Tree"), new Vector2(rect.X + 6, rect.Y + 44), VanillaWikiTheme.AccentGold, 0.74f);
             VanillaWikiTheme.DrawBorderedText(spriteBatch, $"({nodes.Count})", new Vector2(rect.X + 3, rect.Y + 66), VanillaWikiTheme.TextMuted, 0.66f);
             HandleUiTooltips(rect, mouse);
             return;
@@ -754,21 +754,21 @@ internal sealed class ExplorationTrailSidebar : UIElement
         // Row 1 Header
         Rectangle header = new(rect.X + 2, rect.Y + 2, rect.Width - 4, (int)HeaderH);
         spriteBatch.Draw(px, header, VanillaWikiTheme.HeaderBg * VanillaWikiTheme.SurfaceAlpha);
-        VanillaWikiTheme.DrawBorderedText(spriteBatch, $"2D 探索树 ({nodes.Count})", new Vector2(rect.X + 8, rect.Y + 8), VanillaWikiTheme.AccentGold, 0.74f);
+        VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.Format("2D 探索树 ({0})","Tree ({0})",nodes.Count), new Vector2(rect.X + 8, rect.Y + 8), VanillaWikiTheme.AccentGold, 0.74f);
 
         Rectangle relayoutBtn = new(rect.Right - 94, rect.Y + 5, 64, 22);
-        DrawSmallBtn(spriteBatch, relayoutBtn, "均匀重排", relayoutBtn.Contains(mouse), enabled: nodes.Count > 0);
+        DrawSmallBtn(spriteBatch, relayoutBtn, WikiUi.T("均匀重排","Arrange"), relayoutBtn.Contains(mouse), enabled: nodes.Count > 0);
         if (nodes.Count > 0)
-            uiClickRegions.Add(new ClickRegion(relayoutBtn, () => RelayoutTreeUniform(fitViewport: true), "按防拥挤 2D 网格算法均匀重排当前树"));
+            uiClickRegions.Add(new ClickRegion(relayoutBtn, () => RelayoutTreeUniform(fitViewport: true), WikiUi.T("按防拥挤 2D 网格算法均匀重排当前树","Space nodes evenly on the grid")));
 
         Rectangle foldBtn = new(rect.Right - 26, rect.Y + 5, 22, 22);
         DrawSmallBtn(spriteBatch, foldBtn, "▸", foldBtn.Contains(mouse));
-        uiClickRegions.Add(new ClickRegion(foldBtn, () => { collapsed = true; onLayoutChanged(); }, "折叠右侧 2D 探索树"));
+        uiClickRegions.Add(new ClickRegion(foldBtn, () => { collapsed = true; onLayoutChanged(); }, WikiUi.T("折叠右侧 2D 探索树","Hide the exploration tree")));
 
         // Row 2 Size tier bar (框: 1 | 2 | 3) + Fit button
         Rectangle subBar = new(rect.X + 2, rect.Y + (int)HeaderH + 2, rect.Width - 4, (int)SubBarH);
         spriteBatch.Draw(px, subBar, VanillaWikiTheme.HeaderBg * 0.78f * VanillaWikiTheme.SurfaceAlpha);
-        VanillaWikiTheme.DrawBorderedText(spriteBatch, "框大小:", new Vector2(subBar.X + 8, subBar.Y + 5), VanillaWikiTheme.TextMuted, 0.68f);
+        VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("框大小:","Size"), new Vector2(subBar.X + 8, subBar.Y + 5), VanillaWikiTheme.TextMuted, 0.68f);
         for (int tier = 1; tier <= 3; tier++)
         {
             int captured = tier;
@@ -779,13 +779,13 @@ internal sealed class ExplorationTrailSidebar : UIElement
             {
                 sizeTier = captured;
                 onSizeTierChanged(captured);
-            }, $"切换探索树节点大小：第 {tier} 级"));
+            }, WikiUi.Format("切换探索树节点大小：第 {0} 级","Node size {0}",tier)));
         }
 
         Rectangle fitBtn = new(subBar.Right - 52, subBar.Y + 2, 46, 21);
-        DrawSmallBtn(spriteBatch, fitBtn, "居中", fitBtn.Contains(mouse), enabled: nodes.Count > 0);
+        DrawSmallBtn(spriteBatch, fitBtn, WikiUi.T("居中","Center"), fitBtn.Contains(mouse), enabled: nodes.Count > 0);
         if (nodes.Count > 0)
-            uiClickRegions.Add(new ClickRegion(fitBtn, FitViewportToTree, "居中显示整棵探索树"));
+            uiClickRegions.Add(new ClickRegion(fitBtn, FitViewportToTree, WikiUi.T("居中显示整棵探索树","Fit the whole tree")));
 
         // 2D Blueprint Canvas
         Rectangle canvas = GetCanvasRect();
@@ -858,7 +858,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
                     else
                     {
                         VanillaWikiTheme.DrawBorderedText(spriteBatch, Truncate(n.Title, availW, ts), new Vector2(tx, nr.Y + 6 * viewZoom), isActive ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, ts);
-                        string role = n.ParentKey is null ? "根节点" : "材料";
+                        string role = n.ParentKey is null ? WikiUi.T("根节点","Root") : WikiUi.T("材料","Material");
                         VanillaWikiTheme.DrawBorderedText(spriteBatch, role, new Vector2(tx, nr.Y + 25 * viewZoom), n.ParentKey is null ? VanillaWikiTheme.AccentGold * 0.85f : VanillaWikiTheme.TextMuted, ts * 0.84f);
                     }
                 }
@@ -890,8 +890,8 @@ internal sealed class ExplorationTrailSidebar : UIElement
             {
                 string[] hintParagraphs =
                 [
-                    "左键点配方材料：留在当前页，半透明自由放到这里（不重排）。",
-                    "WASD / 方向键移动选中并跳转，右键或 Delete 删除节点。"
+                    WikiUi.T("左键点配方材料：留在当前页，半透明自由放到这里（不重排）。","Click a recipe ingredient to place it here without leaving the page or moving other nodes."),
+                    WikiUi.T("WASD / 方向键移动选中并跳转，右键或 Delete 删除节点。","WASD or arrows to navigate. Right-click or Delete to remove.")
                 ];
                 float hy = canvas.Y + 14;
                 float hw = Math.Max(100f, canvas.Width - 22f);
@@ -922,15 +922,15 @@ internal sealed class ExplorationTrailSidebar : UIElement
         Rectangle pasteBtn = new(rect.X + 6, fy + 33, rect.Width - 62, 23);
         Rectangle clearBtn = new(pasteBtn.Right + 4, fy + 33, 46, 23);
 
-        DrawSmallBtn(spriteBatch, newBoardBtn, "+单开为新规划板", hasNodes && newBoardBtn.Contains(mouse), enabled: hasNodes);
-        DrawSmallBtn(spriteBatch, pasteBtn, "选位粘贴到规划板", hasNodes && pasteBtn.Contains(mouse), enabled: hasNodes);
-        DrawSmallBtn(spriteBatch, clearBtn, "清空", hasNodes && clearBtn.Contains(mouse), enabled: hasNodes);
+        DrawSmallBtn(spriteBatch, newBoardBtn, WikiUi.T("+单开为新规划板","+ New board"), hasNodes && newBoardBtn.Contains(mouse), enabled: hasNodes);
+        DrawSmallBtn(spriteBatch, pasteBtn, WikiUi.T("选位粘贴到规划板","Place on board"), hasNodes && pasteBtn.Contains(mouse), enabled: hasNodes);
+        DrawSmallBtn(spriteBatch, clearBtn, WikiUi.T("清空","Clear"), hasNodes && clearBtn.Contains(mouse), enabled: hasNodes);
 
         if (hasNodes)
         {
-            uiClickRegions.Add(new ClickRegion(newBoardBtn, () => onSaveAsNewBoard(BuildExportSubgraph()), "保留完整 2D 布局单开一个新规划板"));
-            uiClickRegions.Add(new ClickRegion(pasteBtn, () => onPasteToPlanner(BuildExportSubgraph()), "切换到规划板并选位粘贴整棵 2D 树"));
-            uiClickRegions.Add(new ClickRegion(clearBtn, ClearTrail, "清空当前探索树"));
+            uiClickRegions.Add(new ClickRegion(newBoardBtn, () => onSaveAsNewBoard(BuildExportSubgraph()), WikiUi.T("保留完整 2D 布局单开一个新规划板","Create a board with this layout")));
+            uiClickRegions.Add(new ClickRegion(pasteBtn, () => onPasteToPlanner(BuildExportSubgraph()), WikiUi.T("切换到规划板并选位粘贴整棵 2D 树","Switch to the planner and place the entire tree")));
+            uiClickRegions.Add(new ClickRegion(clearBtn, ClearTrail, WikiUi.T("清空当前探索树","Clear this tree")));
         }
 
         // Context menu on top

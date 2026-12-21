@@ -21,6 +21,14 @@ internal sealed class WorldDocument<T>(string directory,string suffix,Func<T> em
     private bool memory;
     internal void UseMemory(T state){memory=true;Value=state;}
     internal void Adopt(T state)=>Value=state;
+    internal string? PreparePath()=>memory?null:writable && path!=null?path:
+        throw new InvalidOperationException("当前世界的存档不可写。");
+    internal void PublishPrepared(T next,PreparedFile file)
+    {
+        if(PreparePath()!=file.Target)throw new InvalidOperationException("世界已切换。");
+        file.Publish();
+        Value=next;
+    }
     internal void EnsureWritable(string world)
     {
         if(!writable || path!=Path.Combine(directory,"Saves",WorldStorageKey.For(world)+"_"+suffix+".json"))

@@ -1,0 +1,67 @@
+Keybinds: {
+	ToggleWiki.DisplayName: "Wiki öffnen oder schließen"
+	QuickSearch.DisplayName: "Schnellsuche öffnen"
+	InspectUnderCursor.DisplayName: "Unter dem Mauszeiger prüfen"
+}
+
+Configs: {
+	WikiHotkeyConfig: {
+		DisplayName: "Tastenbelegung"
+		Shortcuts: {
+			Label: "Tastenkürzel"
+			Tooltip: "Anklicken und freie Taste drücken. Esc bricht ab."
+		}
+	}
+
+	WikiClientConfig: {
+		DisplayName: "Wiki-Einstellungen"
+
+		ShowTodoHud: {
+			Label: "Angeheftete Aufgaben anzeigen"
+			Tooltip: "Zeigt Aufgaben und Mengen beim Spielen in einer Ecke."
+		}
+
+		WikiBackgroundOpacity: {
+			Label: "Deckkraft des Wiki-Hintergrunds"
+			Tooltip: "0 transparent, 100 deckend. Text und Eingabe bleiben aktiv."
+		}
+		PlannerBackgroundOpacity: {
+			Label: "Deckkraft der Tafel"
+			Tooltip: "0 transparent, 100 deckend. Text und Eingabe bleiben aktiv."
+		}
+		TodoHudScale: {
+			Label: "Aufgabengröße"
+			Tooltip: "Größe angehefteter Aufgaben."
+		}
+
+		CombineWorldWorkstations: {
+			Label: "Lager mehrerer Basen verbinden"
+			Tooltip: "Im Einzelspieler Lager an Werkstätten aller Basen zählen. Standard ist die aktuelle Werkstatt."
+		}
+
+		AutoPauseInSingleplayer: {
+			Label: "Im Einzelspieler pausieren"
+			Tooltip: "Pausiert das Spiel bei geöffneter Wiki."
+		}
+
+		EnableOnlineFallback: {
+			Label: "Online-Ergänzungen"
+			Tooltip: "Fehlende Inhalte online abrufen."
+		}
+
+		ShowModContent: {
+			Label: "Mod-Inhalte anzeigen"
+			Tooltip: "Geladene Mods in der Suche anzeigen."
+		}
+
+		MaxHistoryEntries: {
+			Label: "Verlauf"
+			Tooltip: "Maximale Seitenzahl im Verlauf."
+		}
+
+		DefaultPanelScale: {
+			Label: "Fenstergröße"
+			Tooltip: "Startgröße des Wiki-Fensters."
+		}
+	}
+}

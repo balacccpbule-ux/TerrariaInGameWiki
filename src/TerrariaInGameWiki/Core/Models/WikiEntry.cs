@@ -18,6 +18,7 @@ public record WikiLinkTarget(string? EntryId = null, string? Title = null, int? 
 
 public sealed record WikiEntry
 {
+    [JsonIgnore] internal FieldNames? Names { get; init; }
     public required string Id { get; init; }
     public required string Title { get; init; }
     public string EnglishTitle { get; init; } = "";

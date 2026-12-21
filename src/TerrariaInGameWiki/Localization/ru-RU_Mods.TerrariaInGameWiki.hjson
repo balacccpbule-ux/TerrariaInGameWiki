@@ -1,0 +1,67 @@
+Keybinds: {
+	ToggleWiki.DisplayName: "Открыть или закрыть вики"
+	QuickSearch.DisplayName: "Открыть быстрый поиск"
+	InspectUnderCursor.DisplayName: "Изучить под курсором"
+}
+
+Configs: {
+	WikiHotkeyConfig: {
+		DisplayName: "Клавиши"
+		Shortcuts: {
+			Label: "Горячие клавиши"
+			Tooltip: "Нажмите и выберите свободную клавишу. Esc для отмены."
+		}
+	}
+
+	WikiClientConfig: {
+		DisplayName: "Настройки вики"
+
+		ShowTodoHud: {
+			Label: "Показывать закреплённые задачи"
+			Tooltip: "Показывает задачи и количество предметов в углу экрана."
+		}
+
+		WikiBackgroundOpacity: {
+			Label: "Непрозрачность фона вики"
+			Tooltip: "0 прозрачно, 100 непрозрачно. Управление остаётся доступным."
+		}
+		PlannerBackgroundOpacity: {
+			Label: "Непрозрачность доски"
+			Tooltip: "0 прозрачно, 100 непрозрачно. Управление остаётся доступным."
+		}
+		TodoHudScale: {
+			Label: "Масштаб задач"
+			Tooltip: "Размер закреплённых задач."
+		}
+
+		CombineWorldWorkstations: {
+			Label: "Объединить хранилища баз"
+			Tooltip: "В одиночной игре учитывать запасы у мастерских всех баз. По умолчанию только текущая."
+		}
+
+		AutoPauseInSingleplayer: {
+			Label: "Пауза в одиночной игре"
+			Tooltip: "При открытии вики игра приостанавливается."
+		}
+
+		EnableOnlineFallback: {
+			Label: "Данные из сети"
+			Tooltip: "Разрешить дополнение статей из сети."
+		}
+
+		ShowModContent: {
+			Label: "Содержимое модов"
+			Tooltip: "Включить загруженные моды в поиск."
+		}
+
+		MaxHistoryEntries: {
+			Label: "История"
+			Tooltip: "Число страниц в истории."
+		}
+
+		DefaultPanelScale: {
+			Label: "Масштаб панели"
+			Tooltip: "Начальный масштаб вики."
+		}
+	}
+}

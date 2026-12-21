@@ -28,7 +28,7 @@ internal sealed class PortableChat(AiChatMode mode)
         if(string.IsNullOrWhiteSpace(text) || !AdventureChat.Settings.AiEnabled || AdventureChat.Facade is not {} facade)return false;
         Reset();
         var ai=facade.ChatService.ForMode(mode);service=ai;
-        var source=new CancellationTokenSource();request=source;PendingOptions=options;Question=displayText??text;Status=WikiL10n.T("正在查询…","Querying...");Revision++;
+        var source=new CancellationTokenSource();request=source;PendingOptions=options;Question=displayText??text;Status=WikiUi.T("正在查询…","Querying...");Revision++;
         _=Run();return true;
         async Task Run()
         {
@@ -36,10 +36,10 @@ internal sealed class PortableChat(AiChatMode mode)
             try
             {
                 var result=await ai.AskWithOptions(AdventureChat.Settings,text,mode,options,null,source.Token).ConfigureAwait(false);
-                status=result.Success?"AI 已回复":result.ErrorMessage??"请求未完成。";
+                status=result.Success?WikiUi.T("AI 已回复","AI replied"):result.ErrorMessage??WikiUi.T("请求未完成。","Request incomplete.");
             }
-            catch(OperationCanceledException){status="请求已取消。";}
-            catch(Exception){status="本轮请求未完成，请检查 AI 配置。";}
+            catch(OperationCanceledException){status=WikiUi.T("请求已取消。","Cancelled.");}
+            catch(Exception){status=WikiUi.T("本轮请求未完成，请检查 AI 配置。","Request failed. Check AI settings.");}
             AdventureChat.Post(()=>{
                 if(ReferenceEquals(request,source)){request=null;Question=null;PendingOptions=null;Status=status;Session=ai.ViewSession();Revision++;}
                 source.Dispose();
@@ -55,7 +55,7 @@ internal sealed class PortableChat(AiChatMode mode)
     internal void Apply(AiPlanProposal plan,bool board,bool todos)
     {
         if(service==null)return;
-        var result=service.ApplyProposal(plan,board,todos);Status=result.ErrorMessage??"方案已应用。";
+        var result=service.ApplyProposal(plan,board,todos);Status=result.ErrorMessage??WikiUi.T("方案已应用。","Plan applied.");
         Session=service.ViewSession();Revision++;
     }
 }

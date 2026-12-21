@@ -1,0 +1,67 @@
+Keybinds: {
+	ToggleWiki.DisplayName: "Otwórz lub zamknij wiki"
+	QuickSearch.DisplayName: "Otwórz szybkie wyszukiwanie"
+	InspectUnderCursor.DisplayName: "Sprawdź pod kursorem"
+}
+
+Configs: {
+	WikiHotkeyConfig: {
+		DisplayName: "Skróty"
+		Shortcuts: {
+			Label: "Skróty klawiszowe"
+			Tooltip: "Kliknij i naciśnij wolny klawisz. Esc anuluje."
+		}
+	}
+
+	WikiClientConfig: {
+		DisplayName: "Ustawienia wiki"
+
+		ShowTodoHud: {
+			Label: "Pokaż przypięte zadania"
+			Tooltip: "Pokazuje zadania i liczbę przedmiotów w rogu ekranu."
+		}
+
+		WikiBackgroundOpacity: {
+			Label: "Krycie tła wiki"
+			Tooltip: "0 przezroczyste, 100 nieprzezroczyste. Sterowanie nadal działa."
+		}
+		PlannerBackgroundOpacity: {
+			Label: "Krycie tablicy"
+			Tooltip: "0 przezroczyste, 100 nieprzezroczyste. Sterowanie nadal działa."
+		}
+		TodoHudScale: {
+			Label: "Skala zadań"
+			Tooltip: "Rozmiar przypiętych zadań."
+		}
+
+		CombineWorldWorkstations: {
+			Label: "Połącz magazyny baz"
+			Tooltip: "W trybie solo łączy zapasy przy warsztatach wszystkich baz. Domyślnie tylko obecny warsztat."
+		}
+
+		AutoPauseInSingleplayer: {
+			Label: "Pauza w grze solo"
+			Tooltip: "Wstrzymuje grę po otwarciu wiki."
+		}
+
+		EnableOnlineFallback: {
+			Label: "Dane z sieci"
+			Tooltip: "Pozwala uzupełniać dane z sieci."
+		}
+
+		ShowModContent: {
+			Label: "Pokaż zawartość modów"
+			Tooltip: "Uwzględnia wczytane mody w wynikach."
+		}
+
+		MaxHistoryEntries: {
+			Label: "Historia"
+			Tooltip: "Maksymalna liczba stron w historii."
+		}
+
+		DefaultPanelScale: {
+			Label: "Skala panelu"
+			Tooltip: "Początkowa skala wiki."
+		}
+	}
+}

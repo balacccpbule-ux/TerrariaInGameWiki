@@ -29,20 +29,20 @@ internal static class AdventureChat
     internal static string? PendingQuestion=>inFlight;
     internal static DateTimeOffset ShowUntil {get;private set;}
     private static long lastTool;
-    private static string toolLabel="正在查询百科…";
+    private static string toolLabel=WikiUi.T("正在查询百科…","Checking wiki…");
     internal static string Status=>Stage switch {
-        AiActivityStage.CapturingContext=>"分析存档态势…",AiActivityStage.CompactingMemory=>"整理冒险记忆…",
+        AiActivityStage.CapturingContext=>WikiUi.T("分析存档态势…","Reading world progress…"),AiActivityStage.CompactingMemory=>WikiUi.T("整理冒险记忆…","Organizing memories…"),
         AiActivityStage.UsingTool=>toolLabel,
-        AiActivityStage.Parsing=>"解析规划…",AiActivityStage.Thinking when lastTool!=0 && Stopwatch.GetElapsedTime(lastTool).TotalSeconds<0.7=>toolLabel,
+        AiActivityStage.Parsing=>WikiUi.T("解析规划…","Reading plan…"),AiActivityStage.Thinking when lastTool!=0 && Stopwatch.GetElapsedTime(lastTool).TotalSeconds<0.7=>toolLabel,
         AiActivityStage.Thinking=>$"思考规划中（{clock.Elapsed.TotalSeconds:F1}s）",
-        _=>Working?"准备请求…":Notice};
+        _=>Working?WikiUi.T("准备请求…","Preparing request…"):Notice};
     internal static void Bind(WikiFacade facade)
     {
         if(Facade!=null)Facade.AiPlanner.ToolProgress-=OnTool;
         Facade=facade;facade.AiPlanner.ToolProgress+=OnTool;
         try{Settings=facade.AiPlanner.LoadSettings();Refresh();}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
-        {Notice="AI 配置或会话无法读取。";Revision++;}
+        {Notice=WikiUi.T("AI 配置或会话无法读取。","Cannot read settings or chat history.");Revision++;}
     }
     private static void OnTool(AiActivityProgress p){if(Working){Stage=p.Stage;toolLabel=p.DetailLabel;lastTool=Stopwatch.GetTimestamp();}}
     internal static void AgentAction(string id,bool? confirm)
@@ -110,16 +110,16 @@ internal static class AdventureChat
             try
             {
                 if(compact)
-                    result=await ai.CompactActiveSessionAsync(Settings,progress,cts.Token).ConfigureAwait(false)?"记忆已整理":"暂无可整理的早期对话，或本轮未能压缩。";
+                    result=await ai.CompactActiveSessionAsync(Settings,progress,cts.Token).ConfigureAwait(false)?WikiUi.T("记忆已整理","Memory updated"):WikiUi.T("暂无可整理的早期对话，或本轮未能压缩。","No older messages to summarize or summary unavailable.");
                 else
                 {
                     var turn=await (regenerate?ai.RegenerateAsync(Settings,mode,progress,cts.Token):
                         ai.AskWithOptions(Settings,text,mode,options,progress,cts.Token)).ConfigureAwait(false);
-                    result=turn.Success?"AI 已回复":turn.ErrorMessage??"请求未完成。";
+                    result=turn.Success?WikiUi.T("AI 已回复","AI replied"):turn.ErrorMessage??WikiUi.T("请求未完成。","Request incomplete.");
                 }
             }
-            catch(OperationCanceledException){result="请求已中断。";}
-            catch(Exception){result="本轮请求未完成，请检查本地配置或会话。";}
+            catch(OperationCanceledException){result=WikiUi.T("请求已中断。","Request interrupted.");}
+            catch(Exception){result=WikiUi.T("本轮请求未完成，请检查本地配置或会话。","Request failed. Check your settings and chat.");}
             pending.Enqueue(()=>{
                 if(seq==generation){cancellation=null;inFlight=null;PendingOptions=null;regenerating=false;Stage=AiActivityStage.Idle;
                     clock.Stop();Notice=result;ShowUntil=DateTimeOffset.UtcNow.AddSeconds(5);Refresh();}
@@ -139,13 +139,13 @@ internal static class AdventureChat
     internal static void Test(AiPlannerSettings settings)
     {
         if(Facade is null)return;
-        var ai=Facade.AiPlanner; Notify("正在测试连接…");
+        var ai=Facade.AiPlanner; Notify(WikiUi.T("正在测试连接…","Testing connection…"));
         _=Run();
         async Task Run()
         {
             string text;
             try{var r=await ai.TestConnectionAsync(settings).ConfigureAwait(false);text=r.Message+"（"+r.ElapsedMilliseconds+" ms）";}
-            catch(Exception){text="连接测试失败。";}
+            catch(Exception){text=WikiUi.T("连接测试失败。","Connection failed.");}
             pending.Enqueue(()=>Notify(text));
         }
     }

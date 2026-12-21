@@ -86,7 +86,8 @@ internal sealed class RuntimeDataProvider(RecipeIndex recipes,Action<string> war
                 recipes.ShimmerFrom.GetValueOrDefault(id) ?? [],recipes.ShimmerTo.TryGetValue(id,out var target)?target:null,
                 drops.ByItem.GetValueOrDefault(id) ?? [])
             {
-                Category=Classify(item),
+                Category=Classify(item),Accessory=item.accessory,Armor=item.headSlot>=0||item.bodySlot>=0||item.legSlot>=0,
+                Station=item.createTile>=TileID.Dirt && recipes.StationIds.Contains(item.createTile),
                 OpenedFrom=drops.OpenedFrom.GetValueOrDefault(id) ?? [],
                 ContainsLoot=drops.ContainsLoot.GetValueOrDefault(id) ?? [],
                 SoldBy=soldBy.GetValueOrDefault(id) ?? []

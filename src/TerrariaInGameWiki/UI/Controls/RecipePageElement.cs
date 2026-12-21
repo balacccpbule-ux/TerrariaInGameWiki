@@ -21,8 +21,8 @@ internal sealed class RecipePageElement : UIElement, IReflowableElement
         page = Math.Clamp(initialIndex,0,recipes.Count-1) / PageSize;
         this.makeRow = makeRow;
         this.onLayoutChanged = onLayoutChanged;
-        previous = new AdventureButton("上一页", () => SelectPage(page - 1));
-        next = new AdventureButton("下一页", () => SelectPage(page + 1));
+        previous = new AdventureButton(WikiUi.T("上一页","Previous page"), () => SelectPage(page - 1));
+        next = new AdventureButton(WikiUi.T("下一页","Next page"), () => SelectPage(page + 1));
         RebuildRows();
     }
 

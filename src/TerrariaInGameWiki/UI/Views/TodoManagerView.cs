@@ -52,24 +52,24 @@ internal sealed class TodoManagerView : UIElement
     {
         newTaskInput = new VanillaSearchInput
         {
-            Placeholder = "输入自定义任务（如：修建肉山跑道 / 刷日食），回车添加..."
+            Placeholder = WikiUi.T("输入自定义任务（如：修建肉山跑道 / 刷日食），回车添加...","Type a task and press Enter...")
         };
         newTaskInput.Left.Set(12f, 0f);
         newTaskInput.Top.Set(10f, 0f);
         newTaskInput.OnSubmitted += _ => SubmitNewTask();
         Append(newTaskInput);
 
-        addButton = new SimpleBarButton("+ 添加任务", SubmitNewTask);
+        addButton = new SimpleBarButton(WikiUi.T("+ 添加任务","+ Task"), SubmitNewTask);
         addButton.Top.Set(10f, 0f);
         addButton.Width.Set(96f, 0f);
         addButton.Height.Set(34f, 0f);
         Append(addButton);
 
-        hideDoneButton = new SimpleBarButton("隐藏已完成", () =>
+        hideDoneButton = new SimpleBarButton(WikiUi.T("隐藏已完成","Hide done"), () =>
         {
             hideCompleted = !hideCompleted;
             hideDoneButton.Highlighted = hideCompleted;
-            hideDoneButton.Label = hideCompleted ? "显示已完成" : "隐藏已完成";
+            hideDoneButton.Label = hideCompleted ? WikiUi.T("显示已完成","Show done") : WikiUi.T("隐藏已完成","Hide done");
             RebuildTasks();
             SoundEngine.PlaySound(SoundID.MenuTick);
         });
@@ -89,7 +89,7 @@ internal sealed class TodoManagerView : UIElement
             else
                 facade.Todos.AddCustomTask(hit.Title, "", new WikiLinkTarget(EntryId: hit.EntryId), hit.PrimaryIcon, pinToHud: true);
             SoundEngine.PlaySound(SoundID.MenuTick);
-            onStatusMessage($"已从当前时期推荐加入边角待办：{hit.Title}");
+            onStatusMessage(WikiUi.Format("已从当前时期推荐加入边角待办：{0}","Pinned from stage suggestions: {0}",hit.Title));
         });
         stageQuickStrip.Left.Set(12f, 0f);
         stageQuickStrip.Top.Set(50f, 0f);
@@ -216,7 +216,7 @@ internal sealed class TodoManagerView : UIElement
         string text = newTaskInput.Text.Trim();
         if (string.IsNullOrEmpty(text))
         {
-            OpenGoalPicker("+ 智能添加待办任务（关联推荐 / 自动补全）", null, sel =>
+            OpenGoalPicker(WikiUi.T("+ 智能添加待办任务（关联推荐 / 自动补全）","+ Add a task with suggestions"), null, sel =>
             {
                 if (sel.NpcId is int npcId)
                     facade.Todos.AddBossTask(npcId, pinToHud: true);
@@ -224,7 +224,7 @@ internal sealed class TodoManagerView : UIElement
                     facade.Todos.AddItemTask(itemId, sel.Count, expandRecipeIngredients: false, pinToHud: true);
                 else
                     facade.Todos.AddCustomTask(sel.Title, "", sel.Entry is not null ? new WikiLinkTarget(EntryId: sel.Entry.Id) : null, sel.Entry?.PrimaryIcon, pinToHud: true);
-                onStatusMessage($"已添加待办并置顶到 HUD：{sel.Title}{(sel.Count > 1 ? $" ×{sel.Count}" : "")}");
+                onStatusMessage(WikiUi.T($"已添加待办并置顶到 HUD：{sel.Title}{(sel.Count > 1 ? $" ×{sel.Count}" : "")}",$"Task pinned: {sel.Title}{(sel.Count > 1 ? $" ×{sel.Count}" : "")}"));
             });
             return;
         }
@@ -245,7 +245,7 @@ internal sealed class TodoManagerView : UIElement
             facade.Todos.AddCustomTask(text, pinToHud: true);
         }
 
-        onStatusMessage($"已添加待办并置顶到边角 HUD：{text}");
+        onStatusMessage(WikiUi.Format("已添加待办并置顶到边角 HUD：{0}","Task pinned: {0}",text));
         newTaskInput.SetText("", notify: false);
         SoundEngine.PlaySound(SoundID.MenuTick);
     }
@@ -274,10 +274,10 @@ internal sealed class TodoManagerView : UIElement
                 {
                     WikiEntry? ctx = parentSub is not null ? ResolveGoalEntry(parentSub) : ResolveGoalEntry(captured);
                     string parentLabel = parentSub is not null ? parentSub.Title : captured.Title;
-                    OpenGoalPicker($"为「{parentLabel}」添加子项（智能推荐 / 补全）", ctx, sel =>
+                    OpenGoalPicker(WikiUi.Format("为「{0}」添加子项（智能推荐 / 补全）","Add a subtask to {0}",parentLabel), ctx, sel =>
                     {
                         facade.Todos.AddNestedSubTask(captured.Id, parentSub?.Id, sel.Title, sel.ItemId, sel.Count, sel.NpcId);
-                        onStatusMessage($"已为「{parentLabel}」添加子项：{sel.Title}{(sel.Count > 1 ? $" ×{sel.Count}" : "")}");
+                        onStatusMessage(WikiUi.T($"已为「{parentLabel}」添加子项：{sel.Title}{(sel.Count > 1 ? $" ×{sel.Count}" : "")}",$"Added to {parentLabel}: {sel.Title}{(sel.Count > 1 ? $" ×{sel.Count}" : "")}"));
                     }, parentSub is null ? captured.SelectedRecipe : parentSub.SelectedRecipe);
                 },
                 onConvertToPlanner: onConvertToPlanner is not null ? () => onConvertToPlanner(captured) : null,
@@ -289,10 +289,10 @@ internal sealed class TodoManagerView : UIElement
             var empty = new VanillaCalloutElement(
                 new CalloutBlock(
                     CalloutKind.Tip,
-                    "还没有待办任务",
+                    WikiUi.T("还没有待办任务","No tasks yet"),
                     [new ParagraphBlock([
-                        new TextInline("你可以在上方输入自定义任务，或者在任意百科词条页点击「+ 待办 / + 追踪配方」，也能从「时期推荐」或「规划板」一键送入这里。\n"),
-                        new TextInline("提示：材料进度按背包+猪猪+保险箱+护卫熔炉+虚空袋实时盘点（防反复丢弃误判），达标仅亮绿提示，永远由你手动勾选完成。魔法存储等工作区库存可在时期推荐查看。", HexColor: "#A4B3D6")
+                        new TextInline(WikiUi.T("你可以在上方输入自定义任务，或者在任意百科词条页点击「+ 待办 / + 追踪配方」，也能从「时期推荐」或「规划板」一键送入这里。\n","Type a task above, track a recipe from the wiki or add goals from the planner or guide.\n")),
+                        new TextInline(WikiUi.T("提示：材料进度按背包+猪猪+保险箱+护卫熔炉+虚空袋实时盘点（防反复丢弃误判），达标仅亮绿提示，永远由你手动勾选完成。魔法存储等工作区库存可在时期推荐查看。","Inventory includes your backpack and personal storage. Green means ready. Check tasks off manually. See the guide for workshop and Magic Storage counts."), HexColor: "#A4B3D6")
                     ])]),
                 onNavigateToWiki,
                 ReflowTasks);
@@ -340,7 +340,7 @@ internal sealed class TodoManagerView : UIElement
             this.service = service;
             this.onNavigate = onNavigate;
 
-            checkBtn = new SimpleBarButton(task.IsCompleted ? "✓" : "待", () =>
+            checkBtn = new SimpleBarButton(task.IsCompleted ? "✓" : WikiUi.T("待","To do"), () =>
             {
                 service.ToggleTaskCompleted(task.Id);
                 SoundEngine.PlaySound(SoundID.MenuTick);
@@ -357,20 +357,20 @@ internal sealed class TodoManagerView : UIElement
                 Append(iconSlot);
             }
 
-            pinBtn = new SimpleBarButton(task.PinnedToHud ? "📌HUD" : WikiL10n.T("置顶", "Pin"), () =>
+            pinBtn = new SimpleBarButton(task.PinnedToHud ? "📌HUD" : WikiUi.T("置顶", "Pin"), () =>
             {
                 bool next = !task.PinnedToHud;
                 service.SetPinned(task.Id, next);
                 SoundEngine.PlaySound(SoundID.MenuTick);
                 onMessage(next
-                    ? WikiL10n.T($"已置顶到边角 HUD：{task.Title}", $"Pinned to HUD: {task.Title}")
-                    : WikiL10n.T($"已取消 HUD 置顶：{task.Title}", $"Unpinned from HUD: {task.Title}"));
+                    ? WikiUi.T($"已置顶到边角 HUD：{task.Title}", $"Pinned to HUD: {task.Title}")
+                    : WikiUi.T($"已取消 HUD 置顶：{task.Title}", $"Unpinned from HUD: {task.Title}"));
             }) { Highlighted = task.PinnedToHud };
             Append(pinBtn);
 
             if (WikiMultiplayerSync.CanOfferShare)
             {
-                syncBtn = new SimpleBarButton(WikiL10n.T("⇄同步", "⇄Sync"), () =>
+                syncBtn = new SimpleBarButton(WikiUi.T("⇄同步", "⇄Sync"), () =>
                 {
                     string result = WikiMultiplayerSync.BroadcastTodo(task);
                     SoundEngine.PlaySound(SoundID.MenuTick);
@@ -381,7 +381,7 @@ internal sealed class TodoManagerView : UIElement
 
             if (onConvertToPlanner is not null)
             {
-                toPlannerBtn = new SimpleBarButton(WikiL10n.T("↗规划", "↗Plan"), () =>
+                toPlannerBtn = new SimpleBarButton(WikiUi.T("↗规划", "↗Plan"), () =>
                 {
                     SoundEngine.PlaySound(SoundID.MenuTick);
                     onConvertToPlanner();
@@ -391,7 +391,7 @@ internal sealed class TodoManagerView : UIElement
 
             upBtn = new SimpleBarButton("↑", () => { service.MoveTask(task.Id, -1); SoundEngine.PlaySound(SoundID.MenuTick); });
             downBtn = new SimpleBarButton("↓", () => { service.MoveTask(task.Id, 1); SoundEngine.PlaySound(SoundID.MenuTick); });
-            addSubBtn = new SimpleBarButton(WikiL10n.T("+子项", "+Sub"), () => onStartAddSubTask(null));
+            addSubBtn = new SimpleBarButton(WikiUi.T("+子项", "+Sub"), () => onStartAddSubTask(null));
             delBtn = new SimpleBarButton("×", () => { service.RemoveTask(task.Id); SoundEngine.PlaySound(SoundID.MenuTick); });
             Append(upBtn);
             Append(downBtn);
@@ -440,7 +440,7 @@ internal sealed class TodoManagerView : UIElement
             pinBtn.Width.Set(54f, 0f); pinBtn.Height.Set(24f, 0f); rx -= 54f; pinBtn.Left.Set(rx, 0f); pinBtn.Top.Set(10f, 0f);
 
             float titleX=iconSlot!=null?96:60;
-            titleLines=AdventureLayout.Wrap(task.Title+(task.IsCompleted?"（已完成）":""),Math.Max(50,rx-titleX-5),0.84f);
+            titleLines=AdventureLayout.Wrap(task.Title+(task.IsCompleted?WikiUi.T("（已完成）","(Done)"):""),Math.Max(50,rx-titleX-5),0.84f);
             float headerH=46+Math.Max(0,titleLines.Length-1)*23;
             float y=headerH;
             float subW = Math.Max(140f, availableWidth - 46f);
@@ -488,18 +488,18 @@ internal sealed class TodoManagerView : UIElement
         }
         private static string BuildProgressLabel(TodoGoal goal, TodoProgressState prog)
         {
-            if (prog.RecipeUnavailable) return "所选配方已失效，请在词条中重新选择";
+            if (prog.RecipeUnavailable) return WikiUi.T("所选配方已失效，请在词条中重新选择","Recipe unavailable. Select another in the wiki.");
             if(prog.UnconfirmedLabel is {} unknown)return unknown;
-            if (goal.MaterialRequirement != null && prog.RequiredCount==0) return "上级材料已满足";
-            if (goal.MaterialRequirement != null) return $"分配到的材料：{prog.OwnedCount}/{prog.RequiredCount}";
-            if (goal.SelectedRecipe != null) return $"所选配方 · 成品库存 {prog.OwnedCount}/{prog.RequiredCount}";
+            if (goal.MaterialRequirement != null && prog.RequiredCount==0) return WikiUi.T("上级材料已满足","Parent fulfilled");
+            if (goal.MaterialRequirement != null) return WikiUi.Format("分配到的材料：{0}/{1}","Materials allocated: {0}/{1}",prog.OwnedCount,prog.RequiredCount);
+            if (goal.SelectedRecipe != null) return WikiUi.Format("所选配方 · 成品库存 {0}/{1}","Selected recipe · Product stock {0}/{1}",prog.OwnedCount,prog.RequiredCount);
             if (goal.TargetNpcId.HasValue)
-                return prog.BossDefeated ? "世界已击败 ✓（可手动勾选完成）" : "等待击败 Boss";
+                return prog.BossDefeated ? WikiUi.T("世界已击败 ✓（可手动勾选完成）","Boss defeated ✓ Check off manually") : WikiUi.T("等待击败 Boss","Defeat the boss");
             if (goal.TargetItemId.HasValue || !string.IsNullOrEmpty(goal.TargetModItemFullName))
             {
                 return prog.IsReady
-                    ? $"背包与随身仓：{prog.OwnedCount} / {prog.RequiredCount}（已凑齐 ✓，请手动勾选）"
-                    : $"背包与随身仓：{prog.OwnedCount} / {prog.RequiredCount}";
+                    ? WikiUi.Format("背包与随身仓：{0} / {1}（已凑齐 ✓，请手动勾选）","Personal inventory: {0} / {1} (ready ✓ check off manually)",prog.OwnedCount,prog.RequiredCount)
+                    : WikiUi.Format("背包与随身仓：{0} / {1}","Personal inventory: {0} / {1}",prog.OwnedCount,prog.RequiredCount);
             }
             return goal is TodoTask t && !string.IsNullOrWhiteSpace(t.Note) ? t.Note : "";
         }
@@ -524,7 +524,7 @@ internal sealed class TodoManagerView : UIElement
             this.service = service;
 
             if(hasChildren){fold=new SimpleBarButton(sub.IsCollapsed?"+":"-",()=>service.ToggleSubTaskCollapsed(taskId,sub.Id));Append(fold);}
-            checkBtn = new SimpleBarButton(sub.IsCompleted ? "✓" : "待", () =>
+            checkBtn = new SimpleBarButton(sub.IsCompleted ? "✓" : WikiUi.T("待","To do"), () =>
             {
                 service.ToggleSubTaskCompleted(taskId, sub.Id);
                 SoundEngine.PlaySound(SoundID.MenuTick);
@@ -541,7 +541,7 @@ internal sealed class TodoManagerView : UIElement
                 Append(iconSlot);
             }
 
-            addChildBtn = new SimpleBarButton("+子", onAddChild);
+            addChildBtn = new SimpleBarButton(WikiUi.T("+子","+ Sub"), onAddChild);
             Append(addChildBtn);
 
             delBtn = new SimpleBarButton("×", () =>
@@ -587,7 +587,7 @@ internal sealed class TodoManagerView : UIElement
             if (sub.TargetItemId.HasValue || !string.IsNullOrEmpty(sub.TargetModItemFullName))
             {
                 string tag = prog.IsReady ? $"  [{prog.OwnedCount}/{prog.RequiredCount} ✓]" : $"  [{prog.OwnedCount}/{prog.RequiredCount}]";
-                line += prog.RecipeUnavailable ? "配方已失效" : prog.UnconfirmedLabel??(prog.RequiredCount==0?"上级已满足":tag);
+                line += prog.RecipeUnavailable ? WikiUi.T("配方已失效","Recipe unavailable") : prog.UnconfirmedLabel??(prog.RequiredCount==0?WikiUi.T("上级已满足","Parent fulfilled"):tag);
                 if (!sub.IsCompleted && prog.IsReady)
                     textCol = new Color(118, 240, 156);
             }
@@ -641,7 +641,7 @@ internal sealed class TodoManagerView : UIElement
             chipZones.Clear();
             Rectangle rect = GetDimensions().ToRectangle();
             VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, VanillaWikiTheme.HeaderBg * 0.85f, VanillaWikiTheme.WindowBorder);
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, "★ 当前时期快加：", new Vector2(rect.X + 8, rect.Y + 7), VanillaWikiTheme.AccentGold, 0.72f);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("★ 当前时期快加：","★ Quick add"), new Vector2(rect.X + 8, rect.Y + 7), VanillaWikiTheme.AccentGold, 0.72f);
 
             int x = rect.X + 124;
             Point mouse = Main.MouseScreen.ToPoint();
@@ -659,7 +659,7 @@ internal sealed class TodoManagerView : UIElement
                     VanillaWikiTheme.DrawNativeIcon(spriteBatch, hit.PrimaryIcon, new Rectangle(chip.X + 3, chip.Y + 3, 18, 18), drawSlotFrame: false);
                 VanillaWikiTheme.DrawBorderedText(spriteBatch, label, new Vector2(chip.X + 23, chip.Y + 4), hover ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, 0.68f);
                 if (hover)
-                    WikiHover.Offer(this,hit.PrimaryIcon, $"一键将「{hit.Title}」加入边角待办 HUD");
+                    WikiHover.Offer(this,hit.PrimaryIcon, WikiUi.Format("一键将「{0}」加入边角待办 HUD","Pin {0} to the task HUD",hit.Title));
                 x += w + 5;
             }
         }

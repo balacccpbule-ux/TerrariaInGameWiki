@@ -99,12 +99,58 @@ internal static class PlannerRoutes
                 if(trace==null || trace.Contains(tap.Edge.Id))Direct(lines,tap.Edge,tap.Card,parent);
                 taps.RemoveAt(i);
             }
-            if(taps.Count>0) Family(lines,parent,taps,vertical,trace);
+            if(taps.Count==0)continue;
+            if(!vertical && ColumnRails(lines,parent,taps,cards,trace))continue;
+            Family(lines,parent,taps,vertical,trace);
         }
         if(trace==null)foreach(var e in extra) Secondary(lines,e,cards);
         else foreach(var s in original!)
             if(s.Secondary && trace.Contains(s.Edge.Id))lines.Add(s);
         return lines;
+    }
+
+    // A column may contain entire subtrees. Put its bus next to the inputs,
+    // never halfway through the preceding column's subtree. Use geometry rather
+    // than persisted layout metadata so paste, reload and tracing agree.
+    private static bool ColumnRails(List<Stroke> lines,Card parent,List<Tap> taps,
+        IReadOnlyDictionary<string,Card> cards,IReadOnlySet<string>? trace)
+    {
+        if(taps.Count<2 || taps.All(t=>t.Card.X==taps[0].Card.X))return false;
+        var columns=taps.GroupBy(t=>t.Card.X).OrderByDescending(g=>g.Key)
+            .Select(g=>(Left:g.Key, Right:g.Max(t=>t.Card.Right), Taps:g)).ToArray();
+        float limit=parent.X;
+        foreach(var col in columns)
+        {
+            if(col.Right>=limit)return false;
+            limit=col.Left;
+        }
+        float Bus(float right)=>right+Math.Min(17,(parent.X-right)/2);
+        float far=Bus(columns[^1].Right);
+        // Older leaf grids and manually edited boards may have no such aisle.
+        if(cards.Values.Any(c=>c.X<parent.X && c.Right>far && c.Y<=parent.CY && c.Foot>=parent.CY))
+            return false;
+
+        float end=parent.X;
+        PlannerEdge? arrow=null;
+        foreach(var col in columns)
+        {
+            float bus=Bus(col.Right),lo=parent.CY,hi=lo;
+            PlannerEdge? edge=null;
+            foreach(var tap in col.Taps)
+            {
+                if(trace!=null && !trace.Contains(tap.Edge.Id))continue;
+                edge??=tap.Edge;
+                lo=Math.Min(lo,tap.Card.CY);hi=Math.Max(hi,tap.Card.CY);
+                lines.Add(new(new(tap.Card.Right,tap.Card.CY),new(bus,tap.Card.CY),tap.Edge));
+            }
+            if(edge==null)continue;
+            var join=new Vector2(bus,parent.CY);
+            if(lo<parent.CY)lines.Add(new(new(bus,lo),join,edge,Trunk:true));
+            if(hi>parent.CY)lines.Add(new(new(bus,hi),join,edge,Trunk:true));
+            arrow??=edge;end=bus;
+        }
+        if(arrow!=null)lines.Add(new(new(end,parent.CY),new(parent.X,parent.CY),arrow,Arrow:true,Trunk:true));
+        return true;
     }
 
     private static void Family(List<Stroke> lines,Card parent,List<Tap> taps,bool vertical,IReadOnlySet<string>? trace)

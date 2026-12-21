@@ -69,7 +69,7 @@ internal sealed class SmartGoalPickerOverlay : UIElement
 
         searchInput = new VanillaSearchInput
         {
-            Placeholder = "搜索物品/Boss（支持拼音首字母如 tlr）或输入自定义名称..."
+            Placeholder = WikiUi.T("搜索物品/Boss（支持拼音首字母如 tlr）或输入自定义名称...","Find an item or boss, or enter a custom name...")
         };
         searchInput.Left.Set(12f, 0f);
         searchInput.Top.Set(38f, 0f);
@@ -125,33 +125,33 @@ internal sealed class SmartGoalPickerOverlay : UIElement
                 if (recipe != null)
                 {
                     foreach (Ingredient ing in recipe.Ingredients.Take(6))
-                        TryAddEntry(facade.Repository.ResolveLink(new WikiLinkTarget(ItemId: ing.ItemId)), "材料", ing.Stack);
+                        TryAddEntry(facade.Repository.ResolveLink(new WikiLinkTarget(ItemId: ing.ItemId)), WikiUi.T("材料","Material"), ing.Stack);
                     foreach (int tileId in recipe.Stations.Take(2))
-                        TryAddEntry(facade.Repository.ResolveLink(new WikiLinkTarget(TileId: tileId)), "制作站", 1);
+                        TryAddEntry(facade.Repository.ResolveLink(new WikiLinkTarget(TileId: tileId)), WikiUi.T("制作站","Station"), 1);
                 }
                 // 2. Top upgrade products (UsedIn)
                 int beforeProducts = recommended.Count;
                 foreach (var product in RecipeProduct.Group(item.UsedIn))
                 {
-                    TryAddEntry(facade.Repository.ResolveLink(new WikiLinkTarget(ItemId: product.ResultId)), "上位", 1);
+                    TryAddEntry(facade.Repository.ResolveLink(new WikiLinkTarget(ItemId: product.ResultId)), WikiUi.T("上位","Used in"), 1);
                     if (recommended.Count - beforeProducts == 3)
                         break;
                 }
                 // 3. Top drop sources
                 foreach (WikiDrop drop in item.DroppedBy.Take(2))
-                    TryAddEntry(facade.Repository.ResolveLink(new WikiLinkTarget(NpcId: drop.NpcId)), "掉落源", 1);
+                    TryAddEntry(facade.Repository.ResolveLink(new WikiLinkTarget(NpcId: drop.NpcId)), WikiUi.T("掉落源","Dropped by"), 1);
             }
             else if (parent.RuntimeData?.Npc is { } npc)
             {
                 // 1. Primary drops of this Boss/NPC
-                foreach (WikiDrop drop in npc.Drops.Where(d => d.Rate >= 0.01f && !d.Conditions.Contains("全局掉落")).Take(5))
-                    TryAddEntry(facade.Repository.ResolveLink(new WikiLinkTarget(ItemId: drop.ItemId)), "掉落", Math.Max(1, drop.Min));
+                foreach (WikiDrop drop in npc.Drops.Where(d => d.Rate >= 0.01f && !d.Conditions.Contains(WikiUi.T("全局掉落","Global drops"))).Take(5))
+                    TryAddEntry(facade.Repository.ResolveLink(new WikiLinkTarget(ItemId: drop.ItemId)), WikiUi.T("掉落","Drops"), Math.Max(1, drop.Min));
                 // 2. Current stage recommended weapons/items to prepare for this Boss
                 foreach (SearchHit h in facade.GetCurrentStageRecommendations(6))
                 {
                     if (recommended.Count >= 9) break;
                     if (h.Kind == WikiEntryKind.Item)
-                        TryAddEntry(facade.Repository.GetById(h.EntryId), "备战", 1);
+                        TryAddEntry(facade.Repository.GetById(h.EntryId), WikiUi.T("备战","Prepare"), 1);
                 }
             }
         }
@@ -162,7 +162,7 @@ internal sealed class SmartGoalPickerOverlay : UIElement
             foreach (SearchHit h in facade.GetCurrentStageRecommendations(8))
             {
                 if (recommended.Count >= 8) break;
-                TryAddEntry(facade.Repository.GetById(h.EntryId), "时期推荐", 1);
+                TryAddEntry(facade.Repository.GetById(h.EntryId), WikiUi.T("时期推荐","Tier Guide"), 1);
             }
         }
     }
@@ -313,17 +313,17 @@ internal sealed class SmartGoalPickerOverlay : UIElement
 
         Rectangle closeRect = new(rect.Right - 28, rect.Y + 5, 22, 22);
         DrawBtn(spriteBatch, closeRect, "×", closeRect.Contains(mouse), false);
-        clickZones.Add((closeRect, onClose, null, "关闭 (Esc)"));
+        clickZones.Add((closeRect, onClose, null, WikiUi.T("关闭 (Esc)","Close (Esc)")));
 
         // Section label
         int listTop = rect.Y + 76;
         int maxRows = RowsThatFit(rect);
         int maxStart = Math.Max(0, results.Count - maxRows);
         firstVisible = Math.Clamp(firstVisible, Math.Max(0, highlightIndex - maxRows + 1), Math.Min(highlightIndex, maxStart));
-        string sectionLabel = string.IsNullOrWhiteSpace(searchInput.Text) ? "关联推荐" : "搜索联想";
+        string sectionLabel = string.IsNullOrWhiteSpace(searchInput.Text) ? WikiUi.T("关联推荐","Related") : WikiUi.T("搜索联想","Suggestions");
         if (results.Count > maxRows)
             sectionLabel += $"  {firstVisible + 1}–{firstVisible + maxRows} / {results.Count} · 滚轮翻看";
-        sectionLabel += "  · Tab 补全 · 回车确认";
+        sectionLabel += WikiUi.T("  · Tab 补全 · 回车确认","  · Tab completes · Enter confirms");
         VanillaWikiTheme.DrawBorderedText(spriteBatch, sectionLabel, new Vector2(rect.X + 14, listTop), VanillaWikiTheme.TextMuted, 0.68f);
 
         // Candidate list
@@ -364,7 +364,7 @@ internal sealed class SmartGoalPickerOverlay : UIElement
                     ConfirmCurrent();
                 else
                     SelectCandidate(captured, fillSearchBox: true);
-            }, cand.Entry.PrimaryIcon, isSel ? "再次点击立即添加" : $"点击选中「{cand.Title}」（并自动补全名称）"));
+            }, cand.Entry.PrimaryIcon, isSel ? WikiUi.T("再次点击立即添加","Click again to add") : $"点击选中「{cand.Title}」（并自动补全名称）"));
 
             rowY += RowHeight;
         }
@@ -383,7 +383,7 @@ internal sealed class SmartGoalPickerOverlay : UIElement
         {
             int qx = rect.X + 12;
             int qy = barY + 9;
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, "数量:", new Vector2(qx, qy + 4), VanillaWikiTheme.TextSecondary, 0.74f);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("数量:","Amount"), new Vector2(qx, qy + 4), VanillaWikiTheme.TextSecondary, 0.74f);
             qx += 42;
 
             Rectangle m10 = new(qx, qy, 32, 26); qx += 35;
@@ -399,10 +399,10 @@ internal sealed class SmartGoalPickerOverlay : UIElement
             DrawBtn(spriteBatch, p1, "+", p1.Contains(mouse), false);
             DrawBtn(spriteBatch, p10, "+10", p10.Contains(mouse), false);
 
-            clickZones.Add((m10, () => { quantity = Math.Max(1, quantity - 10); SoundEngine.PlaySound(SoundID.MenuTick); }, null, "减少 10 个"));
-            clickZones.Add((m1, () => { quantity = Math.Max(1, quantity - 1); SoundEngine.PlaySound(SoundID.MenuTick); }, null, "减少 1 个"));
-            clickZones.Add((p1, () => { quantity = Math.Min(9999, quantity + 1); SoundEngine.PlaySound(SoundID.MenuTick); }, null, "增加 1 个"));
-            clickZones.Add((p10, () => { quantity = Math.Min(9999, quantity + 10); SoundEngine.PlaySound(SoundID.MenuTick); }, null, "增加 10 个"));
+            clickZones.Add((m10, () => { quantity = Math.Max(1, quantity - 10); SoundEngine.PlaySound(SoundID.MenuTick); }, null, WikiUi.T("减少 10 个","Remove 10")));
+            clickZones.Add((m1, () => { quantity = Math.Max(1, quantity - 1); SoundEngine.PlaySound(SoundID.MenuTick); }, null, WikiUi.T("减少 1 个","Remove 1")));
+            clickZones.Add((p1, () => { quantity = Math.Min(9999, quantity + 1); SoundEngine.PlaySound(SoundID.MenuTick); }, null, WikiUi.T("增加 1 个","Add 1")));
+            clickZones.Add((p10, () => { quantity = Math.Min(9999, quantity + 10); SoundEngine.PlaySound(SoundID.MenuTick); }, null, WikiUi.T("增加 10 个","Add 10")));
         }
         else if (selectedCandidate is not null)
         {
@@ -410,8 +410,8 @@ internal sealed class SmartGoalPickerOverlay : UIElement
         }
 
         Rectangle confirmRect = new(rect.Right - 106, barY + 9, 94, 26);
-        DrawBtn(spriteBatch, confirmRect, "✓ 确认添加", confirmRect.Contains(mouse), true);
-        clickZones.Add((confirmRect, ConfirmCurrent, null, "确认添加 (Enter)"));
+        DrawBtn(spriteBatch, confirmRect, WikiUi.T("✓ 确认添加","✓ Add"), confirmRect.Contains(mouse), true);
+        clickZones.Add((confirmRect, ConfirmCurrent, null, WikiUi.T("确认添加 (Enter)","Add (Enter)")));
 
         // Offer hover tooltip
         for (int i = clickZones.Count - 1; i >= 0; i--)

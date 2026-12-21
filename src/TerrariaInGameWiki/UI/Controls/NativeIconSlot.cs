@@ -21,10 +21,10 @@ internal sealed class NativeIconSlot : UIElement
     {
         var scope=CoverageProvider?.Invoke()??ChestCoverage.Complete;
         string label=$"{StockLabel}：{owned} / 需要 {need}";
-        if(scope!=ChestCoverage.Complete)return label+"（"+(owned>=need?"已核实齐备，":"")+KnownMaterialCounts.Label(scope)+"）";
-        return label+(owned>=need?"（✓ 已齐备）":$"（还缺 {need-owned}）");
+        if(scope!=ChestCoverage.Complete)return label+"（"+(owned>=need?WikiUi.T("已核实齐备，","Stock verified, "):"")+KnownMaterialCounts.Label(scope)+"）";
+        return label+(owned>=need?WikiUi.T("（✓ 已齐备）"," (✓ Owned)"):$"（还缺 {need-owned}）");
     }
-    public string StockLabel {get;set;}="个人与工作区库存";
+    public string StockLabel {get;set;}=WikiUi.T("个人与工作区库存","Personal and workshop inventory");
     public Func<int>? OwnedCountProvider { get; set; }
     public Action? OnActivated { get; set; }
     public Action? OnRightActivated { get; set; }

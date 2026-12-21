@@ -1,0 +1,67 @@
+Keybinds: {
+	ToggleWiki.DisplayName: "Ouvrir ou fermer le wiki"
+	QuickSearch.DisplayName: "Ouvrir la recherche rapide"
+	InspectUnderCursor.DisplayName: "Examiner sous le curseur"
+}
+
+Configs: {
+	WikiHotkeyConfig: {
+		DisplayName: "Raccourcis"
+		Shortcuts: {
+			Label: "Raccourcis clavier"
+			Tooltip: "Clique puis appuie sur une touche libre. Échap annule."
+		}
+	}
+
+	WikiClientConfig: {
+		DisplayName: "Options du wiki"
+
+		ShowTodoHud: {
+			Label: "Afficher les tâches épinglées"
+			Tooltip: "Affiche les tâches et quantités dans un coin du jeu."
+		}
+
+		WikiBackgroundOpacity: {
+			Label: "Opacité du fond du wiki"
+			Tooltip: "0 transparent, 100 opaque. Les commandes restent actives."
+		}
+		PlannerBackgroundOpacity: {
+			Label: "Opacité du tableau"
+			Tooltip: "0 transparent, 100 opaque. Les commandes restent actives."
+		}
+		TodoHudScale: {
+			Label: "Taille des tâches"
+			Tooltip: "Taille des tâches épinglées."
+		}
+
+		CombineWorldWorkstations: {
+			Label: "Regrouper les réserves des bases"
+			Tooltip: "En solo, inclut les stocks des ateliers de toutes les bases. Par défaut, seul l'atelier actuel compte."
+		}
+
+		AutoPauseInSingleplayer: {
+			Label: "Pause en solo"
+			Tooltip: "Met le jeu en pause quand le wiki est ouvert."
+		}
+
+		EnableOnlineFallback: {
+			Label: "Complément en ligne"
+			Tooltip: "Autorise la recherche de contenu en ligne."
+		}
+
+		ShowModContent: {
+			Label: "Afficher les contenus des mods"
+			Tooltip: "Inclut les mods chargés dans les résultats."
+		}
+
+		MaxHistoryEntries: {
+			Label: "Historique"
+			Tooltip: "Nombre maximal de pages de l'historique."
+		}
+
+		DefaultPanelScale: {
+			Label: "Échelle du panneau"
+			Tooltip: "Échelle initiale du wiki."
+		}
+	}
+}

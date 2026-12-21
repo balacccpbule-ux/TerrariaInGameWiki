@@ -1,0 +1,67 @@
+Keybinds: {
+	ToggleWiki.DisplayName: "Apri o chiudi la wiki"
+	QuickSearch.DisplayName: "Apri ricerca rapida"
+	InspectUnderCursor.DisplayName: "Esamina sotto il puntatore"
+}
+
+Configs: {
+	WikiHotkeyConfig: {
+		DisplayName: "Comandi"
+		Shortcuts: {
+			Label: "Tasti rapidi"
+			Tooltip: "Fai clic e premi un tasto libero. Esc annulla."
+		}
+	}
+
+	WikiClientConfig: {
+		DisplayName: "Preferenze wiki"
+
+		ShowTodoHud: {
+			Label: "Mostra attività fissate"
+			Tooltip: "Mostra attività e quantità in un angolo durante la partita."
+		}
+
+		WikiBackgroundOpacity: {
+			Label: "Opacità sfondo wiki"
+			Tooltip: "0 trasparente, 100 opaco. I comandi restano attivi."
+		}
+		PlannerBackgroundOpacity: {
+			Label: "Opacità lavagna"
+			Tooltip: "0 trasparente, 100 opaco. I comandi restano attivi."
+		}
+		TodoHudScale: {
+			Label: "Scala attività"
+			Tooltip: "Dimensione delle attività fissate."
+		}
+
+		CombineWorldWorkstations: {
+			Label: "Unisci depositi delle basi"
+			Tooltip: "In singolo include i depositi presso tutte le basi. Di norma solo il laboratorio attuale."
+		}
+
+		AutoPauseInSingleplayer: {
+			Label: "Pausa in singolo"
+			Tooltip: "Mette in pausa il gioco quando la wiki è aperta."
+		}
+
+		EnableOnlineFallback: {
+			Label: "Integrazione online"
+			Tooltip: "Consente la ricerca online di dati mancanti."
+		}
+
+		ShowModContent: {
+			Label: "Mostra contenuti delle mod"
+			Tooltip: "Include le mod attive nei risultati."
+		}
+
+		MaxHistoryEntries: {
+			Label: "Cronologia"
+			Tooltip: "Numero massimo di pagine in cronologia."
+		}
+
+		DefaultPanelScale: {
+			Label: "Scala pannello"
+			Tooltip: "Scala iniziale della wiki."
+		}
+	}
+}

@@ -22,7 +22,7 @@ public static class PlannerLayout
         return points;
     }
 
-    internal static (double X,double Y)[] Forest(IReadOnlyList<PlannerNode> nodes,IReadOnlyList<PlannerEdge> edges,bool topDown,int tier=2)
+    internal static (double X,double Y)[] Forest(IReadOnlyList<PlannerNode> nodes,IReadOnlyList<PlannerEdge> edges,bool topDown,int tier=2,float aspect=2)
     {
         var (cardWidth,cardHeight,stepX,stepY)=Metrics(tier);
         float scale=nodes.Count==0 ? 1f : nodes.Max(n=>n.Scale);
@@ -30,7 +30,8 @@ public static class PlannerLayout
         bool hasNotes=nodes.Any(n=>!string.IsNullOrWhiteSpace(n.Note));
         float extraY=hasNotes ? NoteReserve : 12f;
         return Offsets(nodes.Select(n=>n.Id).ToArray(),edges.Where(e=>e.Style==PlannerEdgeStyle.Arrow).Select(e=>(e.FromNodeId,e.ToNodeId)),
-            width,height,width+(stepX-cardWidth),height+(stepY-cardHeight)+extraY,topDown);
+            width,height,width+(stepX-cardWidth),height+(stepY-cardHeight)+extraY,topDown,
+            hasNotes?NoteReserve:0,aspect,nodes,cardHeight);
     }
 
     // The anchor belongs to an existing board. Only the new block can move.
@@ -68,7 +69,8 @@ public static class PlannerLayout
     }
 
     private static (double X,double Y)[] Offsets(IReadOnlyList<string> keys,IEnumerable<(string FromKey,string ToKey)> edges,
-        float width,float height,float spacingX,float spacingY,bool topDown)
+        float width,float height,float spacingX,float spacingY,bool topDown,
+        float note=0,float aspect=2,IReadOnlyList<PlannerNode>? nodes=null,float baseHeight=0)
     {
         if(!float.IsFinite(width) || width<=0 || !float.IsFinite(height) || height<=0 ||
            !float.IsFinite(spacingX) || spacingX<width || !float.IsFinite(spacingY) || spacingY<height)
@@ -97,11 +99,12 @@ public static class PlannerLayout
 
         // First eligible stored Arrow wins. A second parent or a cycle is ignored only
         // for geometry; the board still owns the complete original edge list.
+        bool isForest=true;
         foreach(var (from,to) in edges)
         {
-            if(!indices.TryGetValue(from,out int child) || !indices.TryGetValue(to,out int parent) || hasParent[child]) continue;
+            if(!indices.TryGetValue(from,out int child) || !indices.TryGetValue(to,out int parent))continue;
             int childComponent=Component(child),parentComponent=Component(parent);
-            if(childComponent==parentComponent) continue;
+            if(hasParent[child] || childComponent==parentComponent){isForest=false;continue;}
             components[childComponent]=parentComponent;
             hasParent[child]=true;
             children[parent].Add(child);
@@ -189,6 +192,9 @@ public static class PlannerLayout
             if(!float.IsFinite((float)offsets[i].X) || !float.IsFinite((float)offsets[i].Y))
                 throw new ArgumentException("节点坐标超出单精度画布范围。");
         }
+        if(isForest && !topDown && count>=12 && spacingX>width && spacingY>height+note)
+            return PlannerColumns.Balance(offsets,children,order,roots,Pitch(spacingX,width,count),sy,
+                width,height,note,aspect,nodes,baseHeight);
         return offsets;
     }
 

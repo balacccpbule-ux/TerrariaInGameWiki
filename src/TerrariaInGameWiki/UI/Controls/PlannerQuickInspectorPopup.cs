@@ -69,7 +69,7 @@ internal sealed class PlannerQuickInspectorPopup : UIElement
         this.onStatusMessage = onStatusMessage;
         this.onClose = onClose;
 
-        openFullBtn = new MiniBtn("↗ 百科", "在百科中打开该词条", () =>
+        openFullBtn = new MiniBtn(WikiUi.T("↗ 百科","↗ Wiki"), WikiUi.T("在百科中打开该词条","Open this entry in the wiki"), () =>
         {
             WikiLinkTarget? target = previewEntry is not null
                 ? new WikiLinkTarget(EntryId: previewEntry.Id, Title: previewEntry.Title)
@@ -82,14 +82,14 @@ internal sealed class PlannerQuickInspectorPopup : UIElement
         openFullBtn.Height.Set(22f, 0f);
         Append(openFullBtn);
 
-        closeBtn = new MiniBtn("×", "关闭浮窗 (Esc)", onClose);
+        closeBtn = new MiniBtn("×", WikiUi.T("关闭浮窗 (Esc)","Close (Esc)"), onClose);
         closeBtn.Top.Set(4f, 0f);
         closeBtn.Width.Set(22f, 0f);
         closeBtn.Height.Set(22f, 0f);
         Append(closeBtn);
 
         // Live auto-saving title & note inputs
-        titleInput = new VanillaSearchInput { Placeholder = "节点标题（实时自动保存）..." };
+        titleInput = new VanillaSearchInput { Placeholder = WikiUi.T("节点标题（实时自动保存）...","Node title (auto-save)...") };
         titleInput.SetText(node.Title, notify: false);
         titleInput.Left.Set(52f, 0f);
         titleInput.Top.Set(HeaderH + 6f, 0f);
@@ -102,7 +102,7 @@ internal sealed class PlannerQuickInspectorPopup : UIElement
         };
         Append(titleInput);
 
-        noteInput = new VanillaSearchInput { Placeholder = "绑定便签备注（留空不显示，实时自动保存）..." };
+        noteInput = new VanillaSearchInput { Placeholder = WikiUi.T("绑定便签备注（留空不显示，实时自动保存）...","Note (auto-save, blank to hide)...") };
         noteInput.SetText(node.Note, notify: false);
         noteInput.Left.Set(52f, 0f);
         noteInput.Top.Set(HeaderH + 40f, 0f);
@@ -114,23 +114,23 @@ internal sealed class PlannerQuickInspectorPopup : UIElement
         Append(noteInput);
 
         float rowY = HeaderH + 76f;
-        statusPendingBtn = new MiniBtn("○未开始", "设为未开始", () => SetStatus(PlannerNodeStatus.Pending));
+        statusPendingBtn = new MiniBtn(WikiUi.T("○未开始","○ To do"), WikiUi.T("设为未开始","Mark as pending"), () => SetStatus(PlannerNodeStatus.Pending));
         statusPendingBtn.Left.Set(10f, 0f); statusPendingBtn.Top.Set(rowY, 0f); statusPendingBtn.Width.Set(64f, 0f); statusPendingBtn.Height.Set(24f, 0f);
         Append(statusPendingBtn);
 
-        statusProgressBtn = new MiniBtn("●进行中", "设为进行中", () => SetStatus(PlannerNodeStatus.InProgress));
+        statusProgressBtn = new MiniBtn(WikiUi.T("●进行中","● Active"), WikiUi.T("设为进行中","Mark as active"), () => SetStatus(PlannerNodeStatus.InProgress));
         statusProgressBtn.Left.Set(78f, 0f); statusProgressBtn.Top.Set(rowY, 0f); statusProgressBtn.Width.Set(64f, 0f); statusProgressBtn.Height.Set(24f, 0f);
         Append(statusProgressBtn);
 
-        statusDoneBtn = new MiniBtn("✓已完成", "标记完成（联动完成子任务）", () => SetStatus(PlannerNodeStatus.Done));
+        statusDoneBtn = new MiniBtn(WikiUi.T("✓已完成","✓ Done"), WikiUi.T("标记完成（联动完成子任务）","Finish this task and its subtasks"), () => SetStatus(PlannerNodeStatus.Done));
         statusDoneBtn.Left.Set(146f, 0f); statusDoneBtn.Top.Set(rowY, 0f); statusDoneBtn.Width.Set(64f, 0f); statusDoneBtn.Height.Set(24f, 0f);
         Append(statusDoneBtn);
 
-        scaleDownBtn = new MiniBtn("-", "缩小此节点卡片", () => AdjustNodeScale(-0.1f));
+        scaleDownBtn = new MiniBtn("-", WikiUi.T("缩小此节点卡片","Smaller card"), () => AdjustNodeScale(-0.1f));
         scaleDownBtn.Top.Set(rowY, 0f); scaleDownBtn.Width.Set(24f, 0f); scaleDownBtn.Height.Set(24f, 0f);
         Append(scaleDownBtn);
 
-        scaleUpBtn = new MiniBtn("+", "放大此节点卡片", () => AdjustNodeScale(0.1f));
+        scaleUpBtn = new MiniBtn("+", WikiUi.T("放大此节点卡片","Larger card"), () => AdjustNodeScale(0.1f));
         scaleUpBtn.Top.Set(rowY, 0f); scaleUpBtn.Width.Set(24f, 0f); scaleUpBtn.Height.Set(24f, 0f);
         Append(scaleUpBtn);
 
@@ -219,7 +219,7 @@ internal sealed class PlannerQuickInspectorPopup : UIElement
         if (previewEntry is null)
         {
             var tip = new InlineFlowElement(
-                [new TextInline("自定义规划卡片：上方修改标题、备注、状态和尺寸都会立即热保存。", HexColor: "#A4B3D6")],
+                [new TextInline(WikiUi.T("自定义规划卡片：上方修改标题、备注、状态和尺寸都会立即热保存。","Changes to the title, note, status and size save automatically."), HexColor: "#A4B3D6")],
                 _ => { },
                 0.76f);
             contentList.Add(tip);
@@ -227,7 +227,7 @@ internal sealed class PlannerQuickInspectorPopup : UIElement
         else
         {
             var tip = new InlineFlowElement(
-                [new TextInline("单击放置方块 · Shift+左键前往百科。箭头从材料指向成品。", HexColor: "#FFE745")],
+                [new TextInline(WikiUi.T("单击放置方块 · Shift+左键前往百科。箭头从材料指向成品。","Click to place. Shift-click for wiki. Arrows lead from ingredients to products."), HexColor: "#FFE745")],
                 _ => { },
                 0.72f);
             contentList.Add(tip);
@@ -312,11 +312,11 @@ internal sealed class PlannerQuickInspectorPopup : UIElement
         spriteBatch.Draw(px, new Rectangle(rect.X + 2, header.Bottom, rect.Width - 4, 1), VanillaWikiTheme.WindowBorder);
 
         PlannerNode? live = findLiveNode();
-        string headerTitle = $"⋮⋮ 实时热编辑 · {live?.Title ?? previewEntry?.Title ?? "节点"}";
+        string headerTitle = $"⋮⋮ 实时热编辑 · {live?.Title ?? previewEntry?.Title ?? WikiUi.T("节点","Node")}";
         VanillaWikiTheme.DrawBorderedText(spriteBatch, headerTitle, new Vector2(rect.X + 10, rect.Y + 7), VanillaWikiTheme.AccentGold, 0.76f);
 
-        VanillaWikiTheme.DrawBorderedText(spriteBatch, "标题:", new Vector2(rect.X + 10, rect.Y + HeaderH + 12), VanillaWikiTheme.TextSecondary, 0.74f);
-        VanillaWikiTheme.DrawBorderedText(spriteBatch, "备注:", new Vector2(rect.X + 10, rect.Y + HeaderH + 46), VanillaWikiTheme.TextSecondary, 0.74f);
+        VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("标题:","Title"), new Vector2(rect.X + 10, rect.Y + HeaderH + 12), VanillaWikiTheme.TextSecondary, 0.74f);
+        VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("备注:","Note"), new Vector2(rect.X + 10, rect.Y + HeaderH + 46), VanillaWikiTheme.TextSecondary, 0.74f);
 
         float sc = live is not null && live.Scale > 0.01f ? live.Scale : 1f;
         Rectangle scRect = new(rect.Right - 76, rect.Y + (int)HeaderH + 76, 40, 24);

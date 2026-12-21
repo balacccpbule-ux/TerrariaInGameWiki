@@ -32,13 +32,13 @@ internal sealed partial class AdventureChatView
     private void StoreOptions()
     {
         try{Directory.CreateDirectory(Path.GetDirectoryName(ProfilePath)!);WikiFiles.WriteJson(ProfilePath,new AiAskProfile(direct,selection));}
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Main.NewText("提问选项仅本次有效，无法保存到本地。");}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Main.NewText(WikiUi.T("提问选项仅本次有效，无法保存到本地。","Could not save options. They apply to this session only."));}
     }
     private void BuildQuestionControls()
     {
         LoadOptions();
         optionsButton=new QuestionBar(this);
-        directButton=new DirectSwitch("默认直发",()=>direct,()=>{direct=!direct;StoreOptions();revision=-1;});
+        directButton=new DirectSwitch(WikiUi.T("默认直发","Send directly"),()=>direct,()=>{direct=!direct;StoreOptions();revision=-1;});
         Append(optionsButton);Append(directButton);
     }
     private void LayoutQuestionControls(int w,int h)
@@ -92,8 +92,8 @@ internal sealed partial class AdventureChatView
     private void AddQuestionBlock(AiQuestionOptions choices)
     {
         var panel=new QuestionBlock(choices.SafeDepth);
-        var label=new InlineFlowElement([new TextInline((choices.SafeTopic<0?"回答方式   ":"本轮选项   ")+choices.Caption,HexColor:"#FFD87C"),
-            new TextInline("\n"+choices.Description,HexColor:"#B5D9F3")],_=>{},.74f);
+        var label=new InlineFlowElement([new TextInline((choices.SafeTopic<0?WikiUi.T("回答方式   ","Reply style   "):WikiUi.T("本轮选项   ","This turn   "))+Caption(choices),HexColor:"#FFD87C"),
+            new TextInline("\n"+Detail(choices),HexColor:"#B5D9F3")],_=>{},.74f);
         float length=label.Reflow(Math.Max(40,width-58));
         AdventureLayout.Place(panel,label,45,6,width-58,length);
         panel.Height.Set(length+12,0);

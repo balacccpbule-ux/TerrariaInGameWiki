@@ -1,0 +1,67 @@
+Keybinds: {
+	ToggleWiki.DisplayName: "Abrir o cerrar la wiki"
+	QuickSearch.DisplayName: "Abrir búsqueda rápida"
+	InspectUnderCursor.DisplayName: "Examinar bajo el cursor"
+}
+
+Configs: {
+	WikiHotkeyConfig: {
+		DisplayName: "Atajos"
+		Shortcuts: {
+			Label: "Atajos de teclado"
+			Tooltip: "Haz clic y pulsa una tecla libre. Esc cancela."
+		}
+	}
+
+	WikiClientConfig: {
+		DisplayName: "Ajustes de la wiki"
+
+		ShowTodoHud: {
+			Label: "Mostrar tareas fijadas"
+			Tooltip: "Muestra tareas y cantidades en una esquina al jugar."
+		}
+
+		WikiBackgroundOpacity: {
+			Label: "Opacidad del fondo de la wiki"
+			Tooltip: "0 transparente, 100 opaco. Los controles siguen activos."
+		}
+		PlannerBackgroundOpacity: {
+			Label: "Opacidad del panel"
+			Tooltip: "0 transparente, 100 opaco. Los controles siguen activos."
+		}
+		TodoHudScale: {
+			Label: "Escala de tareas"
+			Tooltip: "Ajusta el tamaño de las tareas fijadas."
+		}
+
+		CombineWorldWorkstations: {
+			Label: "Combinar almacenes de las bases"
+			Tooltip: "En solitario incluye los talleres de todas las bases. Por defecto solo el taller actual."
+		}
+
+		AutoPauseInSingleplayer: {
+			Label: "Pausar en solitario"
+			Tooltip: "Pausa el juego al abrir la wiki."
+		}
+
+		EnableOnlineFallback: {
+			Label: "Consulta en línea"
+			Tooltip: "Permite buscar datos en línea."
+		}
+
+		ShowModContent: {
+			Label: "Mostrar contenido de mods"
+			Tooltip: "Incluye mods activos en los resultados."
+		}
+
+		MaxHistoryEntries: {
+			Label: "Historial"
+			Tooltip: "Número máximo de páginas del historial."
+		}
+
+		DefaultPanelScale: {
+			Label: "Escala del panel"
+			Tooltip: "Escala inicial de la wiki."
+		}
+	}
+}

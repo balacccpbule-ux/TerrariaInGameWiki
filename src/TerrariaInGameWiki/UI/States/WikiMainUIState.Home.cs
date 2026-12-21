@@ -14,7 +14,7 @@ internal sealed partial class WikiMainUIState
 {
     private sealed class WelcomeBannerCard : UIElement, IReflowableElement
     {
-        private readonly string title = WikiL10n.T("泰拉瑞亚游戏内百科", "Terraria In-Game Wiki");
+        private readonly string title = WikiUi.T("泰拉瑞亚游戏内百科", "Terraria In-Game Wiki");
         private readonly string stats, shortStats;
         private readonly Asset<Texture2D>? book;
         private string[] lines = [];
@@ -24,10 +24,8 @@ internal sealed partial class WikiMainUIState
 
         public WelcomeBannerCard(int totalCount, int offlineCount)
         {
-            stats = WikiL10n.T($"离线攻略  {offlineCount:N0} 篇    ·    游戏与模组数据  {totalCount:N0} 条",
-                $"{offlineCount:N0} offline guides    ·    {totalCount:N0} game & mod entries");
-            shortStats = WikiL10n.T($"攻略 {offlineCount:N0} 篇   ·   数据 {totalCount:N0} 条",
-                $"{offlineCount:N0} guides   ·   {totalCount:N0} entries");
+            stats = WikiUi.Format("离线攻略  {0:N0} 篇    ·    游戏与模组数据  {1:N0} 条","{0:N0} offline guides    ·    {1:N0} game & mod entries",offlineCount,totalCount);
+            shortStats = WikiUi.Format("攻略 {0:N0} 篇   ·   数据 {1:N0} 条","{0:N0} guides   ·   {1:N0} entries",offlineCount,totalCount);
             if (ModContent.HasAsset("TerrariaInGameWiki/icon"))
                 book = ModContent.Request<Texture2D>("TerrariaInGameWiki/icon", AssetRequestMode.ImmediateLoad);
         }
@@ -80,21 +78,21 @@ internal sealed partial class WikiMainUIState
             Action onOpenStage,Action onOpenClassSetups,Action onOpenPlanner,Action onOpenTodo)
         {
             cards = [
-                new(WikiL10n.T("时期推荐与配装","Stage & loadouts"),
-                    WikiL10n.T($"当前进度 · {currentStageHeading}",$"Current stage · {currentStageHeading}"),
-                    WikiL10n.T("根据库存比较可用装备","Compare upgrades with your inventory"),
+                new(WikiUi.T("时期推荐与配装","Stage & loadouts"),
+                    WikiUi.Format("当前进度 · {0}","Current stage · {0}",currentStageHeading),
+                    WikiUi.T("根据库存比较可用装备","Compare upgrades with your inventory"),
                     ItemID.Compass, new(255,213,114),onOpenStage),
-                new(WikiL10n.T("职业装备表","Class setups"),
-                    WikiL10n.T("9 个时期 · 5 种职业","9 stages · 5 classes"),
-                    WikiL10n.T("悬停看属性，点击查配方","Hover for stats or click for recipes"),
+                new(WikiUi.T("职业装备表","Class setups"),
+                    WikiUi.T("9 个时期 · 5 种职业","9 stages · 5 classes"),
+                    WikiUi.T("悬停看属性，点击查配方","Hover for stats or click for recipes"),
                     ItemID.HermesBoots,new(129,221,255),onOpenClassSetups),
-                new(WikiL10n.T("合成规划板","Planning board"),
-                    WikiL10n.T($"当前画板 · {plannerNodeCount} 个节点",$"Current board · {plannerNodeCount} nodes"),
-                    WikiL10n.T("展开合成树，追踪缺少的材料","Map recipes and find missing materials"),
+                new(WikiUi.T("合成规划板","Planning board"),
+                    WikiUi.Format("当前画板 · {0} 个节点","Current board · {0} nodes",plannerNodeCount),
+                    WikiUi.T("展开合成树，追踪缺少的材料","Map recipes and find missing materials"),
                     ItemID.GPS,new(200,174,255),onOpenPlanner),
-                new(WikiL10n.T("待办任务","Tasks"),
-                    WikiL10n.T($"屏幕追踪 · {pinnedTodoCount} 项未完成",$"Tracking · {pinnedTodoCount} still to do"),
-                    WikiL10n.T("查看目标、进度和材料清单","Review goals, progress and materials"),
+                new(WikiUi.T("待办任务","Tasks"),
+                    WikiUi.Format("屏幕追踪 · {0} 项未完成","Tracking · {0} still to do",pinnedTodoCount),
+                    WikiUi.T("查看目标、进度和材料清单","Review goals, progress and materials"),
                     ItemID.GoldWatch,new(118,236,187),onOpenTodo)
             ];
             foreach(var card in cards) Append(card);
@@ -164,12 +162,12 @@ internal sealed partial class WikiMainUIState
     private sealed class WelcomeHints : UIElement, IReflowableElement
     {
         private readonly (string Key,string Caption,string Hint)[] rows=[
-            (WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),WikiL10n.T("开关百科","Open wiki"),WikiL10n.T("打开后直接打字搜索","Type to start searching")),
-            (WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)),WikiL10n.T("便携查询","Quick search"),WikiL10n.T("上下选择，回车查看，Esc 关闭","Arrows select, Enter opens, Esc closes")),
-            (WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor)),WikiL10n.T("光标直查","Inspect"),WikiL10n.T("指向物品、生物、增益或物块","Point to an item, NPC, buff or tile")),
-            ("@",WikiL10n.T("选择模组","Filter by mod"),WikiL10n.T("@魔法存储 存储核心","@MagicStorage Storage Heart")),
-            ("#",WikiL10n.T("搜物品说明","Search tips"),WikiL10n.T("#移动速度","#movement speed")),
-            (WikiL10n.T("拼","Aa"),WikiL10n.T("首字母","Initials"),WikiL10n.T("输入 tdj 找到天顶剑","Search by name or pinyin"))
+            (WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),WikiUi.T("开关百科","Open wiki"),WikiUi.T("打开后直接打字搜索","Type to start searching")),
+            (WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)),WikiUi.T("便携查询","Quick search"),WikiUi.T("上下选择，回车查看，Esc 关闭","Arrows select, Enter opens, Esc closes")),
+            (WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor)),WikiUi.T("光标直查","Inspect"),WikiUi.T("指向物品、生物、增益或物块","Point to an item, NPC, buff or tile")),
+            ("@",WikiUi.T("选择模组","Filter by mod"),WikiUi.T("@魔法存储 存储核心","@MagicStorage Storage Heart")),
+            ("#",WikiUi.T("搜物品说明","Search tips"),WikiUi.T("#移动速度","#movement speed")),
+            (WikiUi.T("拼","Aa"),WikiUi.T("首字母","Initials"),WikiUi.T("输入 tdj 找到天顶剑","Search by name or pinyin"))
         ];
         private bool twoColumns;
         private readonly List<(Rectangle Box,string Key,string[] Lines)> labels=[];

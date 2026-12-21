@@ -14,9 +14,9 @@ internal enum SlotContext { Encyclopedia, Portable, Planner }
 internal static class RuntimeDataCardBuilder
 {
     internal static string Hint(SlotContext context)=>context switch {
-        SlotContext.Encyclopedia=>"左键放入探索树 · 右键查看词条",
-        SlotContext.Planner=>"单击放置方块 · Shift+左键前往百科",
-        _=>"单击原位预览 · Shift+左键前往百科"
+        SlotContext.Encyclopedia=>WikiUi.T("左键放入探索树 · 右键查看词条","Left-click to add to tree · Right-click to inspect"),
+        SlotContext.Planner=>WikiUi.T("单击放置方块 · Shift+左键前往百科","Click to place · Shift-click for wiki"),
+        _=>WikiUi.T("单击原位预览 · Shift+左键前往百科","Click to preview · Shift-click for wiki")
     };
     public static List<UIElement> BuildCards(
         WikiEntry entry,
@@ -60,31 +60,31 @@ internal static class RuntimeDataCardBuilder
             string dmgText = string.IsNullOrWhiteSpace(item.DamageType)
                 ? item.Damage.ToString()
                 : $"{item.Damage}（{item.DamageType}）";
-            statRows.Add(new InfoboxRow(WikiL10n.T("伤害", "Damage"), [new TextInline(dmgText, Bold: true)]));
+            statRows.Add(new InfoboxRow(WikiUi.T("伤害", "Damage"), [new TextInline(dmgText, Bold: true)]));
         }
         if (item.Crit > 0)
-            statRows.Add(new InfoboxRow(WikiL10n.T("暴击率", "Crit Chance"), [new TextInline($"{item.Crit}%")]));
+            statRows.Add(new InfoboxRow(WikiUi.T("暴击率", "Crit Chance"), [new TextInline($"{item.Crit}%")]));
         if (item.UseTime > 0)
-            statRows.Add(new InfoboxRow(WikiL10n.T("使用时间", "Use Time"), [new TextInline(item.UseTime.ToString())]));
+            statRows.Add(new InfoboxRow(WikiUi.T("使用时间", "Use Time"), [new TextInline(item.UseTime.ToString())]));
         if (item.Knockback > 0.01f)
-            statRows.Add(new InfoboxRow(WikiL10n.T("击退", "Knockback"), [new TextInline(item.Knockback.ToString("0.#"))]));
+            statRows.Add(new InfoboxRow(WikiUi.T("击退", "Knockback"), [new TextInline(item.Knockback.ToString("0.#"))]));
         if (item.Defense > 0)
-            statRows.Add(new InfoboxRow(WikiL10n.T("防御", "Defense"), [new TextInline(item.Defense.ToString(), Bold: true)]));
+            statRows.Add(new InfoboxRow(WikiUi.T("防御", "Defense"), [new TextInline(item.Defense.ToString(), Bold: true)]));
 
         Color rarityCol = VanillaWikiTheme.GetItemRarityColor(item.Rarity);
         string rarityHex = $"#{rarityCol.R:X2}{rarityCol.G:X2}{rarityCol.B:X2}";
-        statRows.Add(new InfoboxRow(WikiL10n.T("稀有度 / 售价", "Rarity / Value"), [
-            new BadgeInline(WikiL10n.T($"稀有度 {item.Rarity}", $"Rarity {item.Rarity}"), rarityHex),
+        statRows.Add(new InfoboxRow(WikiUi.T("稀有度 / 售价", "Rarity / Value"), [
+            new BadgeInline(WikiUi.T($"稀有度 {item.Rarity}", $"Rarity {item.Rarity}"), rarityHex),
             new TextInline("  " + VanillaWikiTheme.FormatCoins(item.Value))
         ]));
 
         if (item.Tooltip.Count > 0)
         {
-            statRows.Add(new InfoboxRow(WikiL10n.T("游戏内描述", "Tooltip"), [new TextInline(string.Join("\n", item.Tooltip))]));
+            statRows.Add(new InfoboxRow(WikiUi.T("游戏内描述", "Tooltip"), [new TextInline(string.Join("\n", item.Tooltip))]));
         }
 
         cards.Add(new CollapsibleSectionCard(
-            WikiL10n.T("实时物品属性", "Live Item Stats"),
+            WikiUi.T("实时物品属性", "Live Item Stats"),
             false,
             [new VanillaInfoboxElement(new InfoboxBlock(statRows), onNavigate)],
             onLayoutChanged));
@@ -108,14 +108,14 @@ internal static class RuntimeDataCardBuilder
             else
                 elements.AddRange(item.CraftedFrom.Select(Row));
 
-            cards.Add(new CollapsibleSectionCard(WikiL10n.T($"合成方式（{item.CraftedFrom.Count}）", $"Recipes ({item.CraftedFrom.Count})"), false, elements, onLayoutChanged));
+            cards.Add(new CollapsibleSectionCard(WikiUi.T($"合成方式（{item.CraftedFrom.Count}）", $"Recipes ({item.CraftedFrom.Count})"), false, elements, onLayoutChanged));
         }
 
         if (item.UsedIn.Count > 0)
         {
             var products = RecipeProduct.Group(item.UsedIn);
             cards.Add(new CollapsibleSectionCard(
-                WikiL10n.T($"用于合成（{products.Count} 种成品 · {item.UsedIn.Count} 条配方）", $"Used In ({products.Count} items · {item.UsedIn.Count} recipes)"),
+                WikiUi.T($"用于合成（{products.Count} 种成品 · {item.UsedIn.Count} 条配方）", $"Used In ({products.Count} items · {item.UsedIn.Count} recipes)"),
                 products.Count > 18,
                 [new UsedInGridElement(products, item.ItemId, onNavigate, onPickProduct, onLayoutChanged, context)],
                 onLayoutChanged));
@@ -127,7 +127,7 @@ internal static class RuntimeDataCardBuilder
             {
                 new ShimmerPanelElement(item.ItemId, item.ShimmerFrom, item.ShimmerTo, onNavigate, onPickToTrail,context)
             };
-            cards.Add(new CollapsibleSectionCard(WikiL10n.T("微光转化", "Shimmer Transmutation"), false, elements, onLayoutChanged));
+            cards.Add(new CollapsibleSectionCard(WikiUi.T("微光转化", "Shimmer Transmutation"), false, elements, onLayoutChanged));
         }
 
         if (item.SoldBy.Count > 0)
@@ -135,7 +135,7 @@ internal static class RuntimeDataCardBuilder
             var elements = new List<UIElement>();
             foreach (var offer in item.SoldBy.Take(12))
                 elements.Add(new DropEntryRowElement(offer, showNpc: true, onNavigate, onPickToTrail, context));
-            cards.Add(new CollapsibleSectionCard(WikiL10n.T($"NPC 商店购买（{item.SoldBy.Count}）", $"Sold By NPC ({item.SoldBy.Count})"), false, elements, onLayoutChanged));
+            cards.Add(new CollapsibleSectionCard(WikiUi.T($"NPC 商店购买（{item.SoldBy.Count}）", $"Sold By NPC ({item.SoldBy.Count})"), false, elements, onLayoutChanged));
         }
 
         if (item.DroppedBy.Count > 0)
@@ -145,9 +145,9 @@ internal static class RuntimeDataCardBuilder
             for (int i = 0; i < shown; i++)
                 elements.Add(new DropEntryRowElement(item.DroppedBy[i], showNpc: true, onNavigate, onPickToTrail,context));
             if (item.DroppedBy.Count > shown)
-                elements.Add(new InlineFlowElement([new TextInline(WikiL10n.T($"其余 {item.DroppedBy.Count - shown} 条掉落来源已省略。", $"{item.DroppedBy.Count - shown} more drop sources omitted."), HexColor: "#A4B3D6")], onNavigate, 0.78f));
+                elements.Add(new InlineFlowElement([new TextInline(WikiUi.T($"其余 {item.DroppedBy.Count - shown} 条掉落来源已省略。", $"{item.DroppedBy.Count - shown} more drop sources omitted."), HexColor: "#A4B3D6")], onNavigate, 0.78f));
 
-            cards.Add(new CollapsibleSectionCard(WikiL10n.T($"掉落来源（{item.DroppedBy.Count}）", $"Dropped By ({item.DroppedBy.Count})"), false, elements, onLayoutChanged));
+            cards.Add(new CollapsibleSectionCard(WikiUi.T($"掉落来源（{item.DroppedBy.Count}）", $"Dropped By ({item.DroppedBy.Count})"), false, elements, onLayoutChanged));
         }
 
         if (item.OpenedFrom.Count > 0)
@@ -157,9 +157,9 @@ internal static class RuntimeDataCardBuilder
             for (int i = 0; i < shown; i++)
                 elements.Add(new DropEntryRowElement(item.OpenedFrom[i], showContainer: true, onNavigate, onPickToTrail, context));
             if (item.OpenedFrom.Count > shown)
-                elements.Add(new InlineFlowElement([new TextInline(WikiL10n.T($"其余 {item.OpenedFrom.Count - shown} 条开箱来源已省略。", $"{item.OpenedFrom.Count - shown} more crate/bag sources omitted."), HexColor: "#A4B3D6")], onNavigate, 0.78f));
+                elements.Add(new InlineFlowElement([new TextInline(WikiUi.T($"其余 {item.OpenedFrom.Count - shown} 条开箱来源已省略。", $"{item.OpenedFrom.Count - shown} more crate/bag sources omitted."), HexColor: "#A4B3D6")], onNavigate, 0.78f));
 
-            cards.Add(new CollapsibleSectionCard(WikiL10n.T($"宝匣 / 礼袋开启来源（{item.OpenedFrom.Count}）", $"From Crates & Grab Bags ({item.OpenedFrom.Count})"), false, elements, onLayoutChanged));
+            cards.Add(new CollapsibleSectionCard(WikiUi.T($"宝匣 / 礼袋开启来源（{item.OpenedFrom.Count}）", $"From Crates & Grab Bags ({item.OpenedFrom.Count})"), false, elements, onLayoutChanged));
         }
 
         if (item.ContainsLoot.Count > 0)
@@ -169,9 +169,9 @@ internal static class RuntimeDataCardBuilder
             for (int i = 0; i < shown; i++)
                 elements.Add(new DropEntryRowElement(item.ContainsLoot[i], showContainer: false, onNavigate, onPickToTrail, context));
             if (item.ContainsLoot.Count > shown)
-                elements.Add(new InlineFlowElement([new TextInline(WikiL10n.T($"其余 {item.ContainsLoot.Count - shown} 条可开出物品已省略。", $"{item.ContainsLoot.Count - shown} more loot items omitted."), HexColor: "#A4B3D6")], onNavigate, 0.78f));
+                elements.Add(new InlineFlowElement([new TextInline(WikiUi.T($"其余 {item.ContainsLoot.Count - shown} 条可开出物品已省略。", $"{item.ContainsLoot.Count - shown} more loot items omitted."), HexColor: "#A4B3D6")], onNavigate, 0.78f));
 
-            cards.Add(new CollapsibleSectionCard(WikiL10n.T($"开启可获得（{item.ContainsLoot.Count}）", $"Contains Loot ({item.ContainsLoot.Count})"), item.ContainsLoot.Count > 16, elements, onLayoutChanged));
+            cards.Add(new CollapsibleSectionCard(WikiUi.T($"开启可获得（{item.ContainsLoot.Count}）", $"Contains Loot ({item.ContainsLoot.Count})"), item.ContainsLoot.Count > 16, elements, onLayoutChanged));
         }
     }
 
@@ -179,19 +179,19 @@ internal static class RuntimeDataCardBuilder
     {
         var badges = new List<WikiInline>();
         if (npc.Boss) badges.Add(new BadgeInline("Boss", "#FF7B7B"));
-        if (npc.TownNpc) badges.Add(new BadgeInline(WikiL10n.T("城镇 NPC", "Town NPC"), "#8EE6A8"));
-        badges.Add(new BadgeInline(npc.Mod == "Terraria" ? WikiL10n.T("原版", "Vanilla") : npc.Mod, "#9FCDF0"));
+        if (npc.TownNpc) badges.Add(new BadgeInline(WikiUi.T("城镇 NPC", "Town NPC"), "#8EE6A8"));
+        badges.Add(new BadgeInline(npc.Mod == "Terraria" ? WikiUi.T("原版", "Vanilla") : npc.Mod, "#9FCDF0"));
 
         var statRows = new List<InfoboxRow>
         {
-            new(WikiL10n.T("标签", "Tags"), badges),
-            new(WikiL10n.T("生命值", "Max Life"), [new TextInline(npc.LifeMax.ToString(), Bold: true)]),
-            new(WikiL10n.T("防御 / 伤害", "Def / Dmg"), [new TextInline(WikiL10n.T($"{npc.Defense} 防御  /  {npc.Damage} 伤害", $"{npc.Defense} Def  /  {npc.Damage} Dmg"))]),
-            new(WikiL10n.T("击退抗性", "KB Resist"), [new TextInline($"{(1f - npc.KnockbackResist) * 100f:0.#}%")])
+            new(WikiUi.T("标签", "Tags"), badges),
+            new(WikiUi.T("生命值", "Max Life"), [new TextInline(npc.LifeMax.ToString(), Bold: true)]),
+            new(WikiUi.T("防御 / 伤害", "Def / Dmg"), [new TextInline(WikiUi.T($"{npc.Defense} 防御  /  {npc.Damage} 伤害", $"{npc.Defense} Def  /  {npc.Damage} Dmg"))]),
+            new(WikiUi.T("击退抗性", "KB Resist"), [new TextInline($"{(1f - npc.KnockbackResist) * 100f:0.#}%")])
         };
 
         cards.Add(new CollapsibleSectionCard(
-            WikiL10n.T("实时生物属性", "Live NPC Stats"),
+            WikiUi.T("实时生物属性", "Live NPC Stats"),
             false,
             [new VanillaInfoboxElement(new InfoboxBlock(statRows), onNavigate)],
             onLayoutChanged));
@@ -200,7 +200,7 @@ internal static class RuntimeDataCardBuilder
         {
             static bool IsMinorOrGlobalDrop(WikiDrop d)
             {
-                if (d.Conditions.Any(c => c.Contains("全局掉落") || c.Contains("万圣节") || c.Contains("圣诞")))
+                if (d.Conditions.Any(c => c.Contains(WikiUi.T("全局掉落","Global drops")) || c.Contains(WikiUi.T("万圣节","Halloween")) || c.Contains(WikiUi.T("圣诞","Christmas"))))
                     return true;
                 return d.Rate < 0.01f;
             }
@@ -232,7 +232,7 @@ internal static class RuntimeDataCardBuilder
                 if (mainDrops.Count > shown)
                     elements.Add(new InlineFlowElement([new TextInline($"其余 {mainDrops.Count - shown} 条掉落已省略。", HexColor: "#A4B3D6")], onNavigate, 0.78f));
 
-                cards.Add(new CollapsibleSectionCard(WikiL10n.T($"主要掉落物（{mainDrops.Count}）", $"Main Drops ({mainDrops.Count})"), false, elements, onLayoutChanged));
+                cards.Add(new CollapsibleSectionCard(WikiUi.T($"主要掉落物（{mainDrops.Count}）", $"Main Drops ({mainDrops.Count})"), false, elements, onLayoutChanged));
             }
 
             if (minorDrops.Count > 0)
@@ -242,9 +242,9 @@ internal static class RuntimeDataCardBuilder
                 for (int i = 0; i < shownMinor; i++)
                     minorElements.Add(new DropEntryRowElement(minorDrops[i], showNpc: false, onNavigate, onPickToTrail, context));
                 if (minorDrops.Count > shownMinor)
-                    minorElements.Add(new InlineFlowElement([new TextInline(WikiL10n.T($"其余 {minorDrops.Count - shownMinor} 条极低概率/全局掉落已省略。", $"{minorDrops.Count - shownMinor} more rare/global drops omitted."), HexColor: "#A4B3D6")], onNavigate, 0.76f));
+                    minorElements.Add(new InlineFlowElement([new TextInline(WikiUi.T($"其余 {minorDrops.Count - shownMinor} 条极低概率/全局掉落已省略。", $"{minorDrops.Count - shownMinor} more rare/global drops omitted."), HexColor: "#A4B3D6")], onNavigate, 0.76f));
 
-                cards.Add(new CollapsibleSectionCard(WikiL10n.T($"低概率 / 全局与季节掉落（{minorDrops.Count}）", $"Rare / Global & Seasonal Drops ({minorDrops.Count})"), true, minorElements, onLayoutChanged));
+                cards.Add(new CollapsibleSectionCard(WikiUi.T($"低概率 / 全局与季节掉落（{minorDrops.Count}）", $"Rare / Global & Seasonal Drops ({minorDrops.Count})"), true, minorElements, onLayoutChanged));
             }
         }
 
@@ -255,8 +255,8 @@ internal static class RuntimeDataCardBuilder
             for (int i = 0; i < shown; i++)
                 elements.Add(new DropEntryRowElement(npc.Sells[i], showNpc: false, onNavigate, onPickToTrail, context));
             if (npc.Sells.Count > shown)
-                elements.Add(new InlineFlowElement([new TextInline(WikiL10n.T($"其余 {npc.Sells.Count - shown} 件商品已省略。", $"{npc.Sells.Count - shown} more shop items omitted."), HexColor: "#A4B3D6")], onNavigate, 0.78f));
-            cards.Add(new CollapsibleSectionCard(WikiL10n.T($"商店出售物品（{npc.Sells.Count}）", $"Shop Inventory ({npc.Sells.Count})"), npc.Sells.Count > 16, elements, onLayoutChanged));
+                elements.Add(new InlineFlowElement([new TextInline(WikiUi.T($"其余 {npc.Sells.Count - shown} 件商品已省略。", $"{npc.Sells.Count - shown} more shop items omitted."), HexColor: "#A4B3D6")], onNavigate, 0.78f));
+            cards.Add(new CollapsibleSectionCard(WikiUi.T($"商店出售物品（{npc.Sells.Count}）", $"Shop Inventory ({npc.Sells.Count})"), npc.Sells.Count > 16, elements, onLayoutChanged));
         }
 
         if (npc.TownHappiness.Count > 0)
@@ -265,7 +265,7 @@ internal static class RuntimeDataCardBuilder
             foreach (string line in npc.TownHappiness)
                 listItems.Add([new TextInline(line)]);
             cards.Add(new CollapsibleSectionCard(
-                WikiL10n.T("城镇快乐度喜好", "Town NPC Happiness"),
+                WikiUi.T("城镇快乐度喜好", "Town NPC Happiness"),
                 false,
                 [new VanillaListBlockElement(new ListBlock(false, listItems), onNavigate)],
                 onLayoutChanged));
@@ -276,11 +276,11 @@ internal static class RuntimeDataCardBuilder
     {
         var rows = new List<InfoboxRow>
         {
-            new(WikiL10n.T("类型", "Type"), [new BadgeInline(buff.IsDebuff ? WikiL10n.T("减益（Debuff）", "Debuff") : WikiL10n.T("增益（Buff）", "Buff"), buff.IsDebuff ? "#FF8C8C" : "#8EE6A8")]),
-            new(WikiL10n.T("游戏内描述", "Description"), [new TextInline(string.IsNullOrWhiteSpace(buff.Description) ? WikiL10n.T("无描述", "No description") : buff.Description)])
+            new(WikiUi.T("类型", "Type"), [new BadgeInline(buff.IsDebuff ? WikiUi.T("减益（Debuff）", "Debuff") : WikiUi.T("增益（Buff）", "Buff"), buff.IsDebuff ? "#FF8C8C" : "#8EE6A8")]),
+            new(WikiUi.T("游戏内描述", "Description"), [new TextInline(string.IsNullOrWhiteSpace(buff.Description) ? WikiUi.T("无描述", "No description") : buff.Description)])
         };
         cards.Add(new CollapsibleSectionCard(
-            WikiL10n.T("实时增益属性", "Live Buff Stats"),
+            WikiUi.T("实时增益属性", "Live Buff Stats"),
             false,
             [new VanillaInfoboxElement(new InfoboxBlock(rows), onNavigate)],
             onLayoutChanged));
@@ -303,7 +303,7 @@ internal static class RuntimeDataCardBuilder
         }
 
         cards.Add(new CollapsibleSectionCard(
-            "对应放置物品",
+            WikiUi.T("对应放置物品","Placed by"),
             false,
             [new SimpleSlotWrapGrid(slots)],
             onLayoutChanged));
@@ -331,8 +331,8 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
         this.recipe = recipe;
         checkedStep=step;checkedCoverage=step==null?null:scope;
         this.selected = selected;
-        planButton = new AdventureButton("按此配方规划", () => Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ChooseRecipe(recipe,false,treeSignature,goalCount));
-        todoButton = new AdventureButton("按此配方待办", () => Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ChooseRecipe(recipe,true,treeSignature,goalCount));
+        planButton = new AdventureButton(WikiUi.T("按此配方规划","Plan recipe"), () => Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ChooseRecipe(recipe,false,treeSignature,goalCount));
+        todoButton = new AdventureButton(WikiUi.T("按此配方待办","Track recipe"), () => Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ChooseRecipe(recipe,true,treeSignature,goalCount));
         if(step==null || step.Index==0){Append(planButton);Append(todoButton);}
         resultSlot = new NativeIconSlot(
             new WikiIconRef(WikiIconKind.Item, VanillaId: recipe.ResultId),
@@ -363,7 +363,7 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
                 onRightActivated: context==SlotContext.Encyclopedia?()=>onNavigate(new WikiLinkTarget(ItemId: capturedId)):null)
             {
                 OwnedCountProvider = () => allocation?.Credited??SlotCredit(slotIndex),
-                StockLabel=allocation==null?"库存分配":checkedCoverage==ChestCoverage.OpenOnly && allocation.ObservedChestStock is int qty?$"本轮分配（当前箱实有{qty}）":"本轮分配",CoverageProvider=Coverage
+                StockLabel=allocation==null?WikiUi.T("库存分配","Stock allocation"):checkedCoverage==ChestCoverage.OpenOnly && allocation.ObservedChestStock is int qty?$"本轮分配（当前箱实有{qty}）":WikiUi.T("本轮分配","Allocated now"),CoverageProvider=Coverage
             };
             ingredientSlots.Add(slot);
             Append(slot);
@@ -375,7 +375,7 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
             var slot = new NativeIconSlot(
                 new WikiIconRef(WikiIconKind.Tile, VanillaId: capturedTile),
                 size: 30f,
-                fallbackTooltip: "制作站：" + VanillaWikiTheme.GetTileDisplayName(capturedTile) + "\n"+RuntimeDataCardBuilder.Hint(context),
+                fallbackTooltip: WikiUi.T("制作站：","Stations: ") + VanillaWikiTheme.GetTileDisplayName(capturedTile) + "\n"+RuntimeDataCardBuilder.Hint(context),
                 onActivated: () => onPickToTrail(new WikiLinkTarget(TileId: capturedTile)),
                 onRightActivated: context==SlotContext.Encyclopedia?()=>onNavigate(new WikiLinkTarget(TileId: capturedTile)):null);
             stationSlots.Add(slot);
@@ -385,7 +385,7 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
 
         if (recipe.Conditions.Count > 0)
         {
-            var inlines = new List<WikiInline> { new TextInline("条件：", HexColor: "#A4B3D6") };
+            var inlines = new List<WikiInline> { new TextInline(WikiUi.T("条件：","Conditions: "), HexColor: "#A4B3D6") };
             foreach (string cond in recipe.Conditions)
                 inlines.Add(new BadgeInline(cond, "#9FCDF0"));
             conditionFlow = new InlineFlowElement(inlines, onNavigate, 0.75f);
@@ -468,7 +468,7 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
         var root=pos==null?repo.ResolveLink(new(ItemId:recipe.ResultId)):repo.GetById(pos.Root);
         var rootRecipe=pos==null?recipe:RecipeRoute.Find(root?.RuntimeData?.Item,pos.Key);
         if(root==null || rootRecipe==null)return;
-        var tree=new RecipeTree(repo,root,rootRecipe,pos?.Count??node.Count);
+        var tree=RecipeTree.Restore(repo,root,rootRecipe,pos?.Count??node.Count,pos?.Signature);
         int index=pos?.Index??0;
         if(index<0 || index>=tree.Nodes.Count || pos!=null && tree.Signature!=pos.Signature ||
             tree.Nodes[index].Recipe is not {} selected || RecipeRoute.Key(selected)!=RecipeRoute.Key(recipe))return;
@@ -478,7 +478,7 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
             var slot=ingredientSlots[tree.Nodes[i].Slot];
             slot.RequiredCountProvider=()=>PlanningStates()[i].Needed;
             slot.OwnedCountProvider=()=>PlanningStates()[i].Owned;
-            slot.StockLabel="本路线分配";
+            slot.StockLabel=WikiUi.T("本路线分配","For this route");
         }
         resultSlot.RequiredCountProvider=()=>(int)Math.Min(int.MaxValue,(long)PlanningStates()[index].Crafts*recipe.Stack);
     }
@@ -513,7 +513,7 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
         Color border = craftable ? new Color(96, 224, 142) * 0.85f : VanillaWikiTheme.WindowBorder;
         VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, VanillaWikiTheme.CardAltBg, border);
         if (selected)
-            VanillaWikiTheme.DrawBorderedText(spriteBatch,"当前规划所选配方",new Vector2(rect.X+8,rect.Y+5),VanillaWikiTheme.AccentGold,0.72f);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch,WikiUi.T("当前规划所选配方","Selected recipe"),new Vector2(rect.X+8,rect.Y+5),VanillaWikiTheme.AccentGold,0.72f);
         if(!craftable && Coverage() is var scope && scope!=ChestCoverage.Complete)
         {
             string status=KnownMaterialCounts.Label(scope);
@@ -525,7 +525,7 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
             spriteBatch.Draw(Terraria.GameContent.TextureAssets.MagicPixel.Value,
                 new Rectangle(rect.X + 2, rect.Y + 3, 3, Math.Max(1, rect.Height - 6)),
                 new Color(108, 236, 146));
-            string tag = WikiL10n.T("✓ 材料齐", "✓ Ready");
+            string tag = WikiUi.T("✓ 材料齐", "✓ Ready");
             Vector2 sz = VanillaWikiTheme.MeasureText(tag, 0.66f);
             VanillaWikiTheme.DrawBorderedText(spriteBatch, tag, new Vector2(rect.Right - sz.X - 8, rect.Y + 4), new Color(128, 244, 162), 0.66f);
         }
@@ -579,7 +579,7 @@ internal sealed class UsedInGridElement : UIElement, IReflowableElement
 
         if (products.Count > CollapsedLimit)
         {
-            filterInput = new VanillaSearchInput { Placeholder = "筛选上位成品（名称/拼音）..." };
+            filterInput = new VanillaSearchInput { Placeholder = WikiUi.T("筛选上位成品（名称/拼音）...","Filter products by name...") };
             filterInput.Height.Set(26f, 0f);
             Append(filterInput);
             filterInput.OnTextChanged += _ =>
@@ -675,7 +675,7 @@ internal sealed class UsedInGridElement : UIElement, IReflowableElement
         if (visibleSlots.Count == 0 && !string.IsNullOrWhiteSpace(filterInput?.Text))
         {
             Rectangle dims = GetDimensions().ToRectangle();
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, "未找到匹配的上位成品。", new Vector2(dims.X + 6, dims.Y + 38), VanillaWikiTheme.TextMuted, 0.74f);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("未找到匹配的上位成品。","No matching products."), new Vector2(dims.X + 6, dims.Y + 38), VanillaWikiTheme.TextMuted, 0.74f);
         }
         if (toggleRect != Rectangle.Empty)
         {
@@ -683,7 +683,7 @@ internal sealed class UsedInGridElement : UIElement, IReflowableElement
             Rectangle btn = new(dims.X + toggleRect.X, dims.Y + toggleRect.Y, toggleRect.Width, toggleRect.Height);
             bool hover = btn.Contains(Main.MouseScreen.ToPoint());
             VanillaWikiTheme.DrawVanillaBox(spriteBatch, btn, hover ? VanillaWikiTheme.ButtonHover : VanillaWikiTheme.ButtonBg, VanillaWikiTheme.WindowBorder);
-            string label = expanded ? "收起产物列表" : $"展开全部（共 {products.Count} 种）";
+            string label = expanded ? WikiUi.T("收起产物列表","Hide products") : $"展开全部（共 {products.Count} 种）";
             VanillaWikiTheme.DrawCenteredButtonText(spriteBatch, label, btn, VanillaWikiTheme.AccentGold, 0.74f);
         }
     }
@@ -705,7 +705,7 @@ internal sealed class ShimmerPanelElement : UIElement, IReflowableElement
             var slot = new NativeIconSlot(
                 new WikiIconRef(WikiIconKind.Item, VanillaId: captured),
                 size: 36f,
-                fallbackTooltip: "投入微光：" + VanillaWikiTheme.GetItemDisplayName(captured) + "\n"+RuntimeDataCardBuilder.Hint(context),
+                fallbackTooltip: WikiUi.T("投入微光：","Shimmer input: ") + VanillaWikiTheme.GetItemDisplayName(captured) + "\n"+RuntimeDataCardBuilder.Hint(context),
                 onActivated: () => onPickToTrail(new WikiLinkTarget(ItemId: captured)),
                 onRightActivated: context==SlotContext.Encyclopedia?()=>onNavigate(new WikiLinkTarget(ItemId: captured)):null);
             fromSlots.Add(slot);
@@ -725,7 +725,7 @@ internal sealed class ShimmerPanelElement : UIElement, IReflowableElement
             toSlot = new NativeIconSlot(
                 new WikiIconRef(WikiIconKind.Item, VanillaId: target),
                 size: 36f,
-                fallbackTooltip: "微光转化为：" + VanillaWikiTheme.GetItemDisplayName(target),
+                fallbackTooltip: WikiUi.T("微光转化为：","Shimmer output: ") + VanillaWikiTheme.GetItemDisplayName(target),
                 onActivated: () => onNavigate(new WikiLinkTarget(ItemId: target)));
             Append(toSlot);
         }
@@ -835,7 +835,7 @@ internal sealed class DropEntryRowElement : UIElement, IReflowableElement
 
     public DropEntryRowElement(WikiShopOffer offer, bool showNpc, Action<WikiLinkTarget> onNavigate, Action<WikiLinkTarget> onPickToTrail, SlotContext context)
     {
-        string priceText = offer.Price > 0 ? VanillaWikiTheme.FormatCoins(offer.Price) : WikiL10n.T("特殊售价", "Special Price");
+        string priceText = offer.Price > 0 ? VanillaWikiTheme.FormatCoins(offer.Price) : WikiUi.T("特殊售价", "Special Price");
         if (showNpc)
         {
             string name = VanillaWikiTheme.GetNpcDisplayName(offer.NpcId);

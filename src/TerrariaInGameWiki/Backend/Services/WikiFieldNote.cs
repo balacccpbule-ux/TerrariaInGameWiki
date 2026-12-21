@@ -16,7 +16,7 @@ internal sealed class WikiFieldNote : GlobalItem
     public override bool InstancePerEntity=>true;
     public override bool AppliesToEntity(Item entity,bool lateInstantiation)=>entity.type==Carrier;
     private bool marked;
-    internal static string Title=>WikiL10n.T("百科 Tips","Wiki Tips");
+    internal static string Title=>WikiUi.T("百科 Tips","Wiki Tips");
 
     internal static bool IsNote(Item? item)=>item is {type:Carrier,IsAir:false} &&
         item.TryGetGlobalItem<WikiFieldNote>(out var note) && note.marked;
@@ -76,14 +76,14 @@ internal sealed class WikiFieldNote : GlobalItem
                 line.OverrideColor=new Color(153,236,244);
             }
         void Line(string name,string text,Color color)=>tooltips.Add(new TooltipLine(Mod,name,text){OverrideColor=color});
-        Line("Read",WikiL10n.T("背包内右键阅读，可反复查看","Right-click in your inventory to read again anytime."),new Color(255,225,142));
+        Line("Read",WikiUi.T("背包内右键阅读，可反复查看","Right-click in your inventory to read again anytime."),new Color(255,225,142));
         string key=WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor));
         string inspect=key==WikiL10n.T("未绑定","Unbound")
-            ? WikiL10n.T("光标查词尚未绑定，可在模组配置中设置。","Set an Inspect key in Mod Config.")
-            : WikiL10n.T($"指向物品，按 [{key}] 直接查词。",$"Point at an item and press [{key}] to inspect it.");
+            ? WikiUi.T("光标查词尚未绑定，可在模组配置中设置。","Set an Inspect key in Mod Config.")
+            : WikiUi.Format("指向物品，按 [{0}] 直接查词。","Point at an item and press [{0}] to inspect it.",key);
         Line("Inspect",inspect,new Color(217,234,255));
         string wiki=WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),quick=WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch));
-        Line("Keys",WikiL10n.T($"[{wiki}] 打开百科    [{quick}] 便携速查",$"[{wiki}] Wiki    [{quick}] Quick search"),new Color(146,222,245));
+        Line("Keys",WikiUi.Format("[{0}] 打开百科    [{1}] 便携速查","[{0}] Wiki    [{1}] Quick search",wiki,quick),new Color(146,222,245));
     }
     public override bool PreDrawInInventory(Item item,SpriteBatch spriteBatch,Vector2 position,Rectangle frame,
         Color drawColor,Color itemColor,Vector2 origin,float scale)
@@ -135,7 +135,7 @@ internal sealed class FieldNotePlayer : ModPlayer
             Player.inventory[slot]=note;
             note.newAndShiny=true;
             note.NetStateChanged();
-            Main.NewText(WikiL10n.T($"背包里多了一张「{WikiFieldNote.Title}」，右键阅读或设置快捷键。",
+            Main.NewText(WikiUi.T($"背包里多了一张「{WikiFieldNote.Title}」，右键阅读或设置快捷键。",
                 $"Right-click {WikiFieldNote.Title} in your inventory to read the tips or change your key bindings."),new Color(255,223,145));
         }
         received=true;

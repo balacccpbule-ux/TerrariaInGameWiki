@@ -27,11 +27,45 @@ public sealed class WikiFacade
     private readonly IReadOnlyDictionary<int,string> tileNames;
     public string TileDisplayName(int id)=>tileNames.GetValueOrDefault(id)??$"{WikiL10n.T("物块","Tile")} #{id}";
     public IAiPlannerService AiPlanner => aiPlanner;
+    private Task<Dictionary<string,MachineTerms>>? pendingTranslations;
+    internal bool TranslatingMod=>pendingTranslations!=null;
+    internal string? ModNotice {get;set;}
+    internal void TranslateMod(ModTranslationPlan plan,AiPlannerSettings settings)
+    {
+        if(pendingTranslations!=null || plan.Entries.Length==0)return;
+        ModNotice=null;
+        pendingTranslations=FieldTranslator.Run(plan,settings,Repository.GetAllSummaries());
+    }
+    internal void CommitModTranslations()
+    {
+        if(pendingTranslations is not {IsCompleted:true} job)return;
+        pendingTranslations=null;
+        try {
+            var done=job.GetAwaiter().GetResult();
+            if(done.Count>0){Terms.Cache(done);RefreshTerms();}
+            var failed=FieldTranslator.Failed;
+            var skipped=FieldTranslator.Total-done.Count-failed;
+            ModNotice=WikiL10n.T($"已缓存 {done.Count} 条 · 失败 {failed} · 未处理 {skipped}",$"Cached {done.Count} · Failed {failed} · Skipped {skipped}");
+            if(failed>0)ModNotice+=WikiL10n.T("。未通过校验的译文未采用，可重试。"," Unverified translations discarded. Retry to resume.");
+        }
+        catch(Exception ex){ ModNotice=WikiL10n.T("翻译未保存，请检查配置和磁盘。","Could not save translations. Check settings and disk."); TerrariaInGameWikiLog(ex); }
+    }
+    private static void TerrariaInGameWikiLog(Exception ex)=>System.Diagnostics.Debug.WriteLine(ex.GetType().Name);
+    internal ModLexicon Terms {get;}
+    internal ModTranslation FieldTranslator {get;}
+    internal int TermRevision {get;private set;}
+    internal void RefreshTerms()
+    {
+        var entries=Terms.Raw.Values.Select(Terms.Apply).ToArray();
+        ((WikiRepository)Repository).RefreshTerms(entries);
+        SearchIndex.RefreshTerms(entries);
+        TermRevision++;
+    }
     public WikiTranslationService Translator { get; }
     internal AiPlannerService ChatService=>aiPlanner;
     internal (string Name,string[] Titles) ChatBoard()=>planner.ChatSummary();
     internal string[] ChatTodos()=>todos.ChatSummary();
-    internal void CloseAiPlanner(){Translator.Dispose();aiPlanner.Dispose();}
+    internal void CloseAiPlanner(){FieldTranslator.Stop();Translator.Dispose();aiPlanner.Dispose();}
     public ITodoService Todos => todos;
     public IPlannerService Planner => planner;
     internal IReadOnlyList<PlannerNode> PlanRecipe(WikiRecipe recipe,int count=1) =>
@@ -116,6 +150,9 @@ public sealed class WikiFacade
         tileNames=recipes.TileNames;
         var runtime=new RuntimeDataProvider(recipes,msg=>mod.Logger.Warn(msg));
         Repository=new WikiRepository(docs,runtime.Collect());
+        var directory=Path.Combine(Main.SavePath,"TerrariaInGameWiki");
+        Terms=new ModLexicon(directory,Repository.GetAllSummaries());
+        ((WikiRepository)Repository).RefreshTerms(Terms.Raw.Values.Select(Terms.Apply));
         Relations=new EntityRelationService(Repository);
         using var reader=new StreamReader(mod.GetFileStream("Assets/WikiData/pinyin.tsv"));
         var pinyin=new Pinyin(reader);
@@ -124,7 +161,6 @@ public sealed class WikiFacade
             ModLoader.Mods.ToDictionary(m => m.Name, m => m.DisplayNameClean, StringComparer.OrdinalIgnoreCase));
         Context=new CursorResolver(recipes);
         var config=ModContent.GetInstance<WikiClientConfig>();
-        var directory=Path.Combine(Main.SavePath,"TerrariaInGameWiki");
         string bookmarkPath=Path.Combine(Main.SavePath,"ModConfigs","TerrariaInGameWiki_bookmarks.json");
         try{new AgentJournal(directory,bookmarkPath).Recover();}
         catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
@@ -150,6 +186,7 @@ public sealed class WikiFacade
         aiPlanner=new(directory,Repository,SearchEngine,planner,todos,()=>TerrariaAiContext.Capture(worldKey,this),()=>worldKey,CheckGameThread,agent:new AgentEnvironment(directory,Repository,SearchEngine,planner,todos,history,TileDisplayName,true,msg=>mod.Logger.Warn(msg)){GetBackpack=TerrariaInventory.Backpack,GetWorkstationStorage=()=>workshop.Capture(ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations)});
         aiPlanner.Agent.OnlineLookup=(query,token)=>online.FetchAsync(new(Title:query),token);
         aiPlanner.Agent.GetWorkshopAsync=token=>workshop.CaptureAsync(ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations,Agent.Dispatcher,token);
+        FieldTranslator=new(Terms,aiPlanner);
         Translator=new WikiTranslationService(directory,aiPlanner,msg=>mod.Logger.Warn(msg));
     }
     internal void SelectWorld(string? key)
@@ -222,6 +259,7 @@ public sealed class WikiSystem : ModSystem
     public override void UpdateUI(GameTime gameTime)
     {
         if(Main.dedServ || Main.gameMenu || Main.ItemDropsDB is null)return;
+        WikiFacade.Instance?.CommitModTranslations();
         if(!worldChanged && !initialize){WikiFacade.Instance?.Agent.Dispatcher.Pump();return;}
         var world=Main.ActiveWorldFileData;
         string? key=world is not null && world.UniqueId!=Guid.Empty ? world.UniqueId.ToString("N") : Main.worldName;

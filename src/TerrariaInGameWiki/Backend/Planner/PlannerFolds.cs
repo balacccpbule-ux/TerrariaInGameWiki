@@ -20,7 +20,7 @@ internal sealed class PlannerFolds
         else expanded.Remove(id);
     }
 
-    internal PlannerBoard Project(PlannerBoard board,Func<PlannerNode,bool> supplied)
+    internal PlannerBoard Project(PlannerBoard board,Func<PlannerNode,bool> supplied,bool smart=true)
     {
         if(!ReferenceEquals(source,board))
         {
@@ -41,7 +41,7 @@ internal sealed class PlannerFolds
             if(!parents.Contains(n.Id))continue;
             bool complete=n.Status==PlannerNodeStatus.Done || supplied(n);
             if(complete)ready.Add(n.Id);
-            bool hide=n.RecipeCollapsed || (complete && !expanded.Contains(n.Id));
+            bool hide=n.RecipeCollapsed || (smart && complete && !expanded.Contains(n.Id));
             changed|=hide?folded.Add(n.Id):folded.Remove(n.Id);
         }
         expanded.IntersectWith(ready);

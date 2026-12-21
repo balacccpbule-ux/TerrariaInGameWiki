@@ -30,7 +30,7 @@ internal sealed class WikiKeyboardEditor : UIElement
     private sealed record Binding(string Name,string Default,string Chinese,string English)
     {
         internal string Action=>"TerrariaInGameWiki/"+Name;
-        internal string Title=>WikiL10n.T(Chinese,English);
+        internal string Title=>WikiUi.T(Chinese,English);
     }
 
     private static readonly Binding[] Bindings=[
@@ -57,9 +57,9 @@ internal sealed class WikiKeyboardEditor : UIElement
             var change=AdventureLayout.Place(this,new AdventureButton("",()=>Begin(binding)),118,y,0,30);
             change.Width.Set(-257,1);
             keyButtons.Add(change);
-            var clear=AdventureLayout.Place(this,new AdventureButton(WikiL10n.T("清除","Clear"),()=>Assign(binding,null)),0,y,58,30);
+            var clear=AdventureLayout.Place(this,new AdventureButton(WikiUi.T("清除","Clear"),()=>Assign(binding,null)),0,y,58,30);
             clear.Left.Set(-134,1);
-            var reset=AdventureLayout.Place(this,new AdventureButton(WikiL10n.T("默认 ","Reset ")+binding.Default,
+            var reset=AdventureLayout.Place(this,new AdventureButton(WikiUi.T("默认 ","Reset ")+binding.Default,
                 ()=>Assign(binding,binding.Default)),0,y,71,30);
             reset.Left.Set(-71,1);
         }
@@ -74,7 +74,7 @@ internal sealed class WikiKeyboardEditor : UIElement
         listening=binding;
         previous=Main.keyState;
         expires=Environment.TickCount64+15000;
-        Show(WikiL10n.T("按下新键，Esc 取消。","Press a new key. Esc cancels."),false);
+        Show(WikiUi.T("按下新键，Esc 取消。","Press a new key. Esc cancels."),false);
         Refresh();
     }
 
@@ -89,7 +89,7 @@ internal sealed class WikiKeyboardEditor : UIElement
         if(PlayerInput.CurrentProfile is not {AllowEditting:true} current ||
             !current.InputModes.ContainsKey(InputMode.Keyboard) || PlayerInput.CurrentlyRebinding)
         {
-            Show(WikiL10n.T("请先在控制设置中切换至自定义方案。","Select the Custom profile under Controls first."),true);
+            Show(WikiUi.T("请先在控制设置中切换至自定义方案。","Select the Custom profile under Controls first."),true);
             return false;
         }
         return true;
@@ -106,14 +106,14 @@ internal sealed class WikiKeyboardEditor : UIElement
         try
         {
             if(WikiKeyboardDefaults.TrySave(keys,binding.Action,key,PlayerInput.Save,out var conflict))
-                Show(WikiL10n.T("按键已保存到当前键盘方案。","Saved to the current keyboard profile."),false);
+                Show(WikiUi.T("按键已保存到当前键盘方案。","Saved to the current keyboard profile."),false);
             else if(conflict!=null)
             {
                 string owner=Bindings.FirstOrDefault(b=>b.Action==conflict)?.Title??conflict switch{
-                    "QuickHeal"=>WikiL10n.T("快速治疗","Quick Heal"),
-                    "Inventory"=>WikiL10n.T("物品栏","Inventory"),
+                    "QuickHeal"=>WikiUi.T("快速治疗","Quick Heal"),
+                    "Inventory"=>WikiUi.T("物品栏","Inventory"),
                     _=>conflict};
-                Show(WikiL10n.T($"{key} 已被「{owner}」占用，请换一个键。",$"{key} is used by {owner}. Choose another key."),true);
+                Show(WikiUi.T($"{key} 已被「{owner}」占用，请换一个键。",$"{key} is used by {owner}. Choose another key."),true);
             }
             else SaveFailed();
         }
@@ -123,7 +123,7 @@ internal sealed class WikiKeyboardEditor : UIElement
         }
         Refresh();
     }
-    private void SaveFailed()=>Show(WikiL10n.T("保存失败，已保留原按键。","Could not save. Original binding kept."),true);
+    private void SaveFailed()=>Show(WikiUi.T("保存失败，已保留原按键。","Could not save. Original binding kept."),true);
 
     private void Refresh()
     {
@@ -133,8 +133,8 @@ internal sealed class WikiKeyboardEditor : UIElement
         {
             var binding=Bindings[i];
             var keys=mode.KeyStatus.GetValueOrDefault(binding.Action);
-            keyButtons[i].Label=listening==binding?WikiL10n.T("请按键…","Press a key…"):
-                keys is {Count:>0}?WikiInteraction.KeyLabel(keys):WikiL10n.T("未绑定","Unbound");
+            keyButtons[i].Label=listening==binding?WikiUi.T("请按键…","Press a key…"):
+                keys is {Count:>0}?WikiInteraction.KeyLabel(keys):WikiUi.T("未绑定","Unbound");
         }
     }
 
@@ -160,11 +160,11 @@ internal sealed class WikiKeyboardEditor : UIElement
     {
         var rect=GetDimensions().ToRectangle();
         VanillaWikiTheme.DrawVanillaBox(sb,rect,VanillaWikiTheme.WindowBg,VanillaWikiTheme.WindowBorder);
-        var title=WikiL10n.T("键盘方案 · ","Keyboard · ")+(profile?.Name??"—");
+        var title=WikiUi.T("键盘方案 · ","Keyboard · ")+(profile?.Name??"—");
         VanillaWikiTheme.DrawBorderedText(sb,title,new Vector2(rect.X+8,rect.Y+5),VanillaWikiTheme.AccentGold,0.75f);
         for(int i=0;i<Bindings.Length;i++)
             VanillaWikiTheme.DrawBorderedText(sb,Bindings[i].Title,new Vector2(rect.X+8,rect.Y+36+i*35),VanillaWikiTheme.TextPrimary,0.72f);
-        var tip=message.Length>0?message:WikiL10n.T("单击键位后按新键，自动保存。","Click a binding and press a key to save.");
+        var tip=message.Length>0?message:WikiUi.T("单击键位后按新键，自动保存。","Click a binding and press a key to save.");
         VanillaWikiTheme.DrawBorderedText(sb,tip,new Vector2(rect.X+8,rect.Y+139),error?Color.Salmon:VanillaWikiTheme.TextSecondary,0.68f);
     }
 }

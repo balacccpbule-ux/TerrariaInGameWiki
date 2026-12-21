@@ -49,6 +49,17 @@ public sealed partial class WikiUISystem : ModSystem
         On_UserInterface.Update+=GuardOtherInterface;
         On_UIElement.GetElementAt+=GuardExternalHitTest;
         On_LegacyGameInterfaceLayer.DrawSelf+=GuardInventoryLayer;
+        UiLanguageSession.Start();
+        BuildViews();
+        WikiSystem.Ready += HandleFacadeReady;
+        if (WikiFacade.Instance is { } existing)
+            HandleFacadeReady(existing);
+    }
+
+    private int viewLanguage;
+    private void BuildViews()
+    {
+        viewLanguage=UiLanguageSession.Revision;
         wikiInterface = new UserInterface();
         mainState = new WikiMainUIState();
         mainState.OnCloseRequested += CloseWiki;
@@ -77,10 +88,6 @@ public sealed partial class WikiUISystem : ModSystem
         todoHudState.OnOpenTodoTab += HandleOpenTodoTabFromHud;
         todoHudState.Activate();
         todoHudInterface.SetState(todoHudState);
-
-        WikiSystem.Ready += HandleFacadeReady;
-        if (WikiFacade.Instance is { } existing)
-            HandleFacadeReady(existing);
     }
 
     public override void Unload()
@@ -96,6 +103,12 @@ public sealed partial class WikiUISystem : ModSystem
             On_LegacyGameInterfaceLayer.DrawSelf-=GuardInventoryLayer;
         }
         WikiSystem.Ready -= HandleFacadeReady;
+        UiLanguageSession.Stop();
+        ReleaseViews();
+    }
+
+    private void ReleaseViews()
+    {
         UnbindFacade();
         if (mainState is not null)
         {
@@ -140,6 +153,7 @@ public sealed partial class WikiUISystem : ModSystem
 
     public override void OnWorldUnload()
     {
+        UiLanguageSession.Cancel();
         WikiTextField.Active?.Blur();
         CloseAiPlanner();
         readingNote=false;
@@ -182,7 +196,7 @@ public sealed partial class WikiUISystem : ModSystem
     }
     private void RestoreAgentPage(AgentPage page)
     {
-        if(page.InstanceId!=agentEpoch)throw new InvalidOperationException("页面会话已结束。");
+        if(page.InstanceId!=agentEpoch)throw new InvalidOperationException(WikiUi.T("页面会话已结束。","Session ended."));
         void MainPage(string name,string? id)
         {
             if(!isOpen)OpenWiki(false);
@@ -208,6 +222,7 @@ public sealed partial class WikiUISystem : ModSystem
 
     private void UnbindFacade()
     {
+        CancelRecipeBuild();
         if (boundFacade is null)
             return;
         boundFacade.OnToggleWikiRequested -= ToggleWiki;
@@ -228,8 +243,8 @@ public sealed partial class WikiUISystem : ModSystem
     private void ShowChatBoard(AiChatMode source,string id,string[] nodes)
     {
         if(boundFacade?.Planner is not {} planner || !planner.BoardHeaders.Any(b=>b.Id==id))
-        {AdventureChat.Notify("这张画板已移除。");return;}
-        if(planner.ActiveBoardId!=id && !planner.SwitchBoard(id)){AdventureChat.Notify("画板未能打开。");return;}
+        {AdventureChat.Notify(WikiUi.T("这张画板已移除。","Board removed."));return;}
+        if(planner.ActiveBoardId!=id && !planner.SwitchBoard(id)){AdventureChat.Notify(WikiUi.T("画板未能打开。","Cannot open board."));return;}
         CloseAiPlanner();CloseQuickSearch();if(!isOpen)OpenWiki(false);
         mainState?.FocusChatBoard(nodes,()=>{
             if(source==AiChatMode.MinimalL){OpenQuickSearch();quickState?.OpenAi();}
@@ -275,6 +290,7 @@ public sealed partial class WikiUISystem : ModSystem
 
     private void CloseWiki()
     {
+        CancelRecipeBuild();
         if (!isOpen)
             return;
         if(isQuickOpen)CloseQuickSearch();
@@ -415,8 +431,8 @@ public sealed partial class WikiUISystem : ModSystem
         if (boundFacade == null || mainState == null) return;
         try
         {
-            if(signature!=null && new RecipeTree(boundFacade.Repository,GoalEntities.Item(boundFacade.Repository,recipe.ResultId),recipe,goalCount).Signature!=signature)
-                throw new InvalidOperationException("这条多级路线已变更，请重新核验。");
+            if(toTodo && signature!=null && new RecipeTree(boundFacade.Repository,GoalEntities.Item(boundFacade.Repository,recipe.ResultId),recipe,goalCount).Signature!=signature)
+                throw new InvalidOperationException(WikiUi.T("这条多级路线已变更，请重新核验。","This route changed. Check it again."));
             if (toTodo)
             {
                 var task=boundFacade.TrackRecipe(recipe,goalCount);
@@ -425,11 +441,7 @@ public sealed partial class WikiUISystem : ModSystem
             }
             else
             {
-                var nodes=boundFacade.PlanRecipe(recipe,goalCount);
-                CloseQuickSearch();
-                if (!isOpen) OpenWiki(false);
-                mainState.FocusRecipePlan(nodes);
-                mainState.ShowStatusMessage($"已按所选配方生成「{nodes[0].Title}」的材料树。");
+                StartRecipeBuild(recipe.ResultId,RecipeRoute.Key(recipe),goalCount,signature);
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -589,6 +601,7 @@ public sealed partial class WikiUISystem : ModSystem
 
     private void HandleLayeredEscapeClose()
     {
+        if(recipeBuild!=null){CancelRecipeBuild();return;}
         if(AdventureChatView.CancelQuestion())return;
         if(readingNote){readingNote=false;return;}
         if(WikiTextField.Active is {} input){input.CancelEditing();return;}
@@ -634,6 +647,21 @@ public sealed partial class WikiUISystem : ModSystem
         if (Main.dedServ || Main.gameMenu)
             return;
 
+        UiLanguageSession.Poll();
+        // Some buttons are initialized only once. Recreate them between visits, never during edits.
+        if(viewLanguage!=UiLanguageSession.Revision && !IsWikiOpen && recipeBuild==null && !AdventureChat.Working)
+        {
+            var trail=mainState?.AgentTrailView.CaptureAgentTrail(agentEpoch);
+            ReleaseViews();
+            BuildViews();
+            if(WikiFacade.Instance is {} current)
+            {
+                HandleFacadeReady(current);
+                if(trail is {Nodes.Count:>0} && trail.Nodes.All(n=>current.Repository.GetById(n.EntryId)!=null))
+                    mainState?.AgentTrailView.RestoreAgentTrail(trail);
+            }
+        }
+
         if (boundFacade is null && WikiFacade.Instance is { } ready)
             HandleFacadeReady(ready);
 
@@ -641,6 +669,12 @@ public sealed partial class WikiUISystem : ModSystem
         var observed=CaptureAgentPage();if(observed.Page is not ("ai" or "quick_ai" or "portable_ai" or "planner_popup"))lastNonChatPage=observed;
         ObserveFullVisit();WikiTextField.Active?.DeliverSubmit();
         AdventureChat.Pump();
+        if(recipeBuild!=null)
+        {
+            Main.LocalPlayer.mouseInterface=true;
+            PumpRecipeBuild();
+            return;
+        }
         if(readingNote)
         {
             UpdateFieldNote();
@@ -684,7 +718,11 @@ public sealed partial class WikiUISystem : ModSystem
     private UserInterface? pointerCapture;
     private bool capsuleDown;
     private bool refreshWorld;
-    public override void OnWorldLoad()=>refreshWorld=true;
+    public override void OnWorldLoad()
+    {
+        if(!Main.dedServ)UiLanguageSession.FollowGame();
+        refreshWorld=true;
+    }
     private UserInterface? ActiveInterface()=>isAiOpen && aiState!=null &&
         (aiState.CapturesMouse || aiState.Bounds.Contains(Main.MouseScreen.ToPoint()))?aiInterface:
         isQuickOpen?quickInterface:isOpen?wikiInterface:ShouldShowTodoHud()?todoHudInterface:null;
@@ -735,10 +773,11 @@ public sealed partial class WikiUISystem : ModSystem
                 var rect=CapsuleBounds();
                 long wait=FullWait;
                 VanillaWikiTheme.DrawVanillaBox(Main.spriteBatch,rect,VanillaWikiTheme.WindowBg,wait>0?VanillaWikiTheme.WindowBorder:VanillaWikiTheme.AccentGold);
-                string text=wait>0?$"完整 AI · {AiVisitLimit.Countdown(wait)} 后解锁":AdventureChat.Working?"✦ "+AdventureChat.Status:AdventureChat.Notice+"（点击查看）";
+                string text=wait>0?$"完整 AI · {AiVisitLimit.Countdown(wait)} 后解锁":AdventureChat.Working?"✦ "+AdventureChat.Status:AdventureChat.Notice+WikiUi.T("（点击查看）","(click to view)");
                 float fade=AdventureChat.Working?1:Math.Clamp((float)(AdventureChat.ShowUntil-DateTimeOffset.UtcNow).TotalSeconds,0,1);
                 VanillaWikiTheme.DrawCenteredButtonText(Main.spriteBatch,text,rect,(wait>0?VanillaWikiTheme.TextMuted:VanillaWikiTheme.AccentGold)*fade,0.72f);
             }
+            if(recipeBuild!=null){DrawRecipeBuild(Main.spriteBatch);return true;}
             WikiHover.Draw();WikiTextField.Active?.DrawCandidates();return true;
         },InterfaceScaleType.UI));
     }

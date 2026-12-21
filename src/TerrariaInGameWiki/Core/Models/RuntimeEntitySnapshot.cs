@@ -19,6 +19,9 @@ public record ItemRuntimeInfo(int ItemId, string Mod, int Damage, string DamageT
     int UseTime, float Knockback, int Defense, int Rarity, int Value, List<string> Tooltip,
     List<WikiRecipe> CraftedFrom, List<WikiRecipe> UsedIn, List<int> ShimmerFrom, int? ShimmerTo, List<WikiDrop> DroppedBy)
 {
+    public bool Accessory {get;init;}
+    public bool Armor {get;init;}
+    public bool Station {get;init;}
     public WikiItemCategory Category { get; init; } = WikiItemCategory.None;
     public List<WikiContainerDrop> OpenedFrom { get; init; } = [];
     public List<WikiContainerDrop> ContainsLoot { get; init; } = [];

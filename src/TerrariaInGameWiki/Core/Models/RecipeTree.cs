@@ -1,3 +1,4 @@
+using System.Threading;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,19 +19,24 @@ internal sealed class RecipeTree
     internal List<Node> Nodes {get;}=[];
     internal bool Limited {get;private set;}
     internal string Signature {get;}
-    internal RecipeTree(IWikiRepository repo,WikiEntry root,WikiRecipe selected,int count)
+    internal RecipeTree(IWikiRepository repo,WikiEntry root,WikiRecipe selected,int count,
+        CancellationToken cancel=default,Action<int>? report=null,bool legacy=false)
     {
         Nodes.Add(new(root,selected,null,-1,-1,0,count));
         for(int i=0;i<Nodes.Count;i++)
         {
+            if((i&63)==0){cancel.ThrowIfCancellationRequested();report?.Invoke(Nodes.Count);}
             var p=Nodes[i];if(p.Recipe==null)continue;
-            if(p.Depth>=9 || Nodes.Count+p.Recipe.Ingredients.Count>256)
+            // Only reproduce the original traversal when reading a pre-upgrade
+            // signature. New trees stop at real terminal slots or cyclic recipes.
+            if(legacy && (p.Depth>=9 || Nodes.Count+p.Recipe.Ingredients.Count>256))
             {Limited=true;if(i!=0)Nodes[i]=p with {Recipe=null};continue;}
             var ancestors=new HashSet<int>();
             for(int a=i;a>=0;a=Nodes[a].Parent)ancestors.Add(Nodes[a].Item.RuntimeData!.Item!.ItemId);
             int crafts=RecipeRoute.Crafts(p.Nominal,p.Recipe);
             for(int slot=0;slot<p.Recipe.Ingredients.Count;slot++)
             {
+                if((slot&63)==0)cancel.ThrowIfCancellationRequested();
                 var ing=p.Recipe.Ingredients[slot];var child=GoalEntities.Item(repo,ing.ItemId);
                 WikiRecipe? next=null;
                 if(ing.Alternatives.Count==0 && !ancestors.Contains(ing.ItemId))
@@ -42,6 +48,14 @@ internal sealed class RecipeTree
             }
         }
         Signature=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n",Nodes.Select(n=>n.Recipe==null?"-":RecipeRoute.Key(n.Recipe))))));
+    }
+
+    internal static RecipeTree Restore(IWikiRepository repo,WikiEntry item,WikiRecipe recipe,int count,string? signature)
+    {
+        var tree=new RecipeTree(repo,item,recipe,count);
+        if(signature==null || tree.Signature==signature)return tree;
+        var old=new RecipeTree(repo,item,recipe,count,legacy:true);
+        return old.Limited && old.Signature==signature?old:tree;
     }
 
     internal RecipeRequirement Requirement(int i)
@@ -90,7 +104,15 @@ internal sealed class RecipeTree
     }
 
     private sealed record Bill(RecipeTree Tree,State[] States);
-    private static readonly ConditionalWeakTable<IReadOnlyDictionary<int,int>,ConditionalWeakTable<IWikiRepository,Dictionary<(string,string,int),Bill>>> Cache=new();
+    private static readonly ConditionalWeakTable<IReadOnlyDictionary<int,int>,ConditionalWeakTable<IWikiRepository,Dictionary<(string,string,int,string),Bill>>> Cache=new();
+    internal void Prime(IWikiRepository repo,IReadOnlyDictionary<int,int> inventory)
+    {
+        var root=Nodes[0];
+        var cache=Cache.GetOrCreateValue(inventory).GetOrCreateValue(repo);
+        var result=new Bill(this,Allocate(inventory));
+        lock(cache)cache.TryAdd((root.Item.Id,RecipeRoute.Key(root.Recipe!),root.Nominal,Signature),result);
+    }
+
     internal static State? Progress(IWikiRepository repo,RecipeRequirement req,IReadOnlyDictionary<int,int> inventory)
     {
         if(req.Position is not {} pos || pos.Index<1 || pos.Count<1)return null;
@@ -99,10 +121,11 @@ internal sealed class RecipeTree
         var cache=Cache.GetOrCreateValue(inventory).GetOrCreateValue(repo);
         lock(cache)
         {
-            if(!cache.TryGetValue((pos.Root,pos.Key,pos.Count),out var bill))
+            var key=(pos.Root,pos.Key,pos.Count,pos.Signature);
+            if(!cache.TryGetValue(key,out var bill))
             {
-                var tree=new RecipeTree(repo,item!,rootRecipe,pos.Count);
-                bill=new(tree,tree.Allocate(inventory));cache[(pos.Root,pos.Key,pos.Count)]=bill;
+                var tree=Restore(repo,item!,rootRecipe,pos.Count,pos.Signature);
+                bill=new(tree,tree.Allocate(inventory));cache[key]=bill;
             }
             if(pos.Signature!=bill.Tree.Signature || pos.Index>=bill.Tree.Nodes.Count)return null;
             var n=bill.Tree.Nodes[pos.Index];var p=bill.Tree.Nodes[n.Parent];

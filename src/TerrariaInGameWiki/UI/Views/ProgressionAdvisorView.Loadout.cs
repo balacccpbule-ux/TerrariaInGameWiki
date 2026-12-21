@@ -114,58 +114,58 @@ internal sealed partial class ProgressionAdvisorView
             btn.Left.Set(0,(float)column/columns);btn.Width.Set(-4,1f/columns);btn.Height.Set(27,0);row.Append(btn);
         }
 
-        Button(0,"原版推荐",!infer,()=>{infer=false;Refresh();});
-        if(canInfer)Button(1,"模组推断",infer,()=>{infer=true;Refresh();});
-        Button(columns-4,easy?"省事优先":"默认顺序",easy,()=>{easy=!easy;Refresh();});
-        Button(columns-3,compare?"只看一件":"比较两件",compare,()=>{compare=!compare;Refresh(false);});
-        Button(columns-2,"换一批",false,()=>{pick=picks.Length==0?0:(pick+(compare && picks.Length>2?2:1))%picks.Length;Refresh(false);});
-        Button(columns-1,inspectStock?"收起库存":"查看库存",inspectStock,()=>{inspectStock=!inspectStock;forceStock=inspectStock;Refresh(false);});
+        Button(0,WikiUi.T("原版推荐","Vanilla picks"),!infer,()=>{infer=false;Refresh();});
+        if(canInfer)Button(1,WikiUi.T("模组推断","Mod estimates"),infer,()=>{infer=true;Refresh();});
+        Button(columns-4,easy?WikiUi.T("省事优先","Easy first"):WikiUi.T("默认顺序","Default order"),easy,()=>{easy=!easy;Refresh();});
+        Button(columns-3,compare?WikiUi.T("只看一件","Single"):WikiUi.T("比较两件","Compare"),compare,()=>{compare=!compare;Refresh(false);});
+        Button(columns-2,WikiUi.T("换一批","More"),false,()=>{pick=picks.Length==0?0:(pick+(compare && picks.Length>2?2:1))%picks.Length;Refresh(false);});
+        Button(columns-1,inspectStock?WikiUi.T("收起库存","Hide stock"):WikiUi.T("查看库存","View stock"),inspectStock,()=>{inspectStock=!inspectStock;forceStock=inspectStock;Refresh(false);});
         contentList.Add(row);
-        if(awaitingStock)Text("正在汇总工作区库存，扫描完成后会自动更新。");
+        if(awaitingStock)Text(WikiUi.T("正在汇总工作区库存，扫描完成后会自动更新。","Scanning workshop inventory. Results will refresh automatically."));
         if(inspectStock)
         {
-            string scope=area.Scope==ChestCoverage.Complete?"":" · 部分库存未知";
+            string scope=area.Scope==ChestCoverage.Complete?"":WikiUi.T(" · 部分库存未知"," · Stock incomplete");
             Text($"工作区库存 · {area.ChestCount} 处 · {area.Items.Count} 种{scope}","#94E7C1");
             Text(area.Coverage);
             foreach(var (source,counts) in area.ModStock)
             {
-                string name=source=="MagicStorage"?"魔法存储":f.SearchIndex.Source(source)?.Name??source;
+                string name=source=="MagicStorage"?WikiUi.T("魔法存储","Magic Storage"):f.SearchIndex.Source(source)?.Name??source;
                 var items=counts.OrderByDescending(x=>x.Value).Where(x=>!guard.Blocks(f.Repository.ResolveLink(new(ItemId:x.Key))) &&
                     !guard.Mentions(area.Items[x.Key].Name)).Take(4).Select(x=>$"{area.Items[x.Key].Name} ×{x.Value}");
-                Text($"{name}   ·   "+(items.Any()?string.Join("   ",items):"未检测到可展示的物品"),"#FFE09A");
+                Text($"{name}   ·   "+(items.Any()?string.Join("   ",items):WikiUi.T("未检测到可展示的物品","No items detected")),"#FFE09A");
             }
-            if(area.ChestCount==0 && !awaitingStock)Text("靠近储存核心或打开可访问的网络，再点击左侧刷新。");
+            if(area.ChestCount==0 && !awaitingStock)Text(WikiUi.T("靠近储存核心或打开可访问的网络，再点击左侧刷新。","Stand by a storage heart or open an accessible network and refresh."));
         }
-        string heading=infer?"模组候选 · 仅按持有、已击败首领掉落或材料推断，强度请自行比较":"这身先换哪件？  ·  原版职业装备表";
+        string heading=infer?WikiUi.T("模组候选 · 仅按持有、已击败首领掉落或材料推断，强度请自行比较","Mod suggestions use your inventory, defeated bosses and materials. Compare stats before choosing."):WikiUi.T("这身先换哪件？  ·  原版职业装备表","What to upgrade · Vanilla class setups");
         if(picks.Length>0)heading+=$"    {pick+1} / {picks.Length}";
         Text(heading,"#FFE28D");
         if(picks.Length==0)
-            Text(infer?"暂未找到有库存或掉落依据的装备，可以试试混合职业。":"当前没有可展示的装备，请切换职业或查看下方装备表。");
+            Text(infer?WikiUi.T("暂未找到有库存或掉落依据的装备，可以试试混合职业。","No accessible upgrades found. Try Mixed."):WikiUi.T("当前没有可展示的装备，请切换职业或查看下方装备表。","No gear to display. Try a different class or see the list below."));
         for(int n=0;n<Math.Min(compare?2:1,picks.Length);n++)
         {
             var choice=picks[(pick+n)%picks.Length];
             var item=choice.Entry.RuntimeData!.Item!;
             var source=area.SourcesFor(item.ItemId);
             int magic=source.GetValueOrDefault("MagicStorage");
-            string status=choice.Equipped?"已装备或手持":choice.Personal>0?$"个人持有 ×{choice.Personal}":
-                choice.Stored>0?$"附近库存 ×{choice.Stored}"+(magic>0?$"（含魔法存储 ×{magic}）":""):
-                choice.IngredientsReady?"材料已够":choice.DropNpc.HasValue?"已击败掉落来源":
-                choice.Missing.HasValue && !choice.Partial?$"单步配方还缺 {choice.Missing} 件材料":
-                choice.Partial?"库存尚未核实":"查看来源";
-            string basis=choice.Entry.SourceMod=="Terraria"?rec.Heading+" · "+GetRoleName(selectedClass):
+            string status=choice.Equipped?WikiUi.T("已装备或手持","Equipped"):choice.Personal>0?WikiUi.Format("个人持有 ×{0}","Carried ×{0}",choice.Personal):
+                choice.Stored>0?WikiUi.Format("附近库存 ×{0}","Nearby ×{0}",choice.Stored)+(magic>0?WikiUi.Format("（含魔法存储 ×{0}）"," (Magic Storage ×{0})",magic):""):
+                choice.IngredientsReady?WikiUi.T("材料已够","Materials ready"):choice.DropNpc.HasValue?WikiUi.T("已击败掉落来源","Boss defeated"):
+                choice.Missing.HasValue && !choice.Partial?WikiUi.Format("单步配方还缺 {0} 件材料","Need {0} more ingredients",choice.Missing.Value):
+                choice.Partial?WikiUi.T("库存尚未核实","Stock unknown"):WikiUi.T("查看来源","Sources");
+            string basis=choice.Entry.SourceMod=="Terraria"?StageName(rec.Stage)+" · "+GetRoleName(selectedClass):
                 f.SearchIndex.Source(choice.Entry.SourceMod)?.Name??choice.Entry.SourceMod;
             if(choice.Personal==0 && choice.Stored==0 && !choice.Equipped)
             {
                 if(choice.DropNpc is int npc && !choice.IngredientsReady)
                 {
                     var enemy=f.Repository.ResolveLink(new(NpcId:npc));
-                    if(enemy!=null && !guard.Blocks(enemy))basis+=" · "+enemy.Title+"（需核对掉落条件）";
+                    if(enemy!=null && !guard.Blocks(enemy))basis+=" · "+enemy.Title+WikiUi.T("（需核对掉落条件）","(Check drop conditions)");
                 }
                 else if(choice.Recipe is {} recipe)
                 {
                     var stations=recipe.Stations.Select(f.TileDisplayName).Where(s=>!guard.Mentions(s));
-                    if(stations.Any())basis+=" · "+string.Join("、",stations)+(choice.StationFound?"":"（附近未检出）");
-                    if(recipe.Conditions.Count>0)basis+=" · 另有制作条件";
+                    if(stations.Any())basis+=" · "+string.Join("、",stations)+(choice.StationFound?"":WikiUi.T("（附近未检出）","(Not detected nearby)"));
+                    if(recipe.Conditions.Count>0)basis+=WikiUi.T(" · 另有制作条件"," · Extra conditions");
                 }
             }
             var goal=new StageGoalItem(choice.Entry.Title,status+"  ·  "+basis,
@@ -179,9 +179,7 @@ internal sealed partial class ProgressionAdvisorView
                 f.TrackRecipe(route);
                 onStatusMessage($"已按推荐配方追踪：{goal.Title}");
             },()=>{
-                f.PlanRecipe(route);
-                onSwitchToPlanner();
-                onStatusMessage($"已展开推荐配方：{goal.Title}");
+                Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ChooseRecipe(route,false);
             },true));
         }
     }

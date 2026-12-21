@@ -61,16 +61,18 @@ internal static class RecipeRoute
     {
         if (ingredient is not { Alternatives.Count: > 0 }) return "";
         var names = ingredient.Alternatives.Take(4).Select(id => repo.ResolveLink(new(ItemId:id))?.Title ?? $"#{id}");
-        return "可替代：" + string.Join("、", names) + (ingredient.Alternatives.Count > 4 ? $" 等 {ingredient.Alternatives.Count} 种" : "");
+        return WikiUi.T("可替代：","Alternatives: ") + string.Join(WikiUi.Chinese?"、":", ", names) +
+            (ingredient.Alternatives.Count > 4 ? WikiUi.Format(" 等 {0} 种"," ({0} total)",ingredient.Alternatives.Count) : "");
     }
 
     internal static string Describe(IWikiRepository repo, WikiRecipe recipe)
     {
         var materials = recipe.Ingredients.Select(i => $"{repo.ResolveLink(new(ItemId:i.ItemId))?.Title ?? $"#{i.ItemId}"}×{i.Stack}");
-        var stations = recipe.Stations.Select(id => repo.ResolveLink(new(TileId:id))?.Title ?? $"制作站 #{id}");
-        return $"所选配方（产出 {recipe.Stack}）：{string.Join("、", materials)}"
-            + (recipe.Stations.Count == 0 ? "" : " · " + string.Join("、",stations))
-            + (recipe.Conditions.Count == 0 ? "" : " · " + string.Join("、",recipe.Conditions));
+        var stations = recipe.Stations.Select(id => repo.ResolveLink(new(TileId:id))?.Title ?? WikiUi.Format("制作站 #{0}","Station #{0}",id));
+        string separator=WikiUi.Chinese?"、":", ";
+        return WikiUi.Format("所选配方（产出 {0}）：{1}","Recipe (makes {0}): {1}",recipe.Stack,string.Join(separator,materials))
+            + (recipe.Stations.Count == 0 ? "" : " · " + string.Join(separator,stations))
+            + (recipe.Conditions.Count == 0 ? "" : " · " + string.Join(separator,recipe.Conditions));
     }
 
     private static readonly ConditionalWeakTable<IReadOnlyDictionary<int,int>, Dictionary<(WikiRecipe,int),long[]>> Credits = new();

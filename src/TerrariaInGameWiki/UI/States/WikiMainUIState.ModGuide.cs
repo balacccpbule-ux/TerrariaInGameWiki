@@ -1,0 +1,273 @@
+using ReLogic.OS;
+using Terraria;
+using Terraria.ModLoader;
+using Terraria.UI;
+using System.Text.Json;
+using static TerrariaInGameWiki.WikiUi;
+
+namespace TerrariaInGameWiki.UI;
+
+internal sealed partial class WikiMainUIState
+{
+    private string? guideMod;
+    private VanillaSearchInput? termName,termAliases;
+    private int observedTerms;
+    private bool watchedModTranslation;
+    private ModTranslationPlan? confirmation;
+    private ModPack? incoming;
+    private bool removingPack;
+    private string? editorId;
+    private string? guideMessage;
+
+    private sealed class GuideRow : UIElement,IReflowableElement
+    {
+        private readonly List<AdventureButton> buttons=[];
+        private readonly int preferred;
+        public GuideRow(int columns,params (string text,Action click)[] choices)
+        {
+            preferred=columns;
+            Width.Set(0,1);
+            foreach(var (text,click) in choices){
+                var button=new AdventureButton(text,click);
+                buttons.Add(button);Append(button);
+            }
+            Reflow(520);
+        }
+        public float Reflow(float width)
+        {
+            int cols=Math.Max(1,Math.Min(preferred,(int)(width/105f)));
+            float w=(width-6*(cols-1))/cols;
+            for(int i=0;i<buttons.Count;i++){
+                var b=buttons[i];b.Left.Set((i%cols)*(w+6),0);b.Top.Set((i/cols)*36,0);
+                b.Width.Set(w,0);b.Height.Set(31,0);
+            }
+            float h=((buttons.Count+cols-1)/cols)*36;
+            Height.Set(h,0);return h;
+        }
+    }
+    private void BlurTerms(){termName?.Blur();termAliases?.Blur();}
+    private void LeaveGuide()
+    {
+        BlurTerms();termName=termAliases=null;
+        guideMod=editorId=guideMessage=null;confirmation=null;incoming=null;removingPack=false;
+    }
+    private void GuideText(string text,string color="#B4D4F6",float size=.77f)
+        =>detailList.Add(new InlineFlowElement([new TextInline(text,HexColor:color)],NavigateTo,size));
+    private void Commands(int columns,params (string text,Action click)[] items)=>detailList.Add(new GuideRow(columns,items));
+    private void GuardGuide(Action action)
+    {
+        try{action();}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.ExternalException){
+            statusHint=ex is InvalidDataException?ex.Message:T("操作失败，请检查剪贴板、术语包格式或文件权限。","Check clipboard, pack format and file permissions.");
+            guideMessage=statusHint;
+            if(editorId==null)RebuildDetailView();
+        }
+    }
+    private string ModeLabel()=>facade!.Terms.Mode switch{
+        ModNameMode.Bilingual=>T("中英对照","Bilingual"),ModNameMode.Chinese=>T("中文优先","Chinese"),_=>T("原文优先","Original")};
+    private void NextMode()=>GuardGuide(()=>{
+        var t=facade!.Terms;
+        t.SetMode((ModNameMode)(((int)t.Mode+1)%3));
+        TermsChanged();
+    });
+    private void TermsChanged()
+    {
+        facade!.RefreshTerms();observedTerms=facade.TermRevision;
+        SyncTermView();
+    }
+    private void SyncTermView()
+    {
+        if(currentEntry is {} prior && facade!.Repository.GetById(prior.Id) is {} now){
+            currentEntry=prior.Sections.Count>0&&prior.Source.Origin==WikiOrigin.OnlineCache
+                ?now with {Sections=prior.Sections,Summary=prior.Summary,Source=prior.Source}:now;
+        }
+        RefreshSearchResults();
+        if(editorId==null)RebuildDetailView();
+    }
+    private void TickGuide()
+    {
+        if(facade==null||detailList==null)return;
+        if(facade.TranslatingMod){
+            watchedModTranslation=true;
+            var run=facade.FieldTranslator;
+            statusHint=T($"翻译中  {run.Completed+run.Failed}/{run.Total}  ·  失败 {run.Failed}",$"Translating {run.Completed+run.Failed}/{run.Total} · Failed {run.Failed}");
+        }
+        else if(watchedModTranslation||observedTerms!=facade.TermRevision){
+            watchedModTranslation=false;observedTerms=facade.TermRevision;
+            if(facade.ModNotice!=null)statusHint=facade.ModNotice;
+            SyncTermView();
+        }
+    }
+    private void ShowModHome(string id)
+    {
+        if(facade==null||facade.SearchIndex.Source(id)==null||id!="Terraria"&&!ModContent.GetInstance<WikiClientConfig>().ShowModContent)return;
+        CancelPendingEnrich();LeaveGuide();BlurSearch();currentEntry=null;guideMod=id;
+        if((results.Source?.Id??selectedSourceMod)!=id){
+            selectedSourceMod=id;pickerQuery=pickerSource=null;
+            searchInput.SetText("",false);filterMode=FilterMode.All;UpdateFilterChipHighlights();RefreshSearchResults();
+        }
+        statusHint=T("选择类别查看左侧结果，右键词条修正译名或添加别名。","Pick a category. Right-click an entry to edit its name or aliases.");
+        UpdateNavButtons();RebuildDetailView();
+    }
+    private void GuideFilter(string id,WikiEntry[] set,string label)
+    {
+        selectedSourceMod=id;pickerQuery=pickerSource=null;searchInput.Placeholder=SearchLabel;
+        searchInput.SetText("",false);filterMode=FilterMode.All;UpdateFilterChipHighlights();
+        var hits=set.OrderBy(x=>x.Title,StringComparer.CurrentCulture).Select(x=>new SearchHit(x.Id,x.Title,x.EnglishTitle,x.Kind,x.SourceMod,x.PrimaryIcon,1,label)).ToArray();
+        results=new(hits,[],facade!.SearchIndex.Source(id),"",false);
+        searchPage=0;RenderSearchPage();statusHint=label+"  ·  "+hits.Length;
+    }
+    private void ModeAndPacks(string mod)
+    {
+        Commands(3,(ModeLabel()+"  ↻",NextMode),(T("导入术语包","Import pack"),()=>ReadPack(mod)),
+            (T("导出术语包","Export pack"),()=>WritePack(mod,false)));
+        Commands(2,(T("分享译名和说明","Share translations"),()=>WritePack(mod,true)),
+            (T("移除社区包","Remove pack"),()=>{removingPack=true;RebuildDetailView();}));
+        GuideText(T("通过剪贴板分享 JSON。导出术语包只含人工词条，分享译名和说明另含 AI 参考译文。不会发送给其他人。",
+            "JSON via clipboard. Export includes human terms. Share also includes AI suggestions. Nothing is uploaded."),"#8EAFD6",.7f);
+    }
+    private void WritePack(string mod,bool includeMachine)=>GuardGuide(()=>{
+        var json=facade!.Terms.Export(mod,includeMachine);
+        facade.Terms.Preview(json,mod);
+        Platform.Get<IClipboard>().Value=json;
+        guideMessage=statusHint=T("已复制到剪贴板，可保存为 JSON 文件或分享给朋友。","Copied. Save as JSON or share with friends.");
+        RebuildDetailView();
+    });
+    private void ReadPack(string mod)=>GuardGuide(()=>{
+        incoming=facade!.Terms.Preview(Platform.Get<IClipboard>().Value??"",mod);
+        RebuildDetailView();
+    });
+    private void DrawModHome(string mod)
+    {
+        var f=facade!;
+        var terms=f.Terms;
+        var all=f.Repository.GetAllSummaries().Where(x=>x.SourceMod==mod).ToArray();
+        var source=f.SearchIndex.Source(mod);
+        string name=source?.Name??mod;
+        GuideText(name,"#FFE199",1.14f);
+        int recipes=all.Sum(e=>e.RuntimeData?.Item?.CraftedFrom.Count??0);
+        GuideText(T($"本地已收录 {all.Length} 条  ·  {recipes} 个配方  ·  @{mod}",$"{all.Length} entries  ·  {recipes} recipes  ·  @{mod}"),"#85E4DF");
+        if(GuidePrompts(mod)){ReflowDetailList();return;}
+        if(mod=="Terraria"){ModeAndPacks(mod);ReflowDetailList();return;}
+        (string,Action) Group(string label,Func<WikiEntry,bool> test){
+            var set=all.Where(test).ToArray();
+            return ($"{label}  {set.Length}",()=>GuideFilter(mod,set,label));
+        }
+        Commands(3,
+            Group(T("全部","All"),_=>true),Group(T("武器","Weapons"),e=>e.RuntimeData?.Item?.Category==WikiItemCategory.Weapon),
+            Group(T("防具","Armor"),e=>e.RuntimeData?.Item?.Armor==true),Group(T("饰品","Accessories"),e=>e.RuntimeData?.Item?.Accessory==true),
+            Group(T("材料","Materials"),e=>e.RuntimeData?.Item is {} i&&(i.UsedIn.Count>0||i.Category==WikiItemCategory.Material)),
+            Group(T("消耗品","Consumables"),e=>e.RuntimeData?.Item?.Category==WikiItemCategory.Consumable),
+            Group(T("制作站","Stations"),e=>e.RuntimeData?.Item?.Station==true),
+            Group("Boss",e=>e.Kind==WikiEntryKind.Boss),Group("NPC",e=>e.Kind==WikiEntryKind.Npc),
+            Group(T("增益","Buffs"),e=>e.Kind==WikiEntryKind.Buff),
+            Group(T("有配方","Craftable"),e=>e.RuntimeData?.Item?.CraftedFrom.Count>0),
+            Group(T("待翻译","Untranslated"),e=>terms.Missing(terms.Raw[e.Id]).Length>0));
+        GuideText(T("常用操作","Explore"),"#FFE396",.86f);
+        Commands(2,(T("浏览合成路线","Browse recipes"),()=>GuideFilter(mod,all.Where(e=>e.RuntimeData?.Item?.CraftedFrom.Count>0).ToArray(),T("点开词条即可生成规划图","Open a recipe to plan"))),
+            (T("查看掉落来源","Drops"),()=>GuideFilter(mod,all.Where(e=>e.RuntimeData?.Item?.DroppedBy.Count>0||e.RuntimeData?.Npc?.Drops.Count>0).ToArray(),T("掉落来源","Drops"))));
+        var featured=all.Where(e=>e.RuntimeData?.Item?.CraftedFrom.Count>0).OrderByDescending(e=>e.RuntimeData!.Item!.UsedIn.Count).Take(3).ToList();
+        foreach(var e in featured){
+            var recipe=e.RuntimeData!.Item!.CraftedFrom[0];
+            detailList.Add(new InlineFlowElement([new LinkInline(e.Title,new(EntryId:e.Id),e.PrimaryIcon),
+                new TextInline(T($"    {recipe.Ingredients.Count} 种原料  ·  {e.RuntimeData.Item.CraftedFrom.Count} 个配方",$"   {recipe.Ingredients.Count} ingredients · {e.RuntimeData.Item.CraftedFrom.Count} recipes"),HexColor:"#B7CEED")],NavigateTo,.78f));
+        }
+        GuideText(T("AI 模组研究  ·  先查看提问，再自行发送","AI research · Review before sending"),"#FFE396",.84f);
+        Commands(2,(T("介绍这个模组","Overview"),()=>Research(mod,0)),(T("现阶段可换的装备","Upgrades"),()=>Research(mod,1)),
+            (T("规划一条制作路线","Plan crafting"),()=>Research(mod,2)),(T("Boss 和掉落","Boss drops"),()=>Research(mod,4)));
+        GuideText(T("汉化与个人术语","Translation and terms"),"#FFE396",.86f);
+        Commands(2,(T("按模组批量翻译","Batch translate"),()=>ConfirmTranslation(all)),(T("管理已有术语","Saved terms"),
+            ()=>GuideFilter(mod,all.Where(e=>terms.Personal(e.Id)!=null||terms.Shared(e.Id)!=null).ToArray(),T("已配置术语","Saved terms"))));
+        ModeAndPacks(mod);ReflowDetailList();
+    }
+    private void Research(string mod,int mode,WikiEntry? e=null)=>AskOutfit(ModDossier.Research(mod,mode,e));
+    private void ConfirmTranslation(IEnumerable<WikiEntry> set)
+    {
+        var f=facade!;
+        if(f.TranslatingMod){statusHint=T("请等待当前批次结束。","Translation still running.");return;}
+        if(!AdventureChat.Settings.AiEnabled||!AiPlannerService.IsConfigured(AdventureChat.Settings)){AskOutfit("");return;}
+        var plan=f.FieldTranslator.Plan(set);
+        if(plan.Entries.Length==0){guideMessage=statusHint=T("没有待翻译的实时文本。","No untranslated game text.");}
+        else {confirmation=plan;CancelPendingEnrich();}
+        RebuildDetailView();
+    }
+    private bool GuidePrompts(string mod)
+    {
+        var f=facade!;
+        if((f.Terms.Warning??guideMessage) is {} note)GuideText(note,"#FFD18C");
+        if(f.TranslatingMod){
+            Commands(1,(T("停止翻译，保留已完成项","Stop and keep completed entries"),()=>f.FieldTranslator.Stop()));
+            return false;
+        }
+        if(confirmation is {} plan){
+            GuideText(T($"将发送 {plan.Entries.Length} 条的原名、说明、条件及关联术语，约 {plan.Characters} 个原文字符，预计 {plan.Requests} 次请求。已缓存项跳过。云端按服务商计费。",
+                $"Send names, tooltips, conditions and matching terms for {plan.Entries.Length} entries (~{plan.Characters} source characters, {plan.Requests} requests). Cached entries skipped. Provider fees may apply."),"#FFE2A2");
+            Commands(2,(T("确认翻译","Translate"),()=>{confirmation=null;guideMessage=null;f.TranslateMod(plan,AdventureChat.Settings);watchedModTranslation=true;RebuildDetailView();}),
+                (T("取消","Cancel"),()=>{confirmation=null;RebuildDetailView();}));
+            return true;
+        }
+        if(incoming!=null||removingPack){
+            bool remove=removingPack;
+            GuideText(remove?T("移除此模组的全部社区术语？个人修正和 AI 缓存会保留。","Remove this community pack? Personal terms and AI cache will stay."):
+                T($"导入 {incoming!.Entries.Count} 条社区术语，将覆盖同 ID 的社区词条。个人修正保留。",$"Import {incoming!.Entries.Count} entries? Matching shared IDs will be replaced. Personal names are kept."),"#FFE2A2");
+            if(!remove && incoming!.Entries.Values.Any(v=>v.IncludesSuggestions))
+                GuideText(T("含 AI 参考译文，请核对原文后使用。","Includes AI suggestions. Check against the original."),"#FFBF8F");
+            if(!remove)foreach(var p in incoming!.Entries.Take(4))GuideText(p.Key+"   →   "+p.Value.Name+" "+string.Join(" / ",p.Value.Aliases));
+            Commands(2,(T("确认","Confirm"),()=>GuardGuide(()=>{
+                if(remove)f.Terms.ClearShared(mod);else f.Terms.Import(incoming!);
+                incoming=null;removingPack=false;guideMessage=T("术语已更新。","Terms updated.");TermsChanged();
+            })),(T("取消","Cancel"),()=>{incoming=null;removingPack=false;RebuildDetailView();}));
+            return true;
+        }
+        return false;
+    }
+    private void OpenTerms(WikiEntry e)
+    {
+        CancelPendingEnrich();LeaveGuide();BlurSearch();currentEntry=e;editorId=e.Id;
+        RebuildDetailView();
+    }
+    private void DrawTerms(WikiEntry e)
+    {
+        var f=facade!;var saved=f.Terms.Personal(e.Id);
+        GuideText(T("修正译名与别名","Edit names and aliases"),"#FFE39B",1f);
+        GuideText(f.Terms.Raw[e.Id].Title+"   ·   "+e.Id,"#9CE4FA");
+        GuideText(T("个人译名  ·  留空使用默认名称","Preferred name · Leave blank to use the default"));
+        termName=new VanillaSearchInput{Placeholder=e.Title};
+        termName.SetText(saved?.Name??"",false);detailList.Add(termName);
+        GuideText(T("玩家俗称  ·  用逗号隔开","Aliases · Separate with commas"));
+        termAliases=new VanillaSearchInput{Placeholder=T("例如  暴击手套，吸血拳套","Example: Crit glove, Drain glove")};
+        termAliases.SetText(string.Join("，",saved?.Aliases??[]),false);detailList.Add(termAliases);
+        void Save()=>GuardGuide(()=>{
+            f.Terms.Edit(e.Id,termName.Text,termAliases.Text);LeaveGuide();TermsChanged();
+            statusHint=T("已保存个人术语，搜索、规划和向导下次查询即生效。","Saved. Search and future lookups use your terms.");
+        });
+        termName.OnSubmitted+=_=>termAliases.Focus();termAliases.OnSubmitted+=_=>Save();
+        Commands(3,(T("保存","Save"),Save),(T("清空输入","Clear"),()=>{termName.SetText("");termAliases.SetText("");}),
+            (T("返回","Back"),()=>{LeaveGuide();RebuildDetailView();}));
+        GuideText(T("同一俗称可以对应不同模组。两栏清空并保存可撤销个人修正。原游戏与其他玩家的名称不会改变。",
+            "Aliases may overlap across mods. Clear both fields and save to reset. In-game names outside this Wiki are unchanged."));
+        ReflowDetailList();
+    }
+    private void AddModTools(WikiEntry e)
+    {
+        if(facade==null||!facade.Terms.Raw.TryGetValue(e.Id,out var raw))return;
+        if(e.SourceMod=="Terraria")return;
+        if(GuidePrompts(e.SourceMod))return;
+        Commands(4,(T("模组首页","Mod home"),()=>ShowModHome(e.SourceMod)),
+            (facade.Terms.Missing(raw).Length>0?T("翻译说明","Translate"):ModeLabel()+" ↻",()=>{
+                if(facade.Terms.Missing(raw).Length>0)ConfirmTranslation([e]);else NextMode();
+            }),(T("修正译名","Edit terms"),()=>OpenTerms(e)),(T("问向导","Ask AI"),()=>Research(e.SourceMod,3,e)));
+        if(facade.Terms.Mode!=ModNameMode.Original && e.Names is {} n && WikiL10n.IsChinese){
+            var notes=new List<string>();
+            if(n.Chinese.Length>0 && n.Original!=n.Chinese)notes.Add(n.Origin+"  ·  "+n.Original+"  /  "+n.Chinese);
+            if(facade.Terms.HasTranslation(raw))notes.Add(WikiUi.T("说明含 AI 参考译文","Includes AI translations"));
+            else if(facade.Terms.Shared(e.Id)?.Text?.Count>0)notes.Add(WikiUi.T("说明含社区译文","Includes community translations"));
+            if(notes.Count!=0)GuideText(string.Join("     ·     ",notes),"#9EDDEB",.75f);
+        }
+        if(e.RuntimeData!=null&&e.Sections.Count==0){
+            string facts=ModDossier.Facts(e,facade.Repository,facade.PlanningMaterials());
+            detailList.Add(new CollapsibleSectionCard(T("本地档案  ·  游戏数据","Local dossier · Game data"),false,
+                [new InlineFlowElement([new TextInline(facts,HexColor:"#BBEADA")],NavigateTo,.75f)],ReflowDetailList));
+        }
+    }
+}

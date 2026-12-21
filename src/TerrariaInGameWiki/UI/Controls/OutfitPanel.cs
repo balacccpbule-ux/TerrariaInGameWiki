@@ -26,11 +26,11 @@ internal sealed class OutfitSourceTab(string mod,string label,bool active,Action
         int x=rect.Center.X-(w+space)/2;
         if(space>0)SourcePresentation.Icon(sb,mod,new Rectangle(x,rect.Center.Y-11,20,20));
         WikiChrome.Label(sb,label,new Rectangle(x+space,rect.Top,w,rect.Height),active||over?WikiChrome.Gold:VanillaWikiTheme.TextPrimary,scale);
-        if(over)WikiHover.Offer(this,null,label+" · "+mod+"\n按当前世界进度查看离线配装。");
+        if(over)WikiHover.Offer(this,null,label+" · "+mod+WikiUi.T("\n按当前世界进度查看离线配装。","\nOffline setups for your current stage."));
     }
 }
 
-internal sealed class OutfitPanel(Outfit outfit,string role,int selected,OutfitMode mode,bool scanning,bool partial,
+internal sealed class OutfitPanel(Outfit outfit,string title,string role,int selected,OutfitMode mode,bool scanning,bool partial,
     Action<int> choose,Action<int> inspect):UIElement,IReflowableElement
 {
     private int columns,cell;
@@ -60,8 +60,8 @@ internal sealed class OutfitPanel(Outfit outfit,string role,int selected,OutfitM
     public override void LeftClick(UIMouseEvent e){base.LeftClick(e);OnTap(e,false);}
     public override void RightClick(UIMouseEvent e){base.RightClick(e);OnTap(e,true);}
     private static string Caption(OutfitSlot slot)=>slot switch{
-        OutfitSlot.Main=>"主手",OutfitSlot.Backup=>"备用",OutfitSlot.Head=>"头部",
-        OutfitSlot.Body=>"上装",OutfitSlot.Legs=>"腿部",_=>"饰品"};
+        OutfitSlot.Main=>WikiUi.T("主手","Main"),OutfitSlot.Backup=>WikiUi.T("备用","Spare"),OutfitSlot.Head=>WikiUi.T("头部","Head"),
+        OutfitSlot.Body=>WikiUi.T("上装","Body"),OutfitSlot.Legs=>WikiUi.T("腿部","Legs"),_=>WikiUi.T("饰品","Accessories")};
     protected override void DrawSelf(SpriteBatch sb)
     {
         if(columns<1)return;
@@ -73,9 +73,9 @@ internal sealed class OutfitPanel(Outfit outfit,string role,int selected,OutfitM
         {
             VanillaWikiTheme.DrawBorderedText(sb,VanillaWikiTheme.FitSearchText(s,max,scale),new(x,y),c,scale);
         }
-        Text(outfit.Preset.Name+"  ·  "+role+"配装",r.X+16,r.Y+11,r.Width-260,gold,.91f);
-        string count=scanning?"正在核对库存":$"{(partial?"已核实":"已备齐")}  {outfit.Owned} / {outfit.Total}";
-        if(outfit.Skipped>0)count+=$"  ·  {outfit.Skipped} 未列出";
+        Text(title+"  ·  "+role+(WikiUi.Chinese?"":" ")+WikiUi.T("配装","Loadout"),r.X+16,r.Y+11,r.Width-260,gold,.91f);
+        string count=scanning?WikiUi.T("正在核对库存","Checking stock"):$"{(partial?WikiUi.T("已核实","Verified"):WikiUi.T("已备齐","Owned"))}  {outfit.Owned} / {outfit.Total}";
+        if(outfit.Skipped>0)count+=WikiUi.Format("  ·  {0} 未列出","  ·  {0} hidden",outfit.Skipped);
         WikiChrome.Label(sb,count,new(r.Right-242,r.Y+4,238,30),Mint,.76f);
         sb.Draw(px,new Rectangle(r.X+15,r.Y+39,r.Width-30,4),WikiChrome.Row);
         sb.Draw(px,new Rectangle(r.X+15,r.Y+39,(r.Width-30)*outfit.Owned/Math.Max(1,outfit.Total),4),Mint);
@@ -93,21 +93,21 @@ internal sealed class OutfitPanel(Outfit outfit,string role,int selected,OutfitM
             if(mode==OutfitMode.Full)
             {
                 Text(entry.Title,a.X+8,a.Y+45,a.Width-16,VanillaWikiTheme.TextPrimary,.77f);
-                Text(p.State,a.X+8,a.Bottom-23,a.Width-16,status,.69f);
+                Text(GuideText.Stock(p),a.X+8,a.Bottom-23,a.Width-16,status,.69f);
             }
             else
             {
-                Text(p.State,a.X+icon+15,a.Y+25,a.Width-icon-19,status,.63f);
+                Text(GuideText.Stock(p),a.X+icon+15,a.Y+25,a.Width-icon-19,status,.63f);
                 Text(entry.Title,a.X+8,a.Bottom-24,a.Width-16,VanillaWikiTheme.TextPrimary,.74f);
             }
-            if(hover)WikiHover.Offer(this,entry.PrimaryIcon,entry.Title+" · "+p.State+"\n左键选择，右键查百科");
+            if(hover)WikiHover.Offer(this,entry.PrimaryIcon,entry.Title+" · "+GuideText.Stock(p)+WikiUi.T("\n左键选择，右键查百科","\nSelect with left click, inspect with right click"));
         }
         var part=outfit.Parts[selected];
-        string origin=part.Choice.Entry.SourceMod=="Terraria"?"原版":part.Choice.Entry.SourceMod;
-        string inventory=part.Choice.Stored>0?"  ·  仓库 ×"+part.Choice.Stored:part.Choice.Personal>0?"  ·  随身 ×"+part.Choice.Personal:"";
-        Text($"{part.Choice.Entry.Title}   ·   {origin}   ·   {part.State}{inventory}",r.X+14,r.Bottom-46,r.Width-26,gold,.79f);
-        string note=scanning?"正在扫描，数量可能变化":partial?"部分库存未知，入板按已核实数量计算":
-            "左键选择，右键查百科。换防具时会一起更换三件。";
+        string origin=part.Choice.Entry.SourceMod=="Terraria"?WikiUi.T("原版","Vanilla"):part.Choice.Entry.SourceMod;
+        string inventory=part.Choice.Stored>0?WikiUi.T("  ·  仓库 ×","  ·  Stored ×")+part.Choice.Stored:part.Choice.Personal>0?WikiUi.T("  ·  随身 ×","  ·  Carried ×")+part.Choice.Personal:"";
+        Text($"{part.Choice.Entry.Title}   ·   {origin}   ·   {GuideText.Stock(part)}{inventory}",r.X+14,r.Bottom-46,r.Width-26,gold,.79f);
+        string note=scanning?WikiUi.T("正在扫描，数量可能变化","Scanning, counts may change"):partial?WikiUi.T("部分库存未知，入板按已核实数量计算","Partial scan. Only verified counts apply to the board."):
+            WikiUi.T("左键选择，右键查百科。换防具时会一起更换三件。","Left-click to select or right-click for the wiki. Armor swaps as a set.");
         Text(note,r.X+14,r.Bottom-24,r.Width-26,VanillaWikiTheme.TextSecondary,.68f);
     }
 }

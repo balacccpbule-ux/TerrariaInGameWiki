@@ -198,21 +198,21 @@ internal sealed class TodoHudUIState : UIState
             layout = layout with { Collapsed = !layout.Collapsed };
             facade.Todos.SaveHudLayout(layout);
             SoundEngine.PlaySound(SoundID.MenuTick);
-        }, null, layout.Collapsed ? "展开待办 HUD" : "折叠待办 HUD"));
+        }, null, layout.Collapsed ? WikiUi.T("展开待办 HUD","Expand task HUD") : WikiUi.T("折叠待办 HUD","Collapse task HUD")));
 
         int activeCount = pinned.Count(t => !t.IsCompleted);
-        string headerTitle = $"待办 ({activeCount})";
+        string headerTitle = WikiUi.Format("待办 ({0})","Tasks ({0})",activeCount);
         VanillaWikiTheme.DrawBorderedText(spriteBatch, headerTitle, new Vector2(collapseRect.Right + 5f * scale, bounds.Y + 5f * scale), VanillaWikiTheme.AccentGold, 0.74f * scale);
 
         // Scale -, Scale +, Open Todo button on right of header
         int openW = Math.Max(24, (int)(30f * scale));
         Rectangle openRect = new(bounds.Right - openW - (int)(4f * scale), btnY, openW, btnSz);
-        DrawMiniButton(spriteBatch, openRect, "管理", scale);
+        DrawMiniButton(spriteBatch, openRect, WikiUi.T("管理","Manage"), scale);
         clickZones.Add(new ClickZone(openRect, () =>
         {
             SoundEngine.PlaySound(SoundID.MenuTick);
             OnOpenTodoTab?.Invoke();
-        }, null, "打开待办任务管理页"));
+        }, null, WikiUi.T("打开待办任务管理页","Open tasks")));
 
         if (!layout.Collapsed)
         {
@@ -220,8 +220,8 @@ internal sealed class TodoHudUIState : UIState
             Rectangle minusRect = new(plusRect.X - btnSz - 2, btnY, btnSz, btnSz);
             DrawMiniButton(spriteBatch, plusRect, "+", scale);
             DrawMiniButton(spriteBatch, minusRect, "-", scale);
-            clickZones.Add(new ClickZone(plusRect, () => AdjustScale(0.1f), null, "放大任务 HUD"));
-            clickZones.Add(new ClickZone(minusRect, () => AdjustScale(-0.1f), null, "缩小任务 HUD"));
+            clickZones.Add(new ClickZone(plusRect, () => AdjustScale(0.1f), null, WikiUi.T("放大任务 HUD","Larger HUD")));
+            clickZones.Add(new ClickZone(minusRect, () => AdjustScale(-0.1f), null, WikiUi.T("缩小任务 HUD","Smaller HUD")));
         }
 
         if (!layout.Collapsed)
@@ -229,7 +229,7 @@ internal sealed class TodoHudUIState : UIState
             float y = bounds.Y + headerH + 3f * scale;
             if (pinned.Count == 0)
             {
-                VanillaWikiTheme.DrawBorderedText(spriteBatch, "暂无置顶任务，可在百科中添加", new Vector2(bounds.X + 10f * scale, y + 4f * scale), VanillaWikiTheme.TextMuted, 0.68f * scale);
+                VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("暂无置顶任务，可在百科中添加","Pin tasks in the wiki to show them here."), new Vector2(bounds.X + 10f * scale, y + 4f * scale), VanillaWikiTheme.TextMuted, 0.68f * scale);
             }
             else
             {
@@ -253,7 +253,7 @@ internal sealed class TodoHudUIState : UIState
                     {
                         facade.Todos.ToggleTaskCompleted(capturedTask.Id);
                         SoundEngine.PlaySound(SoundID.MenuTick);
-                    }, null, "手动切换完成状态"));
+                    }, null, WikiUi.T("手动切换完成状态","Toggle completion")));
 
                     float tx = cbRect.Right + 5f * scale;
                     if (task.Icon is not null && task.Icon.Kind != WikiIconKind.None)
@@ -307,7 +307,7 @@ internal sealed class TodoHudUIState : UIState
                         {
                             SoundEngine.PlaySound(SoundID.MenuTick);
                             OnOpenWikiEntry?.Invoke(link);
-                        }, task.Icon, $"点击查看「{task.Title}」百科词条"));
+                        }, task.Icon, WikiUi.Format("点击查看「{0}」百科词条","Open {0} in the wiki",task.Title)));
                     }
 
                     y += 34f * scale;
@@ -331,7 +331,7 @@ internal sealed class TodoHudUIState : UIState
                         {
                             facade.Todos.ToggleSubTaskCompleted(capturedTask.Id, capturedSub.Id);
                             SoundEngine.PlaySound(SoundID.MenuTick);
-                        }, null, "手动勾选子任务完成"));
+                        }, null, WikiUi.T("手动勾选子任务完成","Toggle subtask")));
 
                         string subProgStr = FormatCompactProgress(sub, subProg);
                         string subLine = string.IsNullOrEmpty(subProgStr) ? sub.Title : $"{sub.Title}  {subProgStr}";
@@ -345,7 +345,7 @@ internal sealed class TodoHudUIState : UIState
                             {
                                 SoundEngine.PlaySound(SoundID.MenuTick);
                                 OnOpenWikiEntry?.Invoke(subLink);
-                            }, sub.Icon, $"点击查看「{sub.Title}」"));
+                            }, sub.Icon, WikiUi.Format("点击查看「{0}」","View {0}",sub.Title)));
                         }
 
                         y += 22f * scale;
@@ -354,7 +354,7 @@ internal sealed class TodoHudUIState : UIState
 
                 if (pinned.Count > shownTasks)
                 {
-                    VanillaWikiTheme.DrawBorderedText(spriteBatch, $"其余 {pinned.Count - shownTasks} 条置顶任务请点「管理」查看", new Vector2(bounds.X + 10f * scale, y + 2f * scale), VanillaWikiTheme.TextMuted, 0.62f * scale);
+                    VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.Format("其余 {0} 条置顶任务请点「管理」查看","{0} more pinned tasks",pinned.Count - shownTasks), new Vector2(bounds.X + 10f * scale, y + 2f * scale), VanillaWikiTheme.TextMuted, 0.62f * scale);
                 }
             }
         }
@@ -376,11 +376,11 @@ internal sealed class TodoHudUIState : UIState
 
     private static string FormatCompactProgress(TodoGoal goal, TodoProgressState prog)
     {
-        if (prog.RecipeUnavailable) return "配方已失效";
+        if (prog.RecipeUnavailable) return WikiUi.T("配方已失效","Recipe unavailable");
         if(prog.UnconfirmedLabel is {} unknown)return unknown;
-        if(prog.RequiredCount==0)return "上级已满足";
+        if(prog.RequiredCount==0)return WikiUi.T("上级已满足","Parent fulfilled");
         if (goal.TargetNpcId.HasValue)
-            return prog.BossDefeated ? "已击败✓" : "";
+            return prog.BossDefeated ? WikiUi.T("已击败✓","Defeated ✓") : "";
         if (goal.TargetItemId.HasValue || !string.IsNullOrEmpty(goal.TargetModItemFullName))
             return prog.IsReady ? $"{prog.OwnedCount}/{prog.RequiredCount}✓" : $"{prog.OwnedCount}/{prog.RequiredCount}";
         return "";

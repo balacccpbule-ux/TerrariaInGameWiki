@@ -24,9 +24,9 @@ internal sealed class AiSetupHint(Action open) : UIElement,IReflowableElement
         var gold=WikiChrome.Gold;
         VanillaWikiTheme.DrawVanillaBox(sb,r,IsMouseHovering?WikiChrome.Hover:WikiChrome.Deep,IsMouseHovering?gold:WikiChrome.Steel);
         VanillaWikiTheme.DrawNativeIcon(sb,new(WikiIconKind.Item,ItemID.FallenStar),new(r.X+10,r.Y+7,24,24));
-        string title=WikiL10n.T("强烈建议配置AI，体验模组完整功能","Set up AI to experience all mod features");
+        string title=WikiUi.T("强烈建议配置AI，体验模组完整功能","Set up AI to experience all mod features");
         float scale=Math.Min(.84f,Math.Max(1,r.Width-144)/VanillaWikiTheme.MeasureText(title,1).X);
         VanillaWikiTheme.DrawBorderedText(sb,title,new(r.X+44,r.Y+11),gold,scale);
-        WikiChrome.Label(sb,WikiL10n.T("去配置 ›","Set up ›"),new(r.Right-94,r.Y,90,r.Height),VanillaWikiTheme.LinkColor);
+        WikiChrome.Label(sb,WikiUi.T("去配置 ›","Set up ›"),new(r.Right-94,r.Y,90,r.Height),VanillaWikiTheme.LinkColor);
     }
 }

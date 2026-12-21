@@ -1,13 +1,22 @@
 # Afires's In-Game Wiki / Custom Planner 「AI-Assisted」
 # Afires的游戏内Wiki/自定义规划板「AI辅助」
 
-An all-in-one **tModLoader (1.4.4)** mod providing an in-game Encyclopedia, Visual Crafting Planner, Multi-level Todo HUD, Universal Storage Mod integration, NoSync Multiplayer Team Sync, and an optional Multi-Provider AI Guide — automatically adapted for both **Simplified Chinese** and **English** clients.
+This **tModLoader 1.4.4** mod combines an in-game wiki, a crafting planner, a task list and an optional AI guide. Press **K** to open the Wiki. The core interface supports nine built-in languages.
 
-一站式 **tModLoader (1.4.4)** 游戏内百科、可视化合成规划板、多级待办 HUD、通用仓储模组兼容、NoSync 联机同队共享与可选多供应商 AI 向导模组。
+这是一个 **tModLoader 1.4.4** 模组，集成游戏内百科、合成规划板、待办任务和可选 AI 向导。按 **K** 打开百科，核心界面内置九种语言。
 
-- **Steam Workshop / 创意工坊**：https://steamcommunity.com/sharedfiles/filedetails/?id=3855070249
-- **Direct Download / 手动下载**：[GitHub Releases](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases)（下载 `TerrariaInGameWiki.tmod` 放入 `Documents\My Games\Terraria\tModLoader\Mods\` 即可在模组管理中启用）
-- **Discussion & Feedback QQ Group / 模组讨论与反馈 QQ 群**：`1134858263`
+- [Download the latest .tmod / 下载最新版模组](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/latest/download/TerrariaInGameWiki.tmod) · [Release notes / 更新说明](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/latest)
+- [Steam Workshop / 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3855070249)
+- Discussion & Feedback QQ Group / 模组讨论与反馈 QQ 群 `1134858263`
+
+### Quick start / 快速上手
+
+1. Copy `TerrariaInGameWiki.tmod` into the tModLoader **Mods** folder, enable the mod and reload. On Windows the default folder is `Documents\My Games\Terraria\tModLoader\Mods`.
+   将文件放入 tModLoader 的 **Mods** 文件夹，启用并重载模组。
+2. Press **K → Config → General → UI language**. Reopen the Wiki to refresh the interface. AI is optional and can translate missing labels and 20 additional languages using your own provider.
+   按 **K → 配置 → 常用 → 界面语言**，切换后重新打开百科。内置语言无需 AI。自行配置的 AI 可补译缺失文字，另支持 20 种目标语言。
+3. Enter `@ModName` and press Enter to browse a mod. Choose an item and click **Build tree**. **Smart** folds ingredients you have, **Direct** shows one level and **All levels** expands the whole tree.
+   输入 `@模组名` 后回车即可浏览模组。打开物品后生成合成树，可切换智能列树、只看一级或全部列出。
 
 ---
 
@@ -50,7 +59,7 @@ You can rebind any hotkey visually inside the Wiki's **`⚙ Config`** tab or tMo
 
 ## Building & Testing / 构建与测试
 
-### Run Unit Tests (546 tests, no tModLoader required)
+### Run Unit Tests (591 tests, no tModLoader required)
 ```bash
 dotnet test tests/TerrariaInGameWiki.Tests/TerrariaInGameWiki.Tests.csproj -c Release
 ```

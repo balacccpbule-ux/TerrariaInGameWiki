@@ -46,10 +46,10 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
         {
             var state = view.Chapters[index];
             string label = translating && activeSection == index
-                ? WikiL10n.T("翻译中…","Working…")
-                : state == WikiChapterState.Ready ? WikiL10n.T("已译 · 重译","Retranslate")
-                : state == WikiChapterState.Partial || message != null || view.Entry != null ? WikiL10n.T("补译本节","Retry")
-                : WikiL10n.T("翻译本节","Translate");
+                ? WikiUi.T("翻译中…","Working…")
+                : state == WikiChapterState.Ready ? WikiUi.T("已译 · 重译","Retranslate")
+                : state == WikiChapterState.Partial || message != null || view.Entry != null ? WikiUi.T("补译本节","Retry")
+                : WikiUi.T("翻译本节","Translate");
             return (label,!translating,state == WikiChapterState.Ready);
         };
         card.Translate = () => Trigger(index,view.Chapters[index] == WikiChapterState.Ready);
@@ -61,7 +61,7 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
         var settings = AdventureChat.Settings;
         if (!settings.AiEnabled)
         {
-            message = WikiL10n.T("请在配置中启用 AI","Enable AI in settings");
+            message = WikiUi.T("请在配置中启用 AI","Enable AI in settings");
             return;
         }
         translating = true;
@@ -82,7 +82,7 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
             }
             catch (Exception)
             {
-                result = new(false,original,WikiL10n.T("请求失败，请重试。","Translation failed. Please retry."));
+                result = new(false,original,WikiUi.T("请求失败，请重试。","Translation failed. Please retry."));
             }
             AdventureChat.Post(() =>
             {
@@ -130,11 +130,11 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
         VanillaWikiTheme.DrawVanillaBox(sb,rect,WikiChrome.Deep,WikiChrome.Steel);
         bool hasCache = view.Entry != null;
         int done = refreshProgress ?? view.Completed, total = view.Total;
-        string status = translating ? WikiL10n.T("翻译中","Translating") :
-            hasCache && !showingTranslated ? WikiL10n.T("原文","Original") : WikiL10n.T("已翻译","Translated");
-        status += WikiL10n.T($" {done}/{total} 章",$" {done}/{total}");
+        string status = translating ? WikiUi.T("翻译中","Translating") :
+            !showingTranslated ? WikiUi.T("原文","Original") : WikiUi.T("已翻译","Translated");
+        status += WikiUi.T($" {done}/{total} 章",$" {done}/{total}");
         if (message != null) status += "  ·  " + message;
-        else if (!translating && hasCache && done < total) status += WikiL10n.T("  ·  未完成部分显示原文","  ·  Missing text shown in original");
+        else if (!translating && hasCache && done < total) status += WikiUi.T("  ·  未完成部分显示原文","  ·  Missing text shown in original");
         VanillaWikiTheme.DrawBorderedText(sb,FitText(status,rect.Width-16,.72f),new Vector2(rect.X+8,rect.Y+5),
             message != null || translating ? WikiChrome.Gold : VanillaWikiTheme.TextPrimary,.72f);
         var rail = new Rectangle(rect.X+8,rect.Y+25,Math.Max(1,rect.Width-16),3);
@@ -155,13 +155,13 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
             actions.Add((r,action));
         }
         if (!hasCache)
-            Button(translating ? WikiL10n.T("翻译中…","Translating…") : WikiL10n.T("AI 翻译全文","Translate all"),()=>Trigger(null,false),true);
+            Button(translating ? WikiUi.T("翻译中…","Translating…") : WikiUi.T("AI 翻译全文","Translate all"),()=>Trigger(null,false),true);
         else
         {
-            Button(showingTranslated ? WikiL10n.T("查看原文","Original") : WikiL10n.T("查看译文","Translated"),
+            Button(showingTranslated ? WikiUi.T("查看原文","Original") : WikiUi.T("查看译文","Translated"),
                 ()=>refresh(!showingTranslated,null),false);
-            if (done < total) Button(WikiL10n.T("补译缺失","Fill gaps"),()=>Trigger(null,false),true);
-            Button(width < 103 ? WikiL10n.T("全文重译","Redo all") : WikiL10n.T("重新翻译全文","Retranslate all"),
+            if (done < total) Button(WikiUi.T("补译缺失","Fill gaps"),()=>Trigger(null,false),true);
+            Button(width < 103 ? WikiUi.T("全文重译","Redo all") : WikiUi.T("重新翻译全文","Retranslate all"),
                 ()=>Trigger(null,true),false);
         }
     }
