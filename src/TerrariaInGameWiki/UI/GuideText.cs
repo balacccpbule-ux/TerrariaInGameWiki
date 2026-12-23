@@ -54,6 +54,7 @@ internal static class GuideText
         "库存未核实"=>WikiUi.T("库存未核实","Stock unknown"),
         "可查掉落"=>WikiUi.T("可查掉落","Drops"),
         "查看来源"=>WikiUi.T("查看来源","Sources"),
-        _=>WikiUi.Format("缺 {0} 件材料","Need {0}",p.Choice.Missing??0)
+        _ when p.Choice.Missing==1=>WikiUi.T("缺 1 件材料","Missing 1 material"),
+        _=>WikiUi.Format("缺 {0} 件材料","Missing {0} materials",p.Choice.Missing??0)
     };
 }

@@ -239,6 +239,7 @@ internal sealed class QuickSearchUIState : UIState
         if(ShowsAi)chat.ResetPortable();
         CancelEnrich();
         ShowsAi=false;chat.Blur();interactiveZones.Clear();activeEntry = entry;
+        expandedArticle=null;
         preferOriginalTranslation = false;
         onlineNote = null;
         searchInput.Blur();
@@ -291,12 +292,13 @@ internal sealed class QuickSearchUIState : UIState
         return facade.Todos.GetTasks().OrderByDescending(t=>t.PinnedToHud).ToArray();
     }
 
+    private readonly TileGroups tileGroups=new();
     private void RefreshHits()
     {
         if (facade is null)
             return;
         string q = searchInput.Text.Trim();
-        results = q.Length == 0 ? PlayerSearchResults.Empty : facade.SearchIndex.BrowseForPlayer(q, WikiBrowseCategory.All);
+        results = tileGroups.Reset(q.Length == 0 ? PlayerSearchResults.Empty : facade.SearchIndex.BrowseForPlayer(q, WikiBrowseCategory.All));
         interactiveZones.Clear();
         lastSearchMouse = Main.MouseScreen.ToPoint();
         firstHit = selectedIndex = 0;
@@ -313,6 +315,14 @@ internal sealed class QuickSearchUIState : UIState
             return;
         }
         SoundEngine.PlaySound(SoundID.MenuTick);
+        if(results.Hits[selectedIndex] is {TileVariants:>0} group)
+        {
+            results=tileGroups.Toggle(group.EntryId);
+            firstHit=Math.Clamp(firstHit,0,Math.Max(0,results.Count-VisibleHits));
+            interactiveZones.Clear();
+            ApplyGeometry();
+            return;
+        }
         NavigateWithinMinimal(new(EntryId:results.Hits[selectedIndex].EntryId));
     }
 
@@ -324,6 +334,7 @@ internal sealed class QuickSearchUIState : UIState
         if (previous != firstHit) interactiveZones.Clear();
     }
 
+    private WikiEntry? expandedArticle;
     private bool preferOriginalTranslation;
 
     private void RebuildSingleDetail(WikiEntry entry, bool[]? collapsed = null, string? translationNotice = null)
@@ -336,11 +347,23 @@ internal sealed class QuickSearchUIState : UIState
         var cachedTrans = translation?.Entry;
         bool showTrans = cachedTrans is not null && !preferOriginalTranslation;
         if (showTrans) display = cachedTrans!;
+        var local=facade!=null && !showTrans && !WikiL10n.IsChinese && LocalArticle.HasChineseSource(entry)
+            ?LocalArticle.Preview(entry,facade.Repository,facade.PlanningMaterials(),facade.TileDisplayName):null;
+        bool brief=local!=null && !ReferenceEquals(expandedArticle,entry);
+        if(brief)display=local!;
 
         detailList.Add(new MinimalHeaderCard(display));
+        if(local!=null)
+        {
+            string label=brief?WikiUi.T("展开中文原文","Show original article (Chinese)"):WikiUi.T("返回本地速览","Back to local overview");
+            detailList.Add(new WikiMainUIState.GuideRow(1,(label,()=>{
+                expandedArticle=brief?entry:null;
+                RebuildSingleDetail(entry);
+            })));
+        }
         WikiTranslateBarElement? bar = null;
         var cards = new List<CollapsibleSectionCard>();
-        if (facade is not null && translation is { Total: > 0 } && (cachedTrans != null || WikiTranslationService.NeedsTranslation(entry)))
+        if ((!brief || WikiTranslateBarElement.Ready || cachedTrans!=null) && facade is not null && translation is { Total: > 0 } && (cachedTrans != null || WikiTranslationService.NeedsTranslation(entry)))
         {
             bar = new WikiTranslateBarElement(facade,entry,translation,showTrans,(nowTranslated,notice) =>
             {
@@ -359,11 +382,11 @@ internal sealed class QuickSearchUIState : UIState
             var section = display.Sections[i];
             if (collapsed != null && i < collapsed.Length) section = section with { DefaultCollapsed = collapsed[i] };
             var card = RichTextFlowRenderer.CreateSectionCard(section,NavigateWithinMinimal,ReflowDetail);
-            bar?.Attach(card,i);
+            if(!brief)bar?.Attach(card,i);
             cards.Add(card);
             detailList.Add(card);
         }
-        if (display.Sections.Count == 0 && !string.IsNullOrWhiteSpace(onlineNote))
+        if (!brief && display.Sections.Count == 0 && !string.IsNullOrWhiteSpace(onlineNote))
         {
             detailList.Add(new VanillaCalloutElement(
                 new CalloutBlock(CalloutKind.Note, WikiUi.T("联网补全状态", "Online Enrichment"), [new ParagraphBlock([new TextInline(onlineNote)])]),
@@ -609,7 +632,10 @@ internal sealed class QuickSearchUIState : UIState
             SearchHit? hit = mod == null ? results.Hits[i] : null;
             string title = hit?.Title ?? (mod!.Id == "Terraria" ? WikiUi.T("原版", "Vanilla") :
                 mod.Name == mod.Id ? "@" + mod.Id : $"{mod.Name}  ·  @{mod.Id}");
-            string tag = hit != null ? VanillaWikiTheme.GetKindLabel(hit.Kind)
+            if(hit is {Kind:WikiEntryKind.Tile,TileVariants:0} && facade?.Repository.GetById(hit.EntryId)?.RuntimeData?.Tile?.PlacedBy.FirstOrDefault() is >0 and int id &&
+                facade.Repository.ResolveLink(new(ItemId:id)) is {} placed && placed.Title!=title)
+                title=placed.Title;
+            string tag = hit is {TileVariants:>0}?WikiMainUIState.TileCaption(hit):hit != null ? VanillaWikiTheme.GetKindLabel(hit.Kind)
                 : WikiUi.T($"{mod!.Count} 条", $"{mod!.Count} entries");
             Rectangle row = new(box.X + 12, y, box.Width - 24, 34);
             int index = i;
@@ -752,7 +778,7 @@ internal sealed class QuickSearchUIState : UIState
             }
             float tx = hasIcon ? rect.X + 66 : rect.X + 12;
             VanillaWikiTheme.DrawBorderedText(spriteBatch, entry.Title, new Vector2(tx, rect.Y + 10), VanillaWikiTheme.AccentGold, 0.96f);
-            string sub = string.IsNullOrWhiteSpace(entry.EnglishTitle) ? VanillaWikiTheme.GetKindLabel(entry.Kind) : $"{entry.EnglishTitle} · {VanillaWikiTheme.GetKindLabel(entry.Kind)}";
+            string sub = string.IsNullOrWhiteSpace(entry.EnglishTitle)||entry.EnglishTitle==entry.Title ? VanillaWikiTheme.GetKindLabel(entry.Kind) : $"{entry.EnglishTitle} · {VanillaWikiTheme.GetKindLabel(entry.Kind)}";
             VanillaWikiTheme.DrawBorderedText(spriteBatch, sub, new Vector2(tx, rect.Y + 36), VanillaWikiTheme.TextMuted, 0.74f);
         }
     }

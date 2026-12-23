@@ -31,7 +31,7 @@ internal sealed class OutfitSourceTab(string mod,string label,bool active,Action
 }
 
 internal sealed class OutfitPanel(Outfit outfit,string title,string role,int selected,OutfitMode mode,bool scanning,bool partial,
-    Action<int> choose,Action<int> inspect):UIElement,IReflowableElement
+    string[] details,Action<int> choose,Action<int> inspect):UIElement,IReflowableElement
 {
     private int columns,cell;
     private const int Start=54,Gap=5;
@@ -40,7 +40,7 @@ internal sealed class OutfitPanel(Outfit outfit,string title,string role,int sel
     {
         columns=availableWidth>=845?5:availableWidth>=660?4:3;
         if(mode==OutfitMode.Overview)columns=Math.Min(5,Math.Max(3,(int)(availableWidth/127)));
-        cell=mode==OutfitMode.Full?93:74;
+        cell=mode==OutfitMode.Full?93:83;
         float height=Start+(outfit.Parts.Length+columns-1)/columns*cell+49;
         Width.Set(availableWidth,0);Height.Set(height,0);return height;
     }
@@ -87,7 +87,7 @@ internal sealed class OutfitPanel(Outfit outfit,string title,string role,int sel
             bool hover=IsMouseHovering && a.Contains(mouse);
             Color status=p.Owned?Mint:p.Choice.IngredientsReady?Sky:VanillaWikiTheme.TextSecondary;
             WikiChrome.Button(sb,a,true,hover,i==selected);
-            int icon=cell==93?39:32;
+            int icon=cell==93?39:26;
             VanillaWikiTheme.DrawNativeIcon(sb,entry.PrimaryIcon,new(a.X+8,a.Y+6,icon,icon));
             Text(Caption(p.Slot)+(p.Alternatives>1?"  ›":""),a.X+icon+15,a.Y+7,a.Width-icon-18,i==selected?gold:Sky,.68f);
             if(mode==OutfitMode.Full)
@@ -97,10 +97,10 @@ internal sealed class OutfitPanel(Outfit outfit,string title,string role,int sel
             }
             else
             {
-                Text(GuideText.Stock(p),a.X+icon+15,a.Y+25,a.Width-icon-19,status,.63f);
-                Text(entry.Title,a.X+8,a.Bottom-24,a.Width-16,VanillaWikiTheme.TextPrimary,.74f);
+                Text(entry.Title,a.X+8,a.Y+34,a.Width-16,VanillaWikiTheme.TextPrimary,.74f);
+                Text(GuideText.Stock(p),a.X+8,a.Bottom-21,a.Width-16,status,.67f);
             }
-            if(hover)WikiHover.Offer(this,entry.PrimaryIcon,entry.Title+" · "+GuideText.Stock(p)+WikiUi.T("\n左键选择，右键查百科","\nSelect with left click, inspect with right click"));
+            if(hover)WikiHover.Offer(this,entry.PrimaryIcon,entry.Title+" · "+GuideText.Stock(p)+(details[i].Length>0?"\n"+details[i]:"")+WikiUi.T("\n左键选择，右键查百科","\nSelect with left click, inspect with right click"),details:true);
         }
         var part=outfit.Parts[selected];
         string origin=part.Choice.Entry.SourceMod=="Terraria"?WikiUi.T("原版","Vanilla"):part.Choice.Entry.SourceMod;
@@ -108,6 +108,7 @@ internal sealed class OutfitPanel(Outfit outfit,string title,string role,int sel
         Text($"{part.Choice.Entry.Title}   ·   {origin}   ·   {GuideText.Stock(part)}{inventory}",r.X+14,r.Bottom-46,r.Width-26,gold,.79f);
         string note=scanning?WikiUi.T("正在扫描，数量可能变化","Scanning, counts may change"):partial?WikiUi.T("部分库存未知，入板按已核实数量计算","Partial scan. Only verified counts apply to the board."):
             WikiUi.T("左键选择，右键查百科。换防具时会一起更换三件。","Left-click to select or right-click for the wiki. Armor swaps as a set.");
+        if(!scanning&&!partial&&details[selected].Length>0)note=details[selected].Replace("\n","   ·   ");
         Text(note,r.X+14,r.Bottom-24,r.Width-26,VanillaWikiTheme.TextSecondary,.68f);
     }
 }

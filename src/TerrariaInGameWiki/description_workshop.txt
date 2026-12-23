@@ -1,29 +1,20 @@
-[b]「我这身先换哪件？」「想做天顶剑，还缺什么？」[/b]
-一站式[b]Afires的游戏内Wiki/自定义规划板「AI辅助」[/b]。把目标告诉 AI 助手，它能参考存档进度、身上装备和可访问的库存给出配装建议，还能在游戏里新建自定义规划板，按当前配方画出合成树。
+[h2]想做一件装备，还缺什么？[/h2]
+按 [b]K[/b]，选一件装备，点击[b]生成规划图[/b]。合成树会自动收起已备齐的分支，显示每种材料的库存和需求。用[b]+追踪配方[/b]加入待办。想在探索时查看缺口，在待办页开启边角显示。
+[b]查百科、画合成树、看配装和记待办均可离线使用，无需 AI 或密钥。[/b]适用于电脑版 tModLoader。
 
-[b]AI 可选，默认关闭，需自配模型。[/b]不接 AI 也能离线查原版和已加载模组的 Wiki 词条、查看时期推荐、自由搭建合成树和记待办。适用于电脑版 tModLoader，支持简体中文和英文。
-
-[h2]试一次自定义规划板「AI辅助」[/h2]
-按 [b]K[/b] 打开 Afires的游戏内Wiki，配置好模型后，在「完整 AI」里试试这句话。
-[quote]想做天顶剑。帮我新建一张规划板，展开合成树，再核对一下我还缺哪些材料。[/quote]
-打开画板，悬停高亮一条路线，切到[b]只看缺少材料[/b]。已有成品的分支会自动收起，需要时可以再展开。右键把目标和材料加入待办，边玩边勾。
-
-[h2]还在开荒？先看看家里有什么[/h2]
+[h2]从一件物品开始[/h2]
 [list]
-[*][b]AI 辅助配装推荐[/b]　问 AI 向导「下一场 Boss 战前，哪件装备最容易换？哪件提升更大？」不想被剧透，可以要求它只给一个方向。建议需要你结合实际战斗核对。
-[*][b]离线时期推荐[/b]　选择职业和阶段，查看原版配装。加载对应模组后还能查看灾厄、法狗之魂、瑟银和魂灵的预设路线。
-[*][b]库存检查[/b]　出门刷材料前，先查背包、个人仓储、可读取的家园箱和魔法存储（Magic Storage）。联机时仅统计有权限、已同步的库存。
+[*]初次使用可以从首页打开火把示例，查看产量、材料和制作站。按 [b]L[/b] 速查，按 [b]I[/b] 直查光标下的物品、生物、增益或图格。
+[*]输 [b]@模组名[/b] 浏览整个模组，用 [b]@CalamityMod Ark[/b] 限定来源，或用 [b]#效果[/b] 查说明。同名图格按模组折叠，可展开逐个查看。
+[*]智能列树、只看一级、全部列出可随时切换。悬停高亮路线，点击全览中的材料名称定位，按 [b]F[/b] 高亮可推进的节点。画板支持手绘、备注和多级任务。
+[*]时期推荐按进度和职业比较装备。悬停查看缺料和来源，用替代品切换路线。库存只统计能读取的范围。双方都装有模组时，可在联机中与队友共享画板和待办。
 [/list]
 
-[h2]游戏内Wiki 与自定义规划板[/h2]
-[list]
-[*][b]K[/b] 打开 Wiki，[b]L[/b] 便携速查。鼠标指向物品、怪物、NPC、物块或增益，按 [b]I[/b] 直查。可在配置中改键。
-[*]支持中英文、全拼和首字母。输入 [b]@魔法存储 存储核心[/b] 按模组找名字，输入 [b]#召唤[/b] 搜已收录的物品说明。还能查掉落、宝匣、NPC 商店和微光转化。
-[*]从 Wiki 词条手动一键生成合成树，按 [b]F[/b] 高亮可推进的节点。可手绘、写备注、拆分多级待办。客户端与服务器都安装时，支持同队共享规划板和待办。
-[/list]
+[h2]资料和语言[/h2]
+物品、配方、掉落、商店和微光资料来自当前加载的游戏和模组，覆盖取决于模组公开的数据。内置长篇 Wiki 原文为中文。英文客户端可离线查阅英文标题、常用短解和游戏数据，也可以展开中文原文。其他语言中缺失的界面文字可能显示英文。
 
-[h2]网络、AI 与翻译[/h2]
-联网补充 Wiki 词条可以单独开关。AI 辅助和翻译默认关闭，可使用 DeepSeek、OpenAI 兼容服务、Claude，或本地 Ollama、LM Studio 等。提问和翻译会将相关内容发给你配置的服务，云端费用以服务商为准。外文词条可翻译并切回原文。不收集遥测数据。
+[h2]可选 AI 向导[/h2]
+AI 默认关闭。需要时可在配置中接入自己的模型，问「我这身先换哪件？」或「帮我新建规划板，核对鸿蒙方舟的缺料」。向导可结合进度、装备和可访问库存提供建议。提问和翻译会把相关内容发送给你配置的服务，云端可能收费。Wiki 联网补查可以单独关闭。
 
 [h2]交流与反馈[/h2]
 模组讨论与反馈 QQ 群　[b]1134858263[/b]
@@ -31,3 +22,25 @@
 
 [h2]来源与许可[/h2]
 内置离线原版中文词条与时期攻略节选自 [url=https://terraria.wiki.gg/zh/]Terraria 中文 Wiki 贡献者[/url]，遵循 [url=https://creativecommons.org/licenses/by-nc-sa/4.0/]CC BY-NC-SA 4.0[/url] 许可协议（每页保留来源与修订信息）。拼音索引数据来源于 Unicode 17.0 Unihan，遵循 [url=https://www.unicode.org/license.txt]Unicode License v3[/url]。完整许可文本已随模组包附带。
+
+[h2]What do I still need to craft this?[/h2]
+Press [b]K[/b], pick an item and click [b]Build tree[/b]. Smart mode folds branches you already have. Click [b]+ Recipe[/b] to track ingredients. Turn on the HUD in Todo to see them while exploring.
+[b]The wiki, recipe planner, loadouts and tasks work offline. No AI or API key required.[/b] For desktop tModLoader.
+
+[h2]Try it in your world[/h2]
+[list]
+[*]Start with the Torch example on the home screen. Press [b]L[/b] for quick search or [b]I[/b] to inspect the item, creature, buff or tile under your cursor.
+[*]Type [b]@modname[/b] to browse a loaded mod, [b]@CalamityMod Ark[/b] to narrow the list, or [b]#speed[/b] to search descriptions. Expand matching tile variants to see them individually.
+[*]Switch between Smart, Direct and All levels. Hover to highlight a path, click an overview label to zoom in, or press [b]F[/b] to highlight possible next steps. Add notes, draw on the board and share plans with teammates when both client and server have the mod.
+[*]Use Tier Guide to compare gear by class and world progress. Hover to see missing materials, crafting stations and other sources. Inventory checks are limited to accessible storage.
+[/list]
+
+[h2]Language and coverage[/h2]
+Recipes, item stats, drops, shops and Shimmer results come from Terraria and your loaded mods. Coverage depends on what each mod exposes. English lookup titles and local game data work offline, with short English notes for selected topics. Full bundled wiki articles are in Chinese and can be expanded. Some interface labels fall back to English.
+
+[h2]Optional AI guide[/h2]
+Off by default. Connect your own provider to ask for upgrades or a crafting plan based on your progress, equipment and accessible inventory. Prompts and translation requests send relevant information to that provider. Cloud fees may apply. Online wiki lookup has a separate switch.
+
+[h2]Feedback and credits[/h2]
+QQ group [b]1134858263[/b]. Please include your class, defeated bosses and target item when reporting a route.
+Bundled articles and progression excerpts are adapted from [url=https://terraria.wiki.gg/zh/]Terraria Chinese Wiki contributors[/url] under [url=https://creativecommons.org/licenses/by-nc-sa/4.0/]CC BY-NC-SA 4.0[/url]. Page sources and revisions are retained. Pinyin index based on Unicode 17.0 Unihan under the [url=https://www.unicode.org/license.txt]Unicode License v3[/url]. License texts are bundled.

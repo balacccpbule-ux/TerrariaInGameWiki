@@ -144,6 +144,11 @@ public sealed partial class AiPlannerService
             var board=work.AdoptDraft(plan);
             return new(new($"已应用方案「{board.Name}」。"),work,board);
         }
+        // Local chat templates often put tool descriptions ahead of the guide rules.
+        // Keep the target language explicit after all injected, possibly Chinese, game data.
+        if(!WikiL10n.IsChinese && settings.IsLocal)
+            wire[0]["content"]="You are a Terraria guide. Answer the player in English.\n"+wire[0]["content"]+
+                "\nUse English for all player-facing text, including item names. Chinese instructions and game data are reference material. Answer the last question directly.";
         bool retried=false,recoveredText=false;
         var callIds=new Dictionary<string,string>();
         var seen=new Dictionary<string,(int Version,string Result)>();
@@ -156,7 +161,8 @@ public sealed partial class AiPlannerService
             if(reply.MalformedToolText && !recoveredText)
             {
                 recoveredText=true;finish=true;
-                wire.Add(Message("user","请根据已经取得的工具结果直接用中文回答。没有查到的内容说明原因。此条只需文字答复。"));
+                wire.Add(Message("user",WikiL10n.T("请根据已经取得的工具结果直接用中文回答。没有查到的内容说明原因。此条只需文字答复。",
+                    "Answer in English using the tool results already available. Mention any missing information. Text only.")));
                 continue;
             }
             if(reply.Unsupported)
@@ -257,7 +263,8 @@ public sealed partial class AiPlannerService
             if(allRepeated || stalledRounds>=2)
             {
                 finish=true;
-                wire.Add(Message("user","工具已重复或连续两轮没有取得新结果。请勿再调用工具，直接基于已有结果用中文向玩家总结本轮答复。"));
+                wire.Add(Message("user",WikiL10n.T("工具已重复或连续两轮没有取得新结果。请勿再调用工具，直接基于已有结果用中文向玩家总结本轮答复。",
+                    "Tool calls have stalled. Do not call more tools. Summarize the results in English.")));
             }
             progress?.Report(AiActivityStage.Thinking);
         }

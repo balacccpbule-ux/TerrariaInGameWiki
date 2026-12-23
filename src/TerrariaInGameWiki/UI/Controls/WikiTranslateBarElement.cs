@@ -18,6 +18,7 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
     private readonly bool showingTranslated;
     private readonly string language = WikiTranslationService.CurrentTargetLang;
     private WikiTranslationView view;
+    internal static bool Ready=>AdventureChat.Settings.AiEnabled && AiPlannerService.IsConfigured(AdventureChat.Settings);
     private bool translating;
     private int? activeSection;
     private int? refreshProgress;
@@ -35,13 +36,13 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
         this.refresh = refresh;
         this.message = message;
         cacheRevision = facade.Translator.CacheRevision;
-        if (view.Entry == null && message == null && AdventureChat.Settings is { AiEnabled:true, AutoTranslateWiki:true })
+        if (view.Entry == null && message == null && Ready && AdventureChat.Settings.AutoTranslateWiki)
             Trigger(null,false);
     }
 
     internal void Attach(CollapsibleSectionCard card, int index)
     {
-        if (!view.Chapters.ContainsKey(index)) return;
+        if (!Ready || !view.Chapters.ContainsKey(index)) return;
         card.TranslationAction = () =>
         {
             var state = view.Chapters[index];
@@ -59,7 +60,7 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
     {
         if (translating) return;
         var settings = AdventureChat.Settings;
-        if (!settings.AiEnabled)
+        if (!Ready)
         {
             message = WikiUi.T("请在配置中启用 AI","Enable AI in settings");
             return;
@@ -142,7 +143,7 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
         if (done > 0) sb.Draw(TextureAssets.MagicPixel.Value,new Rectangle(rail.X,rail.Y,rail.Width*done/total,3),new Color(110,225,186));
 
         actions.Clear();
-        int count = hasCache ? (done < total ? 3 : 2) : 1;
+        int count = !Ready ? (hasCache?2:1) : hasCache ? (done < total ? 3 : 2) : 1;
         int width = (rect.Width-16-5*(count-1))/count;
         void Button(string label,Action action,bool primary)
         {
@@ -154,7 +155,12 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
                 hover || primary ? WikiChrome.Gold : VanillaWikiTheme.TextPrimary,scale);
             actions.Add((r,action));
         }
-        if (!hasCache)
+        if (!Ready)
+        {
+            if(hasCache)Button(showingTranslated?WikiUi.T("查看原文","Original"):WikiUi.T("查看译文","Translated"),()=>refresh(!showingTranslated,null),false);
+            Button(WikiUi.T("AI 翻译 · 需配置","AI translation · Setup required"),()=>Trigger(null,false),false);
+        }
+        else if (!hasCache)
             Button(translating ? WikiUi.T("翻译中…","Translating…") : WikiUi.T("AI 翻译全文","Translate all"),()=>Trigger(null,false),true);
         else
         {

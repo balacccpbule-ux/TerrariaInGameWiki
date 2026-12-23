@@ -43,6 +43,7 @@ internal sealed partial class WikiMainUIState : UIState
 
     private OnlineFetchState onlineFetchState = OnlineFetchState.Idle;
     private string? onlineDetailMessage;
+    private WikiEntry? expandedArticle;
     private bool preferOriginalTranslation;
     private CancellationTokenSource? enrichCts;
     private readonly ConcurrentQueue<EnrichCompletion> pendingEnrichCompletions = new();
@@ -475,6 +476,11 @@ internal sealed partial class WikiMainUIState : UIState
         if(activeTab==MainTab.Planner){plannerView.CancelKeywordPlacement();plannerView.ClearChatReturn();}
         BlurSearch();
         activeTab = tab;
+        if(tab==MainTab.Progression)statusHint=WikiUi.T("悬停查看材料与来源，右键查看百科。","Hover for materials and sources. Right-click to open the wiki.");
+        if(tab==MainTab.Todo)statusHint=WikiUi.T("置顶需要追踪的任务，开启边角待办即可在游戏中查看。","Pin a task and turn on the HUD to see its materials while playing.");
+        if(tab==MainTab.Planner)statusHint=WikiUi.T("悬停高亮路线，点击标签定位，按 F 高亮下一步。","Hover to trace a path, click a label to zoom in, or press F to highlight next steps.");
+        if(tab==MainTab.Settings)statusHint=WikiUi.T("本地检索、规划板和待办无需 AI。","Search, planning and tasks work without AI.");
+        if(tab==MainTab.Wiki && currentEntry==null && guideMod==null)statusHint=StartHint();
         UpdateTabHighlights();
 
         wikiContainer.Remove();
@@ -484,8 +490,6 @@ internal sealed partial class WikiMainUIState : UIState
         if(tab==MainTab.Settings)configPage.Open();
 
         windowRoot.Append(GetTabElement(tab));
-        if(tab==MainTab.Wiki && guideMod==null && currentEntry==null && facade!=null && detailList.OfType<AiSetupHint>().Any()!=AiSetupHint.Needed)
-            ShowWelcomeScreen();
         if (tab == MainTab.Progression)
             progressionView.Refresh(syncToCurrentStage: false);
         else if (tab == MainTab.Todo)
@@ -789,9 +793,11 @@ internal sealed partial class WikiMainUIState : UIState
         UpdateNavButtons();
         UpdateSearchSelectionHighlight();
         RebuildWelcomeView();
-        statusHint = WikiUi.T("在规划板中拖动节点，滚轮缩放，右键打开操作菜单。待办栏可拖到屏幕边角。",
-            "Drag nodes, scroll to zoom and right-click for board actions. Drag the task list to a screen corner.");
+        statusHint = StartHint();
     }
+
+    private static string StartHint()=>WikiUi.T("先查一件物品，点击「生成规划图」看合成树，或用「+追踪配方」追踪材料。",
+        "Pick an item. Build tree maps its ingredients. + Recipe tracks them in your task list.");
 
     public void NavigateTo(WikiLinkTarget target) => NavigateInternal(target, fromLink: true);
 
@@ -840,10 +846,11 @@ internal sealed partial class WikiMainUIState : UIState
         bool fromLink = nextNavigationIsLink;
         nextNavigationIsLink = false;
         currentEntry = entry;
+        expandedArticle=null;
         preferOriginalTranslation = false;
         if(!WikiUISystem.ApplyingAgentPage)trailSidebar?.RecordVisit(entry, fromLink);
         onlineFetchState = entry.Sections.Count > 0 ? OnlineFetchState.Loaded : OnlineFetchState.Idle;
-        statusHint = WikiUi.Format("当前：{0}  ·  {1}（{2}）  ·  库容 {3}","{0}  ·  {1} ({2})  ·  {3} entries",entry.Title,VanillaWikiTheme.GetOriginLabel(entry.Source.Origin),entry.SourceMod,totalEntryCount);
+        statusHint = WikiUi.Format("当前：{0}  ·  {1}（{2}）  ·  库容 {3}","{0}  ·  {1} ({2})  ·  {3} entries",entry.Title,entry.Source.Origin==WikiOrigin.Offline?WikiUi.T("离线","Offline"):VanillaWikiTheme.GetOriginLabel(entry.Source.Origin),entry.SourceMod,totalEntryCount);
         UpdateNavButtons();
         RebuildDetailView();
         UpdateSearchSelectionHighlight();
@@ -1007,7 +1014,9 @@ internal sealed partial class WikiMainUIState : UIState
         modFilterButton.SourceIcon=picking?"":source?.Id??"";
         modFilterButton.HighlightGold=source!=null || results.IsModQuery;
         int pages=Math.Max(1,(results.Count+SearchPageSize-1)/SearchPageSize);
-        modFilterButton.Caption=WikiUi.Format("{0} 条    ·    第 {1} / {2} 页","{0} results   ·   {1} / {2}",results.Count,searchPage+1,pages);
+        int matches=results.MatchCount<0?results.Count:results.MatchCount;
+        modFilterButton.Caption=matches==1?WikiUi.T("1 条    ·    第 1 / 1 页","1 result   ·   1 / 1"):
+            WikiUi.Format("{0} 条    ·    第 {1} / {2} 页","{0} results   ·   {1} / {2}",matches,searchPage+1,pages);
         modFilterButton.Tooltip=(source==null?"":$"{source.Name}  @{source.Id}\n")+
             WikiUi.T("左键选择来源，右键进入模组首页。试试 @灾厄 #移动速度","Choose source. Right-click for mod home. Try @mod #speed.");
         previousResults.Enabled = searchPage > 0;
@@ -1039,6 +1048,16 @@ internal sealed partial class WikiMainUIState : UIState
         bookmarkButton.HighlightGold = bookmarked;
     }
 
+    internal static string TileCaption(SearchHit hit)=>(hit.Expanded?"▼ ":"▶ ")+WikiUi.Format("{0} 种图格","{0} tile variants",hit.TileVariants)+" · "+global::TerrariaInGameWiki.UI.GuideText.ModName(hit.SourceMod);
+    private readonly TileGroups tileGroups=new();
+    private void ToggleTiles(SearchHit hit)
+    {
+        float offset=searchScrollbar.ViewPosition;
+        results=tileGroups.Toggle(hit.EntryId);
+        RenderSearchPage();
+        searchScrollbar.ViewPosition=offset;
+        searchList.SyncToScrollbar();
+    }
     private void RefreshSearchResults()
     {
         if (facade is null || searchList is null)
@@ -1062,8 +1081,8 @@ internal sealed partial class WikiMainUIState : UIState
             if(query.Length==0)options=[new("",WikiUi.T("全部来源","All sources"),options.Sum(o=>o.Count)),..options];
             results=new([],options,null,pickerKeywords,true);
         }
-        else results = facade.SearchIndex.BrowseForPlayer(query, category, selectedSourceMod,
-            filterMode == FilterMode.Bookmarks ? facade.History.GetBookmarks() : null);
+        else results = tileGroups.Reset(facade.SearchIndex.BrowseForPlayer(query, category, selectedSourceMod,
+            filterMode == FilterMode.Bookmarks ? facade.History.GetBookmarks() : null),filterMode!=FilterMode.Bookmarks);
         searchPage = 0;
         RenderSearchPage();
     }
@@ -1088,7 +1107,16 @@ internal sealed partial class WikiMainUIState : UIState
                 continue;
             }
             var hit = results.Hits[i];
-            bool offline = facade.Repository.GetById(hit.EntryId)?.Source.Origin == WikiOrigin.Offline;
+            if(hit.TileVariants>0)
+            {
+                rows.Add(new SearchResultRow(hit,false,false,()=>ToggleTiles(hit)));
+                continue;
+            }
+            var entry=facade.Repository.GetById(hit.EntryId);
+            if(entry?.RuntimeData?.Tile?.PlacedBy.FirstOrDefault() is >0 and int placed &&
+                facade.Repository.ResolveLink(new(ItemId:placed)) is {} tileItem && tileItem.Title!=hit.Title)
+                hit=hit with { EnglishTitle=tileItem.Title };
+            bool offline = entry?.Source.Origin == WikiOrigin.Offline;
             var row=new SearchResultRow(hit, offline, hit.EntryId == currentEntry?.Id, () =>
                 NavigateInternal(new WikiLinkTarget(EntryId: hit.EntryId), fromLink: false))
                 { ShowInitial=i==start || results.Hits[i-1].InitialLetter!=hit.InitialLetter };
@@ -1161,7 +1189,18 @@ internal sealed partial class WikiMainUIState : UIState
             onOpenPlanner: () => SwitchTab(MainTab.Planner),
             onOpenTodo: () => SwitchTab(MainTab.Todo)));
 
-        if(AiSetupHint.Needed)detailList.Add(new AiSetupHint(()=>AskOutfit("")));
+        void TryTorch()
+        {
+            filterMode=FilterMode.All;
+            pickerQuery=pickerSource=selectedSourceMod=null;
+            searchInput.Placeholder=SearchLabel;
+            searchInput.SetText(facade.Repository.ResolveLink(new(ItemId:ItemID.Torch))?.Title??"Torch",false);
+            UpdateFilterChipHighlights();
+            RefreshSearchResults();
+            searchInput.Blur();
+            NavigateTo(new(ItemId:ItemID.Torch));
+        }
+        Commands(1,(WikiUi.T("试一试   ›   查看火把配方和缺少的材料","Try it   ›   Check the Torch recipe and missing materials"),TryTorch));
 
         // Recent & Bookmarks quick jump
         List<WikiInline> quickLinks = [];
@@ -1227,6 +1266,10 @@ internal sealed partial class WikiMainUIState : UIState
         var cachedTrans = translation?.Entry;
         bool showTrans = cachedTrans is not null && !preferOriginalTranslation;
         if (showTrans) displayEntry = cachedTrans!;
+        var local=facade!=null && !showTrans && !WikiL10n.IsChinese && LocalArticle.HasChineseSource(capturedEntry)
+            ?LocalArticle.Preview(capturedEntry,facade.Repository,facade.PlanningMaterials(),facade.TileDisplayName):null;
+        bool brief=local!=null && !ReferenceEquals(expandedArticle,capturedEntry);
+        if(brief)displayEntry=local!;
 
         var headerCard = new EntryHeaderCard(
             displayEntry,
@@ -1236,8 +1279,16 @@ internal sealed partial class WikiMainUIState : UIState
         detailList.Add(headerCard);
         AddModTools(capturedEntry);
 
+        if(local!=null)
+        {
+            string label=brief?WikiUi.T("展开中文原文","Show original article (Chinese)"):WikiUi.T("返回本地速览","Back to local overview");
+            detailList.Add(new WikiMainUIState.GuideRow(1,(label,()=>{
+                expandedArticle=brief?capturedEntry:null;
+                RebuildDetailView();
+            })));
+        }
         WikiTranslateBarElement? bar = null;
-        if (facade is not null && translation is { Total: > 0 } && (cachedTrans != null || WikiTranslationService.NeedsTranslation(capturedEntry)))
+        if ((!brief || WikiTranslateBarElement.Ready || cachedTrans!=null) && facade is not null && translation is { Total: > 0 } && (cachedTrans != null || WikiTranslationService.NeedsTranslation(capturedEntry)))
         {
             bar = new WikiTranslateBarElement(facade,capturedEntry,translation,showTrans,(nowTranslated,notice) =>
             {
@@ -1255,7 +1306,7 @@ internal sealed partial class WikiMainUIState : UIState
             var section = displayEntry.Sections[i];
             if (collapsed != null && i < collapsed.Length) section = section with { DefaultCollapsed = collapsed[i] };
             var card = RichTextFlowRenderer.CreateSectionCard(section, NavigateTo, ReflowDetailList);
-            bar?.Attach(card,i);
+            if(!brief)bar?.Attach(card,i);
             currentSectionCards.Add(card);
         }
 
@@ -1268,7 +1319,7 @@ internal sealed partial class WikiMainUIState : UIState
         foreach (CollapsibleSectionCard sectionCard in currentSectionCards)
             detailList.Add(sectionCard);
 
-        if (displayEntry.Sections.Count == 0)
+        if (!brief && displayEntry.Sections.Count == 0)
         {
             detailList.Add(new OnlineStatusCard(
                 onlineFetchState,
@@ -1330,8 +1381,8 @@ internal sealed partial class WikiMainUIState : UIState
 
         SoundEngine.PlaySound(SoundID.MenuTick);
         statusHint = expandRecipe
-            ? WikiUi.Format("已将「{0}」及直接配方材料拆入边角待办 HUD！","Pinned {0} and its direct ingredients.",entry.Title)
-            : WikiUi.Format("已将「{0}」加入边角待办 HUD！","Pinned {0}.",entry.Title);
+            ? WikiUi.Format("已置顶「{0}」及直接材料，前往待办可开启边角显示。","Pinned {0} and its direct ingredients.",entry.Title)
+            : WikiUi.Format("已置顶「{0}」，前往待办可开启边角显示。","Pinned {0}.",entry.Title);
     }
 
     private void GenerateCurrentEntryPlanTree(WikiEntry entry)
@@ -1780,7 +1831,8 @@ internal sealed partial class WikiMainUIState : UIState
         public EntryHeaderCard(WikiEntry entry, Action onAddTodo, Action onTrackRecipe, Action onGenerateTree)
         {
             this.entry = entry;
-            sourceText = VanillaWikiTheme.GetOriginLabel(entry.Source.Origin);
+            sourceText = !WikiL10n.IsChinese && entry.Source.Origin==WikiOrigin.Offline && !LocalArticle.Han(entry.Summary)
+                ?WikiUi.T("离线","Offline"):VanillaWikiTheme.GetOriginLabel(entry.Source.Origin);
             hasIcon = entry.PrimaryIcon is not null && entry.PrimaryIcon.Kind != WikiIconKind.None;
 
             todoBtn = new VanillaIconButton(WikiUi.T("+待办","+ Task"), WikiUi.T("将当前词条加入待办","Add this entry to the task list"), onAddTodo);
@@ -1822,12 +1874,15 @@ internal sealed partial class WikiMainUIState : UIState
             badgeInline=VanillaWikiTheme.MeasureText(entry.Title,1.06f).X+left+badgeWidth+34<=availableWidth;
             titles=AdventureLayout.Wrap(entry.Title,availableWidth-left-14-(badgeInline?badgeWidth+16:0),1.06f);
             var metadata = new List<string>();
-            if (!string.IsNullOrWhiteSpace(entry.EnglishTitle)) metadata.Add(entry.EnglishTitle);
+            if (!string.IsNullOrWhiteSpace(entry.EnglishTitle) && entry.EnglishTitle!=entry.Title) metadata.Add(entry.EnglishTitle);
             metadata.Add(VanillaWikiTheme.GetKindLabel(entry.Kind));
             if (!string.IsNullOrEmpty(entry.SourceMod) && entry.SourceMod!="Terraria")
                 metadata.Add(entry.SourceMod);
-            if (entry.Aliases.Count>0)
-                metadata.Add(WikiUi.T("别名 ","Also known as ")+string.Join(" / ",entry.Aliases.Take(3)));
+            var aliases=entry.Aliases.Where(s=>s!=entry.Title &&
+                (WikiL10n.IsChinese || !LocalArticle.Han(s) && !s.StartsWith(entry.SourceMod+"/",StringComparison.Ordinal)
+                 && !(entry.Source.Origin==WikiOrigin.Offline && s.Length<=5 && s.All(char.IsAsciiLetterLower)))).Take(3).ToArray();
+            if (aliases.Length>0)
+                metadata.Add(WikiUi.T("别名 ","Also known as ")+string.Join(" / ",aliases));
             // Wrap whole labels first so short aliases are not split in a narrow pane.
             var lines = new List<string>();
             float textWidth = availableWidth-left-16;
@@ -1920,7 +1975,7 @@ internal sealed partial class WikiMainUIState : UIState
 
     private sealed class SearchResultRow : UIElement
     {
-        public string? EntryId => hit?.EntryId;
+        public string? EntryId => hit is {TileVariants:0}?hit.EntryId:null;
         public bool Selected { get; set; }
 
         private readonly SearchHit? hit;
@@ -2004,9 +2059,11 @@ internal sealed partial class WikiMainUIState : UIState
                 return;
             }
             if(IsMouseHovering && title!=hit.Title)WikiHover.Offer(this,hit.PrimaryIcon,hit.Title);
-            string sub = string.IsNullOrWhiteSpace(hit.EnglishTitle)
+            string sub = hit.TileVariants>0?TileCaption(hit):string.IsNullOrWhiteSpace(hit.EnglishTitle) || hit.EnglishTitle==hit.Title
                 ? VanillaWikiTheme.GetKindLabel(hit.Kind)
                 : $"{hit.EnglishTitle} · {VanillaWikiTheme.GetKindLabel(hit.Kind)}";
+            if(hit.Kind==WikiEntryKind.Tile && hit.TileVariants==0 && string.IsNullOrWhiteSpace(hit.EnglishTitle))
+                sub+=" · "+global::TerrariaInGameWiki.UI.GuideText.ModName(hit.SourceMod);
             if (hasOfflineGuide)
                 sub = "★ " + sub;
             VanillaWikiTheme.DrawBorderedText(spriteBatch, VanillaWikiTheme.FitSearchText(sub, maxTextW, 0.68f), new Vector2(textX, rect.Y + 24), VanillaWikiTheme.TextMuted, 0.68f);

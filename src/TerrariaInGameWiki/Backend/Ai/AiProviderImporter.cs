@@ -60,9 +60,8 @@ internal static class AiProviderImporter
             Uri.TryCreate(address, UriKind.Absolute, out var newUri) &&
             string.Equals(oldUri.GetLeftPart(UriPartial.Authority), newUri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
         bool keepModel = sameOrigin && id.Equals(current.ProviderPreset, StringComparison.OrdinalIgnoreCase);
-        return current with
+        return current.WithEndpoint(id,address) with
         {
-            ProviderPreset = id, EndpointUrl = address,
             Model = !string.IsNullOrWhiteSpace(model) ? model :
                 !keepModel && preset is {DefaultModel.Length: > 0} ? preset.DefaultModel : current.Model,
             ApiKey = !string.IsNullOrWhiteSpace(key) ? key : sameOrigin ? current.ApiKey : "",
@@ -78,7 +77,7 @@ internal static class AiProviderImporter
         {
             if (string.IsNullOrEmpty(preset.EndpointUrl)) continue;
             if (Uri.TryCreate(preset.EndpointUrl, UriKind.Absolute, out var pUri) &&
-                string.Equals(pUri.Host, uri.Host, StringComparison.OrdinalIgnoreCase) &&
+                (string.Equals(pUri.Host, uri.Host, StringComparison.OrdinalIgnoreCase) || IsLoopback(pUri) && IsLoopback(uri)) &&
                 pUri.Port == uri.Port)
                 return preset;
         }
@@ -94,7 +93,8 @@ internal static class AiProviderImporter
             model = settings.Model,
             api_key = includeKey ? settings.ApiKey : "",
             context_window = settings.ContextWindowMessages,
-            max_output_tokens = settings.MaxOutputTokens
+            max_output_tokens = settings.MaxOutputTokens,
+            timeout_seconds = settings.TimeoutSeconds
         };
         return JsonSerializer.Serialize(obj, new JsonSerializerOptions { WriteIndented = true });
     }
@@ -168,10 +168,8 @@ internal static class AiProviderImporter
             };
             if (detected != null)
             {
-                updated = current with
+                updated = current.WithEndpoint(detected.Id, detected.EndpointUrl) with
                 {
-                    ProviderPreset = detected.Id,
-                    EndpointUrl = detected.EndpointUrl,
                     Model = detected.DefaultModel,
                     ApiKey = trimmed
                 };
@@ -244,8 +242,11 @@ internal static class AiProviderImporter
             if (provider == null && endpoint == null && model == null && key == null)
                 return false;
 
-            updated = Merge(current,provider,endpoint,model,key) with
+            int? seconds = IntVal("timeoutSeconds", "timeout_seconds");
+            var merged = Merge(current,provider,endpoint,model,key);
+            updated = merged with
             {
+                TimeoutSeconds = seconds ?? merged.TimeoutSeconds,
                 ContextWindowMessages = ctx ?? current.ContextWindowMessages,
                 MaxOutputTokens = maxOut ?? current.MaxOutputTokens
             };

@@ -66,11 +66,80 @@ internal sealed class WikiSettingsView:UIElement
     {
         var row=AdventureLayout.Row();
         AdventureLayout.Place(row,new UIText(label,0.74f),2,7,118,24);
+        var box=Input(key,label,value,secret);
+        float clearWidth=secret && !locked?Math.Max(80,VanillaWikiTheme.MeasureText(L("清空 Key","Clear Key"),0.72f).X+22):0;
+        AdventureLayout.Place(row,box,120,0,Math.Max(90,lastWidth-172-(clearWidth>0?clearWidth+6:0)),30);
+        if(clearWidth>0)AdventureLayout.Button(row,lastWidth-52-clearWidth,clearWidth,L("清空 Key","Clear Key"),
+            ()=>{Save(Settings with {ApiKey=""},true);dirty.Remove("key");box.SetText("",false);});
+        list.Add(row);
+    }
+    private VanillaSearchInput Input(string key,string label,string value,bool secret=false)
+    {
         var box=new VanillaSearchInput{Placeholder=label,MaskText=secret,ReadOnly=locked};
         box.SetText(value,false);fields[key]=box;
         box.OnTextChanged+=_=>{dirty.Add(key);editTime=DateTimeOffset.UtcNow;};
-        box.OnSubmitted+=_=>Leave();
-        AdventureLayout.Place(row,box,120,0,Math.Max(90,lastWidth-172),30);list.Add(row);
+        box.OnSubmitted+=_=>{Commit();if(dirty.Count==0)Leave();};
+        return box;
+    }
+    private void Generation(AiPlannerSettings s)
+    {
+        var controls=new[]{
+            ("timeout",L("超时（秒）","Timeout (s)"),s.TimeoutSeconds,"10–180"),
+            ("context",L("历史消息","History (messages)"),s.ContextWindowMessages,"12–100"),
+            ("output",L("最大输出","Max Tokens"),s.MaxOutputTokens,"1024–16384")
+        };
+        int width=lastWidth-52;
+        int cols=width>=705?3:1;
+        for(int i=0;i<controls.Length;i+=cols)
+        {
+            var row=AdventureLayout.Row(55);
+            for(int j=0;j<cols;j++)
+            {
+                var (key,label,value,range)=controls[i+j];
+                float x=j*(width+14f)/cols,w=(width+14f)/cols-14;
+                var caption=new UIText(label,0.76f){TextColor=VanillaWikiTheme.TextSecondary};
+                AdventureLayout.Place(row,caption,x+2,1,w-90,22);
+                float size=VanillaWikiTheme.MeasureText(range,0.68f).X;
+                AdventureLayout.Place(row,new UIText(range,0.68f){TextColor=Color.LightSteelBlue},x+w-size-6,3,size+4,21);
+                AdventureLayout.Place(row,Input(key,label,value.ToString()),x,23,w,30);
+            }
+            list.Add(row);
+        }
+        if(!locked)
+        {
+            var row=AdventureLayout.Row();
+            var profiles=new[]{(AiRequestProfile.Local,L("本地均衡","Local balanced")),
+                (AiRequestProfile.LowVram,L("低显存","Low VRAM")),
+                (AiRequestProfile.Default,L("恢复请求默认值","Reset request settings"))};
+            float stride=(width+8)/3f;
+            foreach(var (profile,label) in profiles)
+            {
+                var button=new AdventureButton(label,()=>Tune(profile));
+                if(profile!=AiRequestProfile.Default)profileButtons.Add((profile,button));
+                AdventureLayout.Place(row,button,row.Children.Count()*stride,1,stride-8,28);
+            }
+            list.Add(row);
+        }
+        Text(L("本地均衡与低显存仅调整超时、历史和输出，不改变服务商或模型。","Local profiles adjust timeout, history and output only. Your provider and model stay the same."));
+    }
+    private readonly List<(AiRequestProfile Profile,AdventureButton Button)> profileButtons=[];
+    private void MarkProfile(AiPlannerSettings s)
+    {
+        foreach(var (profile,button) in profileButtons)
+        {
+            var target=s.Tune(profile);
+            button.Selected=s.TimeoutSeconds==target.TimeoutSeconds && s.MaxOutputTokens==target.MaxOutputTokens &&
+                s.ContextWindowMessages==target.ContextWindowMessages;
+        }
+    }
+    private void Tune(AiRequestProfile profile)
+    {
+        if(locked)return;
+        dirty.ExceptWith(new[]{"timeout","context","output"});
+        Commit();
+        if(dirty.Count!=0){notice=L("请先完成当前编辑。","Finish editing first.");return;}
+        Save(Settings.Tune(profile));
+        rebuild=true;
     }
     private void Text(string text)
     {
@@ -98,7 +167,7 @@ internal sealed class WikiSettingsView:UIElement
         var s=Settings;
         string Value(string k)=>fields[k].Text.Trim();
         bool change=false;
-        foreach(var k in dirty.ToArray())
+        foreach(var k in dirty.OrderBy(key=>key=="endpoint"?0:1).ToArray())
         {
             string v=Value(k);
             switch(k)
@@ -113,10 +182,15 @@ internal sealed class WikiSettingsView:UIElement
                     string norm=AiProviderImporter.NormalizeEndpoint(v,s.ProviderPreset);
                     if(!Endpoint(norm)){notice=L("端点格式无效（远程需 HTTPS，本机可用 HTTP）","Invalid endpoint (HTTPS for remote, HTTP for localhost)");continue;}
                     var matched=AiProviderImporter.MatchPresetByEndpoint(norm);
-                    s=s with {EndpointUrl=norm,ProviderPreset=matched?.Id??s.ProviderPreset};
+                    s=s.WithEndpoint(matched?.Id??"Custom",norm);
+                    if(!dirty.Contains("timeout"))fields["timeout"].SetText(s.TimeoutSeconds.ToString(),false);
                     break;
                 case "model" when v.Length>0:s=s with {Model=v};break;
                 case "key" when v.Length>0 && !dirty.Contains("endpoint"):s=s with {ApiKey=v};break;
+                case "timeout":
+                    if(!int.TryParse(v,out int seconds) || seconds is <AiPlannerSettings.MinTimeout or >AiPlannerSettings.MaxTimeout)
+                    {notice=L("超时须为 10–180 秒。","Enter a timeout of 10–180 seconds.");continue;}
+                    s=s with {TimeoutSeconds=seconds};break;
                 case "context" when int.TryParse(v,out int c) && c is >=12 and <=100:s=s with {ContextWindowMessages=c};break;
                 case "output" when int.TryParse(v,out int n) && n is >=1024 and <=16384:s=s with {MaxOutputTokens=n};break;
                 case "name":case "description":case "prompt":continue;
@@ -126,7 +200,7 @@ internal sealed class WikiSettingsView:UIElement
         }
         if(change)
         {
-            Save(s);
+            Save(s);MarkProfile(s);
             if(!dirty.Contains("key") && fields.TryGetValue("key",out var keyBox))keyBox.SetText(Settings.ApiKey,false);
             if(!dirty.Contains("endpoint") && fields.TryGetValue("endpoint",out var endpointBox))endpointBox.SetText(Settings.EndpointUrl,false);
         }
@@ -138,8 +212,11 @@ internal sealed class WikiSettingsView:UIElement
     }
     private void Preset(string name)
     {
-        if(locked)return;Commit();var p=AiPlannerPresets.GetPreset(name);
-        Save(Settings with {ProviderPreset=p.ProviderPreset,EndpointUrl=p.EndpointUrl,Model=p.Model,ApiKey=""});
+        if(locked)return;
+        Commit();
+        var p=AiPlannerPresets.GetPreset(name);
+        if(p.IsLocal && Settings.EndpointUrl==p.EndpointUrl && Settings.ProviderPreset==p.ProviderPreset)return;
+        Save(Settings.WithEndpoint(p.ProviderPreset,p.EndpointUrl,preset:true) with {Model=p.Model,ApiKey=""});
         dirty.Clear();rebuild=true;
     }
     private void ImportFromClipboard()
@@ -177,7 +254,7 @@ internal sealed class WikiSettingsView:UIElement
     private void Build()
     {
         foreach(var f in fields.Values)f.Blur();
-        fields.Clear();dirty.Clear();batchButton=null;batchProgress=null;
+        fields.Clear();profileButtons.Clear();dirty.Clear();batchButton=null;batchProgress=null;
         float position=scroll.ViewPosition;
         list.Clear();
         float stride=(lastWidth-20f)/tabs.Count;
@@ -294,6 +371,21 @@ internal sealed class WikiSettingsView:UIElement
         }
     }
 
+    internal static string ToggleTaskHud()
+    {
+        var config=ModContent.GetInstance<WikiClientConfig>();
+        var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(config);
+        pending.ShowTodoHud=!config.ShowTodoHud;
+        try
+        {
+            if(config.SaveChanges(pending)==ConfigSaveResult.Success)
+                return pending.ShowTodoHud?L("关闭百科后显示置顶任务。","Close the wiki to see pinned tasks."):
+                    L("已隐藏边角待办。","Task HUD hidden.");
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){}
+        return L("未能保存待办设置。","Could not save HUD settings.");
+    }
+
     private void General(AiPlannerSettings s)
     {
         LanguageControls(s);
@@ -319,12 +411,7 @@ internal sealed class WikiSettingsView:UIElement
         Opacity(false,L("百科界面 · 背景不透明度","Wiki background opacity"),config.WikiBackgroundOpacity);
         Opacity(true,L("规划板 · 画布不透明度","Planner canvas opacity"),config.PlannerBackgroundOpacity);
         Option(L("边角待办","Pinned tasks"),L("在屏幕边角显示置顶任务和材料持有量。","Show pinned tasks and material counts while playing."),
-            config.ShowTodoHud,()=>{
-                var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(config);
-                pending.ShowTodoHud=!config.ShowTodoHud;
-                try{notice=config.SaveChanges(pending)==ConfigSaveResult.Success?L("已更新","Saved"):L("未能保存待办设置。","Could not save HUD settings.");}
-                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){notice=L("未能保存待办设置。","Could not save HUD settings.");}
-            });
+            config.ShowTodoHud,()=>notice=ToggleTaskHud());
         Option(L("AI 助手","AI guide"),L("启用完整助手和快速问答。服务商和密钥可在「AI 连接」中设置。","Enable full and quick AI. Set your provider and key in AI connection."),
             s.AiEnabled,()=>Save(Settings with {AiEnabled=!s.AiEnabled}));
         Option(L("剧情防剧透","Spoiler guard"),L("按当前进度给出建议，击败月球领主后自动解除。","Keep advice within your current progression until Moon Lord falls."),
@@ -343,7 +430,10 @@ internal sealed class WikiSettingsView:UIElement
             (L("测试连接","Test connection"),()=>{Commit();if(dirty.Count>0){notice=L("请先完成当前编辑。","Finish editing first.");return;}AdventureChat.Test(Settings);notice="";}),
             (L("从剪贴板导入","Import clipboard"),ImportFromClipboard),
             (L("导出模板","Export template"),ExportToClipboard));
-        Text(L($"当前服务商为 {s.ProviderPreset}。可导入 JSON、.env、端点或密钥，导出模板不含密钥。",
+        if(s.IsLocal)
+            Text(L("请先启动本地 API 服务，填写已加载模型的标识符。完整 AI 需要为工具和对话预留上下文。",
+                "Start the local API server and enter the loaded model ID. Leave context space for tools and chat."));
+        else Text(L($"当前服务商为 {s.ProviderPreset}。可导入 JSON、.env、端点或密钥，导出模板不含密钥。",
             $"Using {s.ProviderPreset}. Import JSON, .env, a URL or a key. Exported templates omit keys."));
         if(!locked)
         {
@@ -352,9 +442,7 @@ internal sealed class WikiSettingsView:UIElement
         Field("endpoint",L("API 端点","API Endpoint"),s.EndpointUrl);
         Field("model",L("模型","Model"),s.Model);
         Field("key","API Key",s.ApiKey,true);
-        if(!locked)Buttons((L("清空 Key","Clear Key"),()=>{Save(Settings with {ApiKey=""},true);dirty.Remove("key");fields["key"].SetText("",false);}));
-        Field("context",L("上下文 12–100","Context 12-100"),s.ContextWindowMessages.ToString());
-        Field("output",L("输出 1024–16384","Max Tokens"),s.MaxOutputTokens.ToString());
+        Generation(s);MarkProfile(s);
     }
 
     private void Personas(AiPlannerSettings s)
@@ -387,10 +475,15 @@ internal sealed class WikiSettingsView:UIElement
         Option(L("限制完整助手的使用次数","Limit full AI visits"),
             L("限制随角色保存。快速 AI 始终可用。","Limits are per character. Quick AI remains available."),
             visits.Choice==VisitChoice.Enabled,()=>visits.Choose(visits.Choice!=VisitChoice.Enabled,AiVisitPlayer.Now));
-        Buttons(EditButton());
+        void EditTimeout(){OpenConnection();locked=false;}
+        if(locked)Buttons(EditButton(),(L("调整请求超时","Adjust timeout"),EditTimeout));
+        else Buttons(EditButton(),(L("恢复使用限制默认值","Reset usage limits"),()=>{
+            dirty.Clear();visits.ResetDefaults();rebuild=true;notice=L("使用限制已重置","Usage limits reset");
+        }),(L("调整请求超时","Adjust timeout"),EditTimeout));
         Field("visitPeriod",L("周期（分钟）","Period (min)"),visits.Period.ToString());
         Field("visitCount",L("每周期次数","Visits per period"),visits.Allowance.ToString());
         Field("visitWindow",L("重进窗口（分）","Reopen (min)"),visits.Window.ToString());
+        Text(L("这里只限制打开次数。等待回复的超时时间在「AI 连接」中设置。","These limits only count visits. Set the request timeout under AI connection."));
         Text(L("从首次打开助手起计时。重进窗口内再次打开不扣次数，保持百科开启可继续使用。",
             "The timer starts on first use. Reopening within the grace period costs no visit. An open wiki stays usable."));
     }
@@ -444,6 +537,8 @@ internal sealed class WikiSettingsView:UIElement
     protected override void DrawSelf(SpriteBatch sb)
     {
         var b=GetDimensions().ToRectangle();VanillaWikiTheme.DrawVanillaBox(sb,b,VanillaWikiTheme.WindowBg,VanillaWikiTheme.WindowBorder);
-        VanillaWikiTheme.DrawBorderedText(sb,notice.Length>0?notice:section==Section.Connection?AdventureChat.Notice:"",new Vector2(b.X+12,b.Bottom-24),VanillaWikiTheme.TextSecondary,0.72f);
+        string status=notice.Length>0?notice:section==Section.Connection?AdventureChat.Notice:"";
+        if(status.Length>0)VanillaWikiTheme.DrawBorderedText(sb,status,new Vector2(b.X+12,b.Bottom-24),
+            VanillaWikiTheme.TextSecondary,Math.Min(0.72f,(b.Width-24)/Math.Max(1f,VanillaWikiTheme.MeasureText(status,1).X)));
     }
 }

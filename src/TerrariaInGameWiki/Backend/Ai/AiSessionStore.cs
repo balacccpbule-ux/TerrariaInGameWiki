@@ -72,7 +72,7 @@ internal sealed class AiSessionStore(string directory,Func<string?> currentWorld
         lock(gate)
         {
             Load();
-            var s=new AiConversationSession {Title=string.IsNullOrWhiteSpace(title)?"新冒险":title.Trim()};
+            var s=new AiConversationSession {Title=string.IsNullOrWhiteSpace(title)?WikiL10n.T("新冒险","New adventure"):title.Trim()};
             Save(new(s.Id,[..document.Sessions,s])); Interrupt();return Copy(s);
         }
     }

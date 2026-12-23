@@ -756,9 +756,11 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         float usableHeight = canvas.Height - DockClearance;
         targetViewZoom = Math.Clamp(Math.Min(canvas.Width / contentW, usableHeight / contentH), MinZoom, 1.15f);
 
+        float inset=targetViewZoom<LodZoomThreshold && nodes.Any(n=>n.SelectedRecipe!=null)?40f:0;
+        if(inset>0)targetViewZoom=Math.Clamp(Math.Min(canvas.Width/contentW,(usableHeight-inset)/contentH),MinZoom,1.15f);
         float centerX = (minX + maxX) * 0.5f;
         float centerY = (minY + maxY) * 0.5f;
-        targetViewOffset = new Vector2(canvas.Width * 0.5f / targetViewZoom - centerX, usableHeight * 0.5f / targetViewZoom - centerY);
+        targetViewOffset = new Vector2(canvas.Width * 0.5f / targetViewZoom - centerX, (usableHeight+inset) * 0.5f / targetViewZoom - centerY);
         cameraAnimating = true;
         UpdateZoomLabel();
     }
@@ -1809,7 +1811,9 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             !IsInlineEditingText && !marqueeSelecting && !panningCanvas && pasteNodes==null &&
             draggingNodeId==null && draggingNoteNodeId==null && draggingMaterialBlock==null &&
             linkingFromNodeId==null && toolMode==CanvasToolMode.Select;
-        BuildPins(board,nodeMap,canvas);
+        var dependencyBoard=highlightFrontier || missingOnly?completeBoard??board:board;
+        var liveMap=filteredStatuses??filteredWith??LiveStatuses(dependencyBoard);
+        BuildPins(board,nodeMap,canvas,liveMap);
         hoveredNode=allowEdgeHover && canvas.Contains(mouse)?FindHitNode(board,canvas,mouse):null;
         highlightChain=FocusAt(board,hoveredNode);
 
@@ -1871,8 +1875,6 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         DrawStrokesAndFreeTexts(spriteBatch, px, board, nodeMap, canvas, mouse);
 
         // 3. Draw node cards (normal vs bird's-eye LOD) with live inventory/craft/boss status & frontier pulse
-        var dependencyBoard=highlightFrontier || missingOnly?completeBoard??board:board;
-        var liveMap=filteredStatuses??filteredWith??LiveStatuses(dependencyBoard);
         var frontierSet=highlightFrontier?(cachedFrontier??=ComputeActionableFrontier(dependencyBoard,liveMap)):null;
         int coldIcons=0;
         float pulse = 0.65f + 0.35f * MathF.Sin((float)Main.gameTimeCache.TotalGameTime.TotalSeconds * 4.5f);
@@ -2076,8 +2078,18 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         DrawFloatingToolDock(spriteBatch, canvas, Main.MouseScreen.ToPoint());
         DrawBranchLegend(spriteBatch,highlightChain);
 
-        if(hoveredNode!=null && cachedBoard!=null && PinAt(cachedBoard,Main.MouseScreen.ToPoint())!=null)
-            WikiHover.Offer(this,null,WikiUi.T("点击定位 · 右键查看操作","Click to zoom · Right-click for actions"));
+        if(hoveredNode!=null && ShowPins && cachedBoard!=null)
+        {
+            var state=(filteredStatuses??filteredWith??nodeStatuses).GetValueOrDefault(hoveredNode.Id);
+            var pin=PinAt(cachedBoard,Main.MouseScreen.ToPoint());
+            string details=state.LiveBadge??"";
+            if(state.IsEntity && state.RequiredCount>0 && state.Shortfall>0)
+                details=WikiUi.Format("已分配 {0}/{1}   ·   还缺 {2}","Stock {0}/{1}   ·   Missing {2}",state.OwnedCount,state.RequiredCount,state.Shortfall);
+            WikiHover.Offer(this,hoveredNode.Icon,hoveredNode.Title+
+                (details.Length>0?"\n"+details:"")+
+                (pin!=null?WikiUi.T("\n点击定位 · 右键查看操作","\nClick to zoom · Right-click for actions"):
+                    WikiUi.T("\n滚轮缩放 · 右键查看操作","\nScroll to zoom · Right-click for actions")),details:true);
+        }
         else if (hoveredNode!=null && DisclosureRect(hoveredNode,GetNodeScreenRect(hoveredNode,canvas)).Contains(Main.MouseScreen.ToPoint()))
             WikiHover.Offer(this,null,folds.IsFolded(hoveredNode.Id)?WikiUi.T("展开材料","Expand materials"):WikiUi.T("收起材料","Fold materials"));
         else if (hoveredNode is not null && !panningCanvas && draggingNodeId is null && draggingNoteNodeId is null)

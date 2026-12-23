@@ -19,7 +19,7 @@ public sealed record AiStoredMessage(string Role,string Content,DateTimeOffset T
 public sealed record AiConversationSession
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
-    public string Title { get; init; } = "新冒险";
+    public string Title { get; init; } = WikiL10n.T("新冒险","New adventure");
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<AiStoredMessage> Messages { get; init; } = [];

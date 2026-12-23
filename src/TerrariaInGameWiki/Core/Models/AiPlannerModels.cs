@@ -16,19 +16,43 @@ public sealed record AiPlannerSettings
     public bool FullWebSearch {get;init;}=true;
     public string ActivePersonaId { get; init; } = "nameless";
     public IReadOnlyList<AiPersonaPreset> CustomPersonas { get; init; } = [];
-    private int maxOutputTokens=6144,contextWindowMessages=48;
+    internal const int DefaultOutput=6144,DefaultHistory=48,CloudTimeout=45,LocalTimeout=180;
+    internal const int MinTimeout=10,MaxTimeout=180;
+    private int maxOutputTokens=DefaultOutput,contextWindowMessages=DefaultHistory;
     public int MaxOutputTokens { get=>maxOutputTokens; init=>maxOutputTokens=Math.Clamp(value,1024,16384); }
     public int ContextWindowMessages { get=>contextWindowMessages; init=>contextWindowMessages=Math.Clamp(value,12,100); }
     private float temperature = 0.4f;
-    private int timeoutSeconds = 45;
+    private int? timeoutSeconds;
+    [JsonInclude] internal bool TimeoutConfigured { get; init; }
+    internal bool IsLocal => Uri.TryCreate(EndpointUrl,UriKind.Absolute,out var endpoint) && AiProviderImporter.IsLoopback(endpoint);
+    internal int DefaultTimeout => IsLocal ? LocalTimeout : CloudTimeout;
     public float Temperature
     {
         get => temperature;
         init => temperature = float.IsFinite(value) ? Math.Clamp(value,0,1.5f) : 0.4f;
     }
-    public int TimeoutSeconds { get => timeoutSeconds; init => timeoutSeconds = Math.Clamp(value,10,180); }
+    public int TimeoutSeconds { get => timeoutSeconds??DefaultTimeout; init => timeoutSeconds = Math.Clamp(value,MinTimeout,MaxTimeout); }
+
+    internal AiPlannerSettings WithEndpoint(string id,string url,bool preset=false)
+    {
+        var next=this with {ProviderPreset=id,EndpointUrl=url};
+        return preset || IsLocal!=next.IsLocal ? next with {TimeoutSeconds=next.DefaultTimeout} : next;
+    }
+
+    internal AiPlannerSettings Tune(AiRequestProfile profile)
+    {
+        var (history,output,seconds)=profile switch
+        {
+            AiRequestProfile.LowVram=>(12,1024,LocalTimeout),
+            AiRequestProfile.Local=>(24,2048,LocalTimeout),
+            _=>(DefaultHistory,DefaultOutput,DefaultTimeout)
+        };
+        return this with {ContextWindowMessages=history,MaxOutputTokens=output,TimeoutSeconds=seconds};
+    }
     public override string ToString() => nameof(AiPlannerSettings);
 }
+
+internal enum AiRequestProfile { Default, Local, LowVram }
 
 public sealed record AiProviderPreset(string Id,string DisplayName,string EndpointUrl,string DefaultModel,
     bool RequiresApiKey=true,bool IsAnthropic=false);

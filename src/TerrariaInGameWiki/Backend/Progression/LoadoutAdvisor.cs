@@ -3,6 +3,7 @@ namespace TerrariaInGameWiki;
 internal sealed record GearChoice(WikiEntry Entry,int Personal,int Stored,bool Equipped,WikiRecipe? Recipe,
     long? Missing,bool StationFound,int? DropNpc,bool Partial)
 {
+    internal IReadOnlyList<Ingredient> Shortages { get; init; }=[];
     internal bool IngredientsReady=>Missing==0;
 }
 internal static class LoadoutAdvisor
@@ -26,19 +27,24 @@ internal static class LoadoutAdvisor
             int stored=storage.Items.GetValueOrDefault(id)?.Count??0;
             bool worn=equipped.Contains(id);
             WikiRecipe? best=null;long? missing=null;bool station=false;
+            long[] reserved=[];
             foreach(var recipe in item.CraftedFrom)
             {
                 if(recipe.Ingredients.Count==0 || recipe.Ingredients.Any(i=>i.Stack<=0))continue;
                 if(inferred && recipe.Ingredients.Any(i=>RecipeMaterials.CountAvailable(i.ItemId,i.Alternatives,stock)<i.Stack))continue;
-                long needed=recipe.Ingredients.Sum(i=>(long)i.Stack)-RecipeMaterials.Allocate(recipe.Ingredients,stock,1).Sum();
+                var allocated=RecipeMaterials.Allocate(recipe.Ingredients,stock,1);
+                long needed=recipe.Ingredients.Sum(i=>(long)i.Stack)-allocated.Sum();
                 bool nearby=recipe.Stations.All(stations.Contains);
                 if(best==null || needed<missing || (needed==missing && (nearby && !station ||
                     nearby==station && recipe.Conditions.Count<best.Conditions.Count)))
-                    (best,missing,station)=(recipe,needed,nearby);
+                    (best,missing,station,reserved)=(recipe,needed,nearby,allocated);
             }
             int? drop=item.DroppedBy.FirstOrDefault(d=>d.Rate>0 && progress.Defeated(d.NpcId))?.NpcId;
             if(inferred && !worn && personal==0 && stored==0 && missing!=0 && !drop.HasValue)continue;
-            picks.Add(new(entry,personal,stored,worn,best,missing,station,drop,storage.Scope!=ChestCoverage.Complete));
+            picks.Add(new(entry,personal,stored,worn,best,missing,station,drop,storage.Scope!=ChestCoverage.Complete){
+                Shortages=best?.Ingredients.Select((i,k)=>i with { Stack=i.Stack-(int)reserved[k] })
+                    .Where(i=>i.Stack>0).ToArray()??[]
+            });
         }
         static int Cost(GearChoice c)=>c.Personal>0?0:c.Stored>0?1:
             c.IngredientsReady?(c.StationFound && c.Recipe!.Conditions.Count==0?2:3):c.DropNpc.HasValue?4:5;

@@ -7,6 +7,7 @@ internal sealed record PlayerSearchResults(IReadOnlyList<SearchHit> Hits, ModSou
     ModSource? Source, string Keywords, bool IsModQuery)
 {
     internal static readonly PlayerSearchResults Empty = new([], [], null, "", false);
+    internal int MatchCount {get;init;} = -1;
     internal int Count => Choices.Length > 0 ? Choices.Length : Hits.Count;
     internal string Select(ModSource mod) => "@" + mod.Id + " " + Keywords;
     internal string EmptyHint => Keywords.Trim() is "#" or "＃"

@@ -22,7 +22,6 @@ Close|Schließen|Cerrar|Fermer|Chiudi|Fechar|Zamknij|Закрыть
 Close Wiki|Wiki schließen|Cerrar wiki|Fermer le wiki|Chiudi wiki|Fechar wiki|Zamknij wiki|Закрыть вики
 Wiki & AI Settings|Wiki und KI|Ajustes de wiki e IA|Réglages du wiki et de l'IA|Impostazioni wiki e IA|Configurar wiki e IA|Opcje wiki i AI|Настройки вики и ИИ
 Terraria In-Game Wiki|Terraria-Wiki im Spiel|Wiki de Terraria en el juego|Wiki intégré de Terraria|Wiki di Terraria in gioco|Wiki de Terraria no jogo|Wiki Terrarii w grze|Вики Terraria в игре
-{0:N0} offline guides    ·    {1:N0} game & mod entries|{0:N0} Offline-Tipps    ·    {1:N0} Einträge aus Spiel und Mods|{0:N0} guías sin conexión    ·    {1:N0} entradas del juego y mods|{0:N0} guides hors ligne    ·    {1:N0} articles du jeu et des mods|{0:N0} guide offline    ·    {1:N0} voci di gioco e mod|{0:N0} guias offline    ·    {1:N0} entradas do jogo e mods|Poradniki offline: {0:N0}    ·    Hasła z gry i modów: {1:N0}|Гайды офлайн: {0:N0}    ·    Статьи игры и модов: {1:N0}
 {0:N0} guides   ·   {1:N0} entries|{0:N0} Tipps · {1:N0} Einträge|{0:N0} guías · {1:N0} entradas|{0:N0} guides · {1:N0} articles|{0:N0} guide · {1:N0} voci|{0:N0} guias · {1:N0} entradas|Poradniki: {0:N0} · Hasła: {1:N0}|Гайды: {0:N0} · Статьи: {1:N0}
 Stage & loadouts|Fortschritt und Ausrüstung|Etapas y equipo|Étapes et équipement|Fasi ed equipaggiamento|Etapas e equipamentos|Etapy i wyposażenie|Этапы и снаряжение
 Current stage · {0}|Aktuell · {0}|Etapa actual · {0}|Étape actuelle · {0}|Fase attuale · {0}|Etapa atual · {0}|Etap · {0}|Сейчас · {0}
@@ -54,8 +53,8 @@ Adventurer, point at an item in your inventory to begin.|Zeige zuerst auf einen 
 Look up an item, enemy or tile.|Prüfe Items, Gegner oder Blöcke.|Consulta objetos, enemigos o bloques.|Consulte un objet, un ennemi ou un bloc.|Esamina oggetti, nemici o blocchi.|Consulte itens, inimigos ou blocos.|Sprawdź przedmiot, wroga lub blok.|Изучите предмет, врага или блок.
 Search recipes, drops and uses by name.|Suche Rezepte, Beute und Verwendung.|Busca recetas, botín y usos por nombre.|Cherche recettes, butin et usages par nom.|Cerca ricette, bottino e usi per nome.|Busque receitas, saques e usos pelo nome.|Znajdź przepisy, łupy i zastosowania.|Ищите рецепты, добычу и применение.
 Search and check pinned tasks as you go.|Suche unterwegs und prüfe Aufgaben.|Busca y revisa tus tareas al explorar.|Cherche et suis tes tâches en chemin.|Cerca e controlla le attività in viaggio.|Busque e veja tarefas ao explorar.|Szukaj i śledź zadania w drodze.|Ищите и следите за задачами на ходу.
-Search for Torch. Track its recipe to see how much wood and gel you need.|Suche Fackel und verfolge das Rezept für Holz und Gel.|Busca Antorcha y sigue la receta para ver cuánta madera y gel faltan.|Cherche Torche et suis la recette pour voir le bois et le gel requis.|Cerca Torcia e segui la ricetta per vedere quanto legno e gel serve.|Busque Tocha e siga a receita para ver quanta madeira e gel faltam.|Wyszukaj Pochodnię i śledź przepis, aby sprawdzić zapas drewna i żelu.|Найдите факел и отследите рецепт, чтобы узнать, сколько нужно дерева и геля.
-Generate a plan to explore its crafting tree on the planner.|Erstelle einen Plan, um den Rezeptbaum zu sehen.|Crea un plan para ver el árbol de fabricación.|Crée un plan pour voir l'arbre de fabrication.|Crea un piano per vedere l'albero delle ricette.|Crie um plano para ver a árvore de criação.|Utwórz plan, aby zobaczyć drzewo wytwarzania.|Создайте план, чтобы увидеть дерево крафта.
+Search for Torch. Click + Recipe to track missing wood and gel.|Suche Fackel und verfolge das Rezept für Holz und Gel.|Busca Antorcha y sigue la receta para ver cuánta madera y gel faltan.|Cherche Torche et suis la recette pour voir le bois et le gel requis.|Cerca Torcia e segui la ricetta per vedere quanto legno e gel serve.|Busque Tocha e siga a receita para ver quanta madeira e gel faltam.|Wyszukaj Pochodnię i śledź przepis, aby sprawdzić zapas drewna i żelu.|Найдите факел и отследите рецепт, чтобы узнать, сколько нужно дерева и геля.
+Click Build tree to explore the recipe in the planner.|Erstelle einen Plan, um den Rezeptbaum zu sehen.|Crea un plan para ver el árbol de fabricación.|Crée un plan pour voir l'arbre de fabrication.|Crea un piano per vedere l'albero delle ricette.|Crie um plano para ver a árvore de criação.|Utwórz plan, aby zobaczyć drzewo wytwarzania.|Создайте план, чтобы увидеть дерево крафта.
 Name / @mod / #effect|Name / @Mod / #Effekt|Nombre / @mod / #efecto|Nom / @mod / #effet|Nome / @mod / #effetto|Nome / @mod / #efeito|Nazwa / @mod / #efekt|Имя / @мод / #эффект
 All|Alle|Todo|Tout|Tutto|Tudo|Wszystko|Все
 Guides|Tipps|Guías|Guides|Guide|Guias|Poradniki|Гайды
@@ -85,7 +84,6 @@ Pre-Cultist|Vor dem Kultisten|Antes del sectario|Avant le cultiste|Prima del cul
 Pre-Moon Lord|Vor dem Mondlord|Antes del Señor de la Luna|Avant le Seigneur de la lune|Prima del Signore della Luna|Antes do Senhor da Lua|Przed Władcą Księżyca|До Лунного лорда
 Endgame|Endspiel|Final del juego|Fin de jeu|Fine gioco|Fim de jogo|Koniec gry|Конец игры
 {0} results   ·   {1} / {2}|{0} Treffer · {1} / {2}|{0} resultados · {1} / {2}|{0} résultats · {1} / {2}|{0} risultati · {1} / {2}|{0} resultados · {1} / {2}|Wyniki: {0} · {1} / {2}|Найдено: {0} · {1} / {2}
-Set up AI to experience all mod features|KI für alle Modfunktionen einrichten|Configura la IA para usar todas las funciones|Configure l'IA pour profiter de toutes les fonctions|Configura l'IA per usare tutte le funzioni|Configure a IA para usar todos os recursos|Skonfiguruj AI, by korzystać ze wszystkich funkcji|Настройте ИИ для доступа ко всем функциям
 Set up ›|Einrichten ›|Configurar ›|Configurer ›|Configura ›|Configurar ›|Ustaw ›|Настроить ›
 Drag nodes, scroll to zoom and right-click for board actions. Drag the task list to a screen corner.|Knoten ziehen, Mausrad zum Zoomen, Rechtsklick für Aktionen. Ziehe Aufgaben an den Rand.|Arrastra nodos, usa la rueda para ampliar y haz clic derecho para ver acciones. Arrastra las tareas a una esquina.|Déplace les nœuds, zoome avec la molette et fais un clic droit pour le menu. Glisse les tâches dans un coin.|Trascina i nodi, zoom con la rotella e clic destro per le azioni. Trascina le attività in un angolo.|Arraste os nós, use a roda para zoom e clique com o botão direito para ações. Arraste as tarefas para um canto.|Przeciągaj węzły, przybliżaj kółkiem i otwórz menu prawym przyciskiem. Przenieś zadania do rogu.|Перетаскивайте узлы, меняйте масштаб колесом, открывайте меню правой кнопкой. Задачи можно перетащить в угол.
 Wiki Tips|Wiki-Tipps|Consejos de la wiki|Astuces du wiki|Consigli wiki|Dicas da wiki|Porady wiki|Советы вики
@@ -201,7 +199,6 @@ Keep this?|Behalten?|¿Lo guardo?|À garder ?|Lo tengo?|Guardar?|Zachować?|Ос
 Plan my day|Tagesplan|Plan del día|Plan du jour|Piano del giorno|Plano do dia|Plan dnia|План на день
 Send directly|Direkt senden|Enviar ya|Envoi direct|Invio diretto|Envio direto|Wyślij od razu|Сразу отправить
 Sources|Quellen|Fuentes|Sources|Fonti|Fontes|Źródła|Источники
-Need {0}|Fehlen: {0}|Faltan {0}|Manque {0}|Mancano {0}|Faltam {0}|Brak: {0}|Нужно {0}
 ★ Current stage|★ Aktuelle Phase|★ Etapa actual|★ Étape actuelle|★ Fase attuale|★ Etapa atual|★ Obecny etap|★ Текущий этап
 ↻ Sync world progress|↻ Welt abgleichen|↻ Sincronizar mundo|↻ Synchroniser|↻ Sincronizza|↻ Sincronizar mundo|↻ Odśwież świat|↻ Обновить мир
 Language|Sprache|Idioma|Langue|Lingua|Idioma|Język|Язык
@@ -211,5 +208,45 @@ Recipe (makes {0}): {1}|Rezept (ergibt {0}): {1}|Receta (produce {0}): {1}|Recet
 Station #{0}|Station #{0}|Estación #{0}|Atelier nº {0}|Stazione #{0}|Estação #{0}|Stacja #{0}|Станция № {0}
 Task {0}|Aufgabe {0}|Tarea {0}|Tâche {0}|Attività {0}|Tarefa {0}|Zadanie {0}|Задача {0}
 Tasks ({0})|Aufgaben ({0})|Tareas ({0})|Tâches ({0})|Attività ({0})|Tarefas ({0})|Zadania ({0})|Задачи ({0})
+{0:N0} offline articles (ZH)    ·    {1:N0} game & mod entries|{0:N0} Offline-Artikel (ZH)    ·    {1:N0} Einträge|{0:N0} artículos sin conexión (ZH)    ·    {1:N0} entradas|{0:N0} articles hors ligne (ZH)    ·    {1:N0} entrées|{0:N0} articoli offline (ZH)    ·    {1:N0} voci|{0:N0} artigos offline (ZH)    ·    {1:N0} entradas|{0:N0} artykułów offline (ZH)    ·    {1:N0} wpisów|{0:N0} статей офлайн (ZH)    ·    {1:N0} записей
+Offline|Offline|Sin conexión|Hors ligne|Offline|Offline|Offline|Офлайн
+Missing 1 material|1 Material fehlt|Falta 1 material|Il manque 1 matériau|Manca 1 materiale|Falta 1 material|Brak 1 materiału|Не хватает 1 материала
+Missing {0} materials|Material fehlt ×{0}|Faltan {0} materiales|Matériaux manquants ×{0}|Materiali mancanti ×{0}|Faltam {0} materiais|Brak materiałów ×{0}|Не хватает материалов ×{0}
+{0} tile variants|{0} Varianten|{0} variantes|{0} variantes|{0} varianti|{0} variantes|Warianty ×{0}|Варианты ×{0}
+Materials ready|Material bereit|Materiales listos|Matériaux prêts|Materiali pronti|Materiais prontos|Materiały gotowe|Материалы собраны
+By hand|Von Hand|A mano|À la main|A mano|À mão|Ręcznie|Вручную
+Makes {0}|Ergibt {0}|Produce {0}|Produit {0}|Produce {0}|Produz {0}|Wynik ×{0}|Выход ×{0}
+Missing · |Fehlt · |Falta · |Manque · |Manca · |Falta · |Brakuje · |Не хватает · 
+Unverified · |Ungeprüft · |Sin verificar · |Non vérifié · |Non verificato · |Não verificado · |Nie sprawdzono · |Не проверено · 
+Inputs {0}/{1}|Zutaten {0}/{1}|Materiales {0}/{1}|Ingrédients {0}/{1}|Ingredienti {0}/{1}|Materiais {0}/{1}|Składniki {0}/{1}|Материалы {0}/{1}
+Gather next|Sammeln|Recoge ahora|À récolter|Da raccogliere|Colete a seguir|Zbierz teraz|Собрать
+Show original article (Chinese)|Original anzeigen (Chinesisch)|Ver original (chino)|Voir l’original (chinois)|Mostra originale (cinese)|Ver original (chinês)|Pokaż oryginał (chiński)|Показать оригинал (китайский)
+Back to local overview|Zur lokalen Übersicht|Volver al resumen local|Retour à l’aperçu local|Torna al riepilogo locale|Voltar ao resumo local|Wróć do podsumowania|К локальной сводке
+AI translation · Setup required|KI-Übersetzung · Einrichtung nötig|Traducción IA · Requiere configuración|Traduction IA · Configuration requise|Traduzione IA · Da configurare|Tradução por IA · Configuração necessária|Tłumaczenie AI · Wymaga konfiguracji|Перевод ИИ · Нужна настройка
+Try it   ›   Check the Torch recipe and missing materials|Ausprobieren   ›   Fackelrezept und fehlendes Material|Prueba   ›   Receta de la antorcha y materiales que faltan|Essayer   ›   Recette de la torche et matériaux manquants|Prova   ›   Ricetta della torcia e materiali mancanti|Experimente   ›   Receita da tocha e materiais que faltam|Wypróbuj   ›   Przepis na pochodnię i brakujące materiały|Попробовать   ›   Рецепт факела и недостающие материалы
+Related entries|Verwandte Einträge|Entradas relacionadas|Articles associés|Voci correlate|Entradas relacionadas|Powiązane wpisy|Похожие статьи
+Sources · |Quellen · |Fuentes · |Sources · |Fonti · |Fontes · |Źródła · |Источники · 
+Used in · |Verwendet für · |Se usa en · |Utilisé pour · |Usato per · |Usado em · |Służy do · |Используется для · 
+Station · |Station · |Estación · |Atelier · |Postazione · |Estação · |Stanowisko · |Станция · 
+Stock {0}/{1}   ·   Missing {2}|Vorrat {0}/{1}   ·   Fehlt {2}|Reserva {0}/{1}   ·   Faltan {2}|Stock {0}/{1}   ·   Manque {2}|Scorta {0}/{1}   ·   Mancano {2}|Estoque {0}/{1}   ·   Faltam {2}|Zapas {0}/{1}   ·   Brak {2}|Запас {0}/{1}   ·   Нужно ещё {2}
+HUD on|HUD an|HUD sí|HUD oui|HUD sì|HUD sim|HUD wł.|HUD вкл.
+HUD off|HUD aus|HUD no|HUD non|HUD no|HUD não|HUD wył.|HUD выкл.
+Pinned|Fixiert|Fijado|Épinglé|Fissato|Fixado|Przyp.|Закр.
+Close the wiki to see pinned tasks.|Schließe das Wiki, um Aufgaben zu sehen.|Cierra la wiki para ver tareas fijadas.|Ferme le wiki pour voir les tâches épinglées.|Chiudi la wiki per vedere le attività fissate.|Feche a wiki para ver tarefas fixadas.|Zamknij wiki, by zobaczyć przypięte zadania.|Закройте вики для просмотра закреплённых задач.
+Task HUD hidden.|Aufgaben ausgeblendet.|Tareas ocultas.|Tâches masquées.|Attività nascoste.|Tarefas ocultadas.|Zadania ukryte.|Задачи скрыты.
+1 result   ·   1 / 1|1 Treffer · 1 / 1|1 resultado · 1 / 1|1 résultat · 1 / 1|1 risultato · 1 / 1|1 resultado · 1 / 1|1 wynik · 1 / 1|Найдено 1 · 1 / 1
+Timeout (s)|Timeout (s)|Espera (s)|Délai (s)|Attesa (s)|Espera (s)|Limit (s)|Тайм-аут (с)
+History (messages)|Verlauf (Anzahl)|Mensajes previos|Historique (msg)|Cronologia (msg)|Histórico (msg)|Historia (wiad.)|История (сообщ.)
+Max Tokens|Max. Tokens|Máx. tokens|Jetons max.|Token max|Máx. tokens|Limit tokenów|Лимит токенов
+Local balanced|Lokal ausgewogen|Local equilibrado|Local équilibré|Locale bilanciato|Local equilibrado|Lokalny zrównoważony|Баланс локально
+Low VRAM|Wenig VRAM|Poca VRAM|VRAM réduite|Poca VRAM|Pouca VRAM|Mało VRAM|Мало видеопамяти
+Reset request settings|Anfrage zurücksetzen|Restablecer solicitud|Réinitialiser la requête|Ripristina richiesta|Redefinir solicitação|Resetuj żądania|Сбросить параметры запроса
+Reset usage limits|Limits zurücksetzen|Restablecer límites|Rétablir les limites|Ripristina limiti|Redefinir limites|Resetuj limity|Сбросить лимиты
+Adjust timeout|Timeout ändern|Ajustar espera|Régler le délai|Regola attesa|Ajustar espera|Zmień limit czasu|Изменить тайм-аут
+Usage limits reset|Limits zurückgesetzt|Límites restaurados|Limites rétablies|Limiti ripristinati|Limites redefinidos|Zresetowano limity|Лимиты сброшены
+Enter a timeout of 10–180 seconds.|10–180 Sekunden eingeben.|Introduce 10–180 segundos.|Saisis 10 à 180 secondes.|Inserisci da 10 a 180 secondi.|Digite de 10 a 180 segundos.|Podaj od 10 do 180 sekund.|Введите от 10 до 180 секунд.
+These limits only count visits. Set the request timeout under AI connection.|Nur Aufrufe zählen. Das Zeitlimit steht unter KI-Verbindung.|Solo cuenta visitas. Ajusta la espera en Conexión de IA.|Seules les visites comptent. Réglez le délai dans Connexion IA.|Conta solo le visite. Regola il tempo in Connessione IA.|Só conta visitas. Ajuste a espera em Conexão de IA.|Liczy tylko wizyty. Zmień czas w Połączeniu AI.|Здесь учитываются только посещения. Время ожидания задаётся в подключении ИИ.
+Start the local API server and enter the loaded model ID. Leave context space for tools and chat.|Lokalen API-Server starten, Modell-ID eingeben. Kontext für Tools und Chat einplanen.|Inicia el servidor API local e indica el ID del modelo cargado. Reserva contexto para herramientas y chat.|Lancez le serveur API local et entrez l’ID du modèle chargé. Gardez du contexte pour les outils et le chat.|Avvia il server API locale e inserisci l’ID del modello caricato. Riserva contesto per strumenti e chat.|Inicie a API local e informe o ID do modelo carregado. Reserve contexto para ferramentas e conversa.|Uruchom lokalny serwer API i wpisz ID modelu. Zostaw miejsce na narzędzia i czat.|Запустите локальный API и укажите ID загруженной модели. Оставьте место для инструментов и чата.
+Local profiles adjust timeout, history and output only. Your provider and model stay the same.|Lokale Profile ändern nur Timeout, Verlauf und Ausgabe. Anbieter und Modell bleiben gleich.|Los perfiles solo cambian espera, historial y salida. Se conservan el proveedor y el modelo.|Les profils locaux changent le délai, l’historique et la sortie. Fournisseur et modèle inchangés.|I profili locali regolano solo attesa, cronologia e risposta. Fornitore e modello restano invariati.|Os perfis locais ajustam só espera, histórico e saída. Provedor e modelo não mudam.|Profile lokalne zmieniają tylko czas, historię i odpowiedź. Dostawca i model pozostają bez zmian.|Профили меняют время ожидания, историю и длину ответа. Модель и сервис сохраняются.
 """;
 }

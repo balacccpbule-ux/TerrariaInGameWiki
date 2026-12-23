@@ -23,7 +23,7 @@ public sealed partial class AiPlannerService
                 key=saved.ApiKey;
                 origin=BoundOrigin(saved);
             }
-            WikiFiles.WriteJson(settingsPath,settings with {ApiKey=key,ApiKeyOrigin=key.Length>0?origin:null,
+            WikiFiles.WriteJson(settingsPath,settings with {TimeoutConfigured=true,ApiKey=key,ApiKeyOrigin=key.Length>0?origin:null,
                 CustomPersonas=AiPromptCatalog.Personas(settings).Where(p=>!p.IsBuiltIn).ToArray()});
         }
     }

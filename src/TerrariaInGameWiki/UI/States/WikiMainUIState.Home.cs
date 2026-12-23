@@ -24,7 +24,7 @@ internal sealed partial class WikiMainUIState
 
         public WelcomeBannerCard(int totalCount, int offlineCount)
         {
-            stats = WikiUi.Format("离线攻略  {0:N0} 篇    ·    游戏与模组数据  {1:N0} 条","{0:N0} offline guides    ·    {1:N0} game & mod entries",offlineCount,totalCount);
+            stats = WikiUi.Format("离线攻略  {0:N0} 篇    ·    游戏与模组数据  {1:N0} 条","{0:N0} offline articles (ZH)    ·    {1:N0} game & mod entries",offlineCount,totalCount);
             shortStats = WikiUi.Format("攻略 {0:N0} 篇   ·   数据 {1:N0} 条","{0:N0} guides   ·   {1:N0} entries",offlineCount,totalCount);
             if (ModContent.HasAsset("TerrariaInGameWiki/icon"))
                 book = ModContent.Request<Texture2D>("TerrariaInGameWiki/icon", AssetRequestMode.ImmediateLoad);

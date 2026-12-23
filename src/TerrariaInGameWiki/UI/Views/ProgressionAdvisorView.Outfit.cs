@@ -146,7 +146,8 @@ internal sealed partial class ProgressionAdvisorView
                 OutfitSlot.Accessory=>WikiUi.T("先检查机动和防护饰品。","Check mobility and defense accessories."),OutfitSlot.Main or OutfitSlot.Backup=>WikiUi.T("试试补足主手或备用武器。","Try upgrading your main or backup weapon."),
                 _=>outfit.Skipped>0?WikiUi.T("当前没有更多可显示的部位。","No other slots available."):WikiUi.T("已备齐，可以按自己的节奏探索。","All set. Explore at your own pace.")};
             Note(label+"  ·  "+hint+WikiUi.T(" 切到常规推荐查看目标。"," Switch to Standard to see targets."));
-            contentList.Add(Bar([(WikiUi.T("刷新库存","Refresh stock"),false,RefreshStock),(ready?WikiUi.T("询问 AI","Ask AI"):WikiUi.T("配置 AI","Set up AI"),false,Ask)]));
+            contentList.Add(Bar(ready?[(WikiUi.T("刷新库存","Refresh stock"),false,RefreshStock),(WikiUi.T("询问 AI","Ask AI"),false,Ask)]
+                :[(WikiUi.T("刷新库存","Refresh stock"),false,RefreshStock)]));
         }
         else
         {
@@ -166,8 +167,38 @@ internal sealed partial class ProgressionAdvisorView
                 else f.Todos.AddItemTask(part.Id,pinToHud:true);
                 onStatusMessage(WikiUi.T("已追踪 ","Tracking ")+part.Choice.Entry.Title);
             }
+            string Explain(OutfitPart pick)
+            {
+                var choice=pick.Choice;
+                if(pick.Owned || awaitingStock)return "";
+                string Name(int id)=>f.Repository.ResolveLink(new(ItemId:id)) is {} e && !guard.Blocks(e)
+                    ?e.Title:WikiUi.T("未知材料","Unknown material");
+                List<string> lines=[];
+                if(!choice.Partial && choice.Shortages.Count>0)
+                    lines.Add(string.Join("  ·  ",choice.Shortages.Select(i=>
+                        (i.Alternatives.Count==0?Name(i.ItemId):"("+string.Join(" / ",i.Alternatives.Prepend(i.ItemId).Take(2).Select(Name))+
+                            (i.Alternatives.Count>1?" …":"")+")")+" ×"+i.Stack)));
+                if(choice.Recipe is {} r)
+                {
+                    var stations=r.Stations.Select(f.TileDisplayName).Where(s=>!guard.Mentions(s)).ToArray();
+                    if(stations.Length>0)lines.Add(WikiUi.T("制作站 · ","Station · ")+string.Join(", ",stations));
+                    else if(r.Stations.Count==0)lines.Add(WikiUi.T("可徒手合成","By hand"));
+                    if(r.Conditions.Count>0)lines.Add(WikiUi.T("另有条件，请查看配方。","See recipe for other conditions."));
+                }
+                if(choice.Entry.RuntimeData?.Item is {} data)
+                {
+                    var sources=data.DroppedBy.Where(d=>d.Rate>0).Select(d=>f.Repository.ResolveLink(new(NpcId:d.NpcId)))
+                        .Concat(data.OpenedFrom.Select(d=>f.Repository.ResolveLink(new(ItemId:d.ContainerItemId))))
+                        .Concat(data.SoldBy.Select(s=>f.Repository.ResolveLink(new(NpcId:s.NpcId))))
+                        .OfType<WikiEntry>().Where(e=>!guard.Blocks(e)).Select(e=>e.Title).Distinct().Take(3);
+                    string names=string.Join(", ",sources);
+                    if(names.Length>0)lines.Add(WikiUi.T("来源 · ","Sources · ")+names);
+                    if(data.CraftedFrom.Count>1)lines.Add(WikiUi.Format("共 {0} 种配方，右键查看","{0} recipes · Right-click for options",data.CraftedFrom.Count));
+                }
+                return string.Join("\n",lines);
+            }
             contentList.Add(new OutfitPanel(outfit,sourceIndex==0 && !WikiUi.Chinese?GuideText.ModName(source)+" · "+StageName(rec.Stage):preset.Name,label,slotIndex,detail,awaitingStock,stock.Scope!=ChestCoverage.Complete,
-                i=>{slotIndex=i;RedrawOutfit();},i=>onNavigateToWiki(outfit.Parts[i].Target)));
+                outfit.Parts.Select(Explain).ToArray(),i=>{slotIndex=i;RedrawOutfit();},i=>onNavigateToWiki(outfit.Parts[i].Target)));
             var actions=new List<(string,bool,Action)>{(WikiUi.T("查百科","Wiki"),false,()=>onNavigateToWiki(part.Target))};
             if(part.Alternatives>1)actions.Add((part.Slot is OutfitSlot.Head or OutfitSlot.Body or OutfitSlot.Legs?WikiUi.T("换整套防具","Swap armor"):WikiUi.T("换替代品","Alternative"),false,Next));
             actions.Add((WikiUi.T("追踪此件","Track item"),false,Track));
@@ -190,8 +221,6 @@ internal sealed partial class ProgressionAdvisorView
                     Note(WikiUi.T("可查掉落 · ","Drops · ")+enemy.Title+WikiUi.T("（还需核对掉落条件）","(Check drop conditions)"));
             }
         }
-        if(!AiPlannerService.IsConfigured(AdventureChat.Settings))contentList.Add(new AiSetupHint(()=>AskOutfit?.Invoke("")));
-        else if(!ready)contentList.Add(Bar([(WikiUi.T("AI 已关闭 · 前往配置","AI off · Settings"),false,Ask)]));
         if(invalidFiles>0)Note($"有 {invalidFiles} 份自定义配装无法读取，已跳过。");
         return true;
     }

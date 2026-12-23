@@ -7,9 +7,11 @@ internal enum VisitScreen { Chat, Invitation, Waiting, CanReopen }
 internal sealed class AiVisitLimit
 {
     internal const int MaxMinutes=1440,MaxVisits=100;
-    internal int Period {get;private set;}=30;
-    internal int Allowance {get;private set;}=2;
-    internal int Window {get;private set;}=5;
+    internal const int DefaultPeriod=30,DefaultAllowance=2,DefaultWindow=5;
+    internal int Period {get;private set;}=DefaultPeriod;
+    internal int Allowance {get;private set;}=DefaultAllowance;
+    internal int Window {get;private set;}=DefaultWindow;
+    internal void ResetDefaults()=>Restore(VisitChoice.Undecided,0,DefaultPeriod,DefaultAllowance,DefaultWindow,[],null);
     internal VisitChoice Choice {get;private set;}
     internal int Openings {get;private set;}
     private readonly List<long> starts=[];

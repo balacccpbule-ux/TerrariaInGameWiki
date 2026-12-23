@@ -514,7 +514,7 @@ internal sealed partial class PlannerCanvasView
             foreach (string para in normalized.Split('\n'))
             {
                 if (string.IsNullOrEmpty(para)) wrapped.Add("");
-                else wrapped.AddRange(AdventureLayout.Wrap(para, wrapW, fontScale));
+                else wrapped.AddRange(AdventureLayout.WrapWords(para, wrapW, fontScale));
             }
             lines = wrapped.Count > 0 ? wrapped.ToArray() : [""];
         }

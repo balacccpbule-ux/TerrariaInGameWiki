@@ -19,7 +19,7 @@ internal sealed partial class WikiMainUIState
     private string? editorId;
     private string? guideMessage;
 
-    private sealed class GuideRow : UIElement,IReflowableElement
+    internal sealed class GuideRow : UIElement,IReflowableElement
     {
         private readonly List<AdventureButton> buttons=[];
         private readonly int preferred;
@@ -114,7 +114,7 @@ internal sealed partial class WikiMainUIState
         selectedSourceMod=id;pickerQuery=pickerSource=null;searchInput.Placeholder=SearchLabel;
         searchInput.SetText("",false);filterMode=FilterMode.All;UpdateFilterChipHighlights();
         var hits=set.OrderBy(x=>x.Title,StringComparer.CurrentCulture).Select(x=>new SearchHit(x.Id,x.Title,x.EnglishTitle,x.Kind,x.SourceMod,x.PrimaryIcon,1,label)).ToArray();
-        results=new(hits,[],facade!.SearchIndex.Source(id),"",false);
+        results=tileGroups.Reset(new(hits,[],facade!.SearchIndex.Source(id),"",false));
         searchPage=0;RenderSearchPage();statusHint=label+"  ·  "+hits.Length;
     }
     private void ModeAndPacks(string mod)
@@ -172,12 +172,17 @@ internal sealed partial class WikiMainUIState
             detailList.Add(new InlineFlowElement([new LinkInline(e.Title,new(EntryId:e.Id),e.PrimaryIcon),
                 new TextInline(T($"    {recipe.Ingredients.Count} 种原料  ·  {e.RuntimeData.Item.CraftedFrom.Count} 个配方",$"   {recipe.Ingredients.Count} ingredients · {e.RuntimeData.Item.CraftedFrom.Count} recipes"),HexColor:"#B7CEED")],NavigateTo,.78f));
         }
-        GuideText(T("AI 模组研究  ·  先查看提问，再自行发送","AI research · Review before sending"),"#FFE396",.84f);
-        Commands(2,(T("介绍这个模组","Overview"),()=>Research(mod,0)),(T("现阶段可换的装备","Upgrades"),()=>Research(mod,1)),
-            (T("规划一条制作路线","Plan crafting"),()=>Research(mod,2)),(T("Boss 和掉落","Boss drops"),()=>Research(mod,4)));
+        if(WikiTranslateBarElement.Ready)
+        {
+            GuideText(T("AI 模组研究  ·  先查看提问，再自行发送","AI research · Review before sending"),"#FFE396",.84f);
+            Commands(2,(T("介绍这个模组","Overview"),()=>Research(mod,0)),(T("现阶段可换的装备","Upgrades"),()=>Research(mod,1)),
+                (T("规划一条制作路线","Plan crafting"),()=>Research(mod,2)),(T("Boss 和掉落","Boss drops"),()=>Research(mod,4)));
+        }
         GuideText(T("汉化与个人术语","Translation and terms"),"#FFE396",.86f);
-        Commands(2,(T("按模组批量翻译","Batch translate"),()=>ConfirmTranslation(all)),(T("管理已有术语","Saved terms"),
-            ()=>GuideFilter(mod,all.Where(e=>terms.Personal(e.Id)!=null||terms.Shared(e.Id)!=null).ToArray(),T("已配置术语","Saved terms"))));
+        void Saved()=>GuideFilter(mod,all.Where(e=>terms.Personal(e.Id)!=null||terms.Shared(e.Id)!=null).ToArray(),T("已配置术语","Saved terms"));
+        if(WikiTranslateBarElement.Ready)
+            Commands(2,(T("按模组批量翻译","Batch translate"),()=>ConfirmTranslation(all)),(T("管理已有术语","Saved terms"),Saved));
+        else Commands(1,(T("管理已有术语","Saved terms"),Saved));
         ModeAndPacks(mod);ReflowDetailList();
     }
     private void Research(string mod,int mode,WikiEntry? e=null)=>AskOutfit(ModDossier.Research(mod,mode,e));
@@ -253,7 +258,9 @@ internal sealed partial class WikiMainUIState
         if(facade==null||!facade.Terms.Raw.TryGetValue(e.Id,out var raw))return;
         if(e.SourceMod=="Terraria")return;
         if(GuidePrompts(e.SourceMod))return;
-        Commands(4,(T("模组首页","Mod home"),()=>ShowModHome(e.SourceMod)),
+        if(!WikiTranslateBarElement.Ready)
+            Commands(3,(T("模组首页","Mod home"),()=>ShowModHome(e.SourceMod)),(ModeLabel()+" ↻",NextMode),(T("修正译名","Edit terms"),()=>OpenTerms(e)));
+        else Commands(4,(T("模组首页","Mod home"),()=>ShowModHome(e.SourceMod)),
             (facade.Terms.Missing(raw).Length>0?T("翻译说明","Translate"):ModeLabel()+" ↻",()=>{
                 if(facade.Terms.Missing(raw).Length>0)ConfirmTranslation([e]);else NextMode();
             }),(T("修正译名","Edit terms"),()=>OpenTerms(e)),(T("问向导","Ask AI"),()=>Research(e.SourceMod,3,e)));

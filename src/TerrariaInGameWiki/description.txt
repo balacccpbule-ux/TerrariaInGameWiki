@@ -1,9 +1,8 @@
-Afires的游戏内Wiki/自定义规划板「AI辅助」：按 K 打开 Afires的游戏内Wiki，从词条一键生成合成树，在自定义规划板上只看缺料，把下一步加入待办。L 便携速查，I 直查光标目标。原版与已加载模组的本地检索、时期配装推荐和规划板均可离线使用。
+Afires的游戏内Wiki/自定义规划板「AI辅助」。按 K 查原版和已加载模组，点「生成规划图」看还缺什么，点「+追踪配方」加入待办，需要时打开边角待办。L 速查，I 直查光标目标。时期配装和规划板同样可离线使用，无需密钥。
 
-可选的 AI 辅助功能能参考进度、装备和可访问的库存给出建议，创建规划板并展开真实配方。AI 默认关闭，需自配模型，云端服务可能收费。
+Afires's In-Game Wiki / Custom Planner 「AI-Assisted」. Press K, select an item and click Build tree to see missing materials. Use + Recipe to track them, L for quick search and I to inspect under the cursor. Search, class setups and planning work offline without a key. English summaries cover selected topics. Full bundled articles are in Chinese.
 
-Afires's In-Game Wiki / Custom Planner 「AI-Assisted」: press K for the Wiki, L for quick search or I to inspect under the cursor. Browse vanilla and loaded mods, check class setups, build custom recipe trees, filter missing materials and track tasks offline.
-
-The optional AI-assisted guide can suggest upgrades based on progression, equipment and accessible storage, then build a crafting plan. AI is off by default. Bring your own model or API access. Provider fees may apply.
+可选 AI 默认关闭，需自配模型。提问和翻译会发给所选服务，云端可能收费。
+Optional AI is off by default. Questions and translation requests go to your chosen provider. Fees may apply.
 
 Discussion & Feedback QQ Group / 模组讨论与反馈 QQ 群　1134858263

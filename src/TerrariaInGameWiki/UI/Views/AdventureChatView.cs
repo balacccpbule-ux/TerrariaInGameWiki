@@ -576,7 +576,11 @@ internal sealed partial class AdventureChatView : UIElement
         string status=Full?AdventureChat.Status:Portable.Status;
         if(!Working && status.Length==0 && r.Width>=560)
             VanillaWikiTheme.DrawBorderedText(sb,WikiUi.T("单击预览 · Shift+左键查词","Click to preview · Shift-click for wiki"),new Vector2(r.X+6,r.Bottom-92),VanillaWikiTheme.TextMuted,0.66f);
-        if(status.Length>0 && (Full || Working || status!=WikiUi.T("AI 已回复","AI replied")))VanillaWikiTheme.DrawBorderedText(sb,(Working?(Main.GameUpdateCount%60<30?"● ":"○ "):"")+status,
-            new Vector2(r.X+6,r.Bottom-92),VanillaWikiTheme.AccentGold,0.69f);
+        if(status.Length>0 && (Full || Working || status!=WikiUi.T("AI 已回复","AI replied")))
+        {
+            string line=(Working?(Main.GameUpdateCount%60<30?"● ":"○ "):"")+status;
+            float scale=Math.Min(0.69f,(r.Width-12)/Math.Max(1f,VanillaWikiTheme.MeasureText(line,1).X));
+            VanillaWikiTheme.DrawBorderedText(sb,line,new Vector2(r.X+6,r.Bottom-92),VanillaWikiTheme.AccentGold,scale);
+        }
     }
 }

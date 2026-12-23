@@ -7,6 +7,7 @@ using Terraria.Audio;
 using Terraria.GameContent.UI.Elements;
 using Terraria.ID;
 using Terraria.UI;
+using Terraria.ModLoader;
 
 namespace TerrariaInGameWiki.UI;
 
@@ -22,6 +23,7 @@ internal sealed class TodoManagerView : UIElement
 
     private VanillaSearchInput newTaskInput = null!;
     private SimpleBarButton addButton = null!;
+    private SimpleBarButton hudButton = null!;
     private SimpleBarButton hideDoneButton = null!;
     private StageQuickAddStrip stageQuickStrip = null!;
     private SmoothScrollList taskList = null!;
@@ -77,6 +79,16 @@ internal sealed class TodoManagerView : UIElement
         hideDoneButton.Width.Set(96f, 0f);
         hideDoneButton.Height.Set(34f, 0f);
         Append(hideDoneButton);
+
+        hudButton=new SimpleBarButton("",()=>{
+            onStatusMessage(WikiSettingsView.ToggleTaskHud());
+            SyncHudButton();
+        });
+        hudButton.Top.Set(10f,0f);
+        hudButton.Width.Set(96f,0f);
+        hudButton.Height.Set(34f,0f);
+        Append(hudButton);
+        SyncHudButton();
 
         stageQuickStrip = new StageQuickAddStrip(hit =>
         {
@@ -190,10 +202,11 @@ internal sealed class TodoManagerView : UIElement
         Width.Set(width, 0f);
         Height.Set(height, 0f);
 
-        float inputW = Math.Max(180f, width - 232f);
+        float inputW = Math.Max(90f, width - 334f);
         newTaskInput.Width.Set(inputW, 0f);
         addButton.Left.Set(18f + inputW, 0f);
         hideDoneButton.Left.Set(120f + inputW, 0f);
+        hudButton.Left.Set(222f+inputW,0f);
 
         float listW = Math.Max(260f, width - 48f);
         float listH = Math.Max(140f, height - 96f);
@@ -250,8 +263,16 @@ internal sealed class TodoManagerView : UIElement
         SoundEngine.PlaySound(SoundID.MenuTick);
     }
 
+    private void SyncHudButton()
+    {
+        bool visible=ModContent.GetInstance<WikiClientConfig>().ShowTodoHud;
+        hudButton.Highlighted=visible;
+        hudButton.Label=visible?WikiUi.T("边角待办 开","HUD on"):WikiUi.T("边角待办 关","HUD off");
+    }
+
     public void RebuildTasks()
     {
+        SyncHudButton();
         if (facade is null)
             return;
 
@@ -357,7 +378,7 @@ internal sealed class TodoManagerView : UIElement
                 Append(iconSlot);
             }
 
-            pinBtn = new SimpleBarButton(task.PinnedToHud ? "📌HUD" : WikiUi.T("置顶", "Pin"), () =>
+            pinBtn = new SimpleBarButton(task.PinnedToHud ? WikiUi.T("已置顶","Pinned") : WikiUi.T("置顶", "Pin"), () =>
             {
                 bool next = !task.PinnedToHud;
                 service.SetPinned(task.Id, next);

@@ -68,6 +68,8 @@ public record BadgeInline(string Label, string? HexColor = null) : WikiInline;
 public record SearchHit(string EntryId, string Title, string EnglishTitle, WikiEntryKind Kind, string SourceMod,
     WikiIconRef? PrimaryIcon, int Score, string MatchedReason)
 {
+    internal int TileVariants {get;init;}
+    internal bool Expanded {get;init;}
     public string? DescriptionMatch {get;init;}
     public char InitialLetter { get; init; } = '#';
 }

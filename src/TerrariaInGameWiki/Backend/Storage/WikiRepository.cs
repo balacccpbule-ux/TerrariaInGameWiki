@@ -15,8 +15,9 @@ public sealed class WikiRepository : IWikiRepository
         IEnumerable<WikiEntry>? cached = null)
     {
         foreach (var doc in cached ?? []) entries[doc.Id] = doc;
-        foreach (var doc in offline)
+        foreach (var source in offline)
         {
+            var doc = WikiL10n.IsChinese ? source : EnglishFieldNotes.WithTitle(source);
             if (!WikiL10n.IsChinese && !string.IsNullOrWhiteSpace(doc.EnglishTitle) &&
                 !string.Equals(doc.Title, doc.EnglishTitle, StringComparison.OrdinalIgnoreCase))
             {

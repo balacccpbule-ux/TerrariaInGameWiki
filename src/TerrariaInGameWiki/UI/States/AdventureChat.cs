@@ -11,7 +11,7 @@ internal static class AdventureChat
     private sealed class StageSink(Action<AiActivityStage> publish):IProgress<AiActivityStage>
     { public void Report(AiActivityStage stage)=>publish(stage); }
     private static readonly ConcurrentQueue<Action> pending=new();
-    private static CancellationTokenSource? cancellation;
+    private static CancellationTokenSource? cancellation,connectionTest;
     private static long generation;
     private static string? inFlight;
     internal static AiQuestionOptions? PendingOptions {get;private set;}
@@ -34,7 +34,7 @@ internal static class AdventureChat
         AiActivityStage.CapturingContext=>WikiUi.T("分析存档态势…","Reading world progress…"),AiActivityStage.CompactingMemory=>WikiUi.T("整理冒险记忆…","Organizing memories…"),
         AiActivityStage.UsingTool=>toolLabel,
         AiActivityStage.Parsing=>WikiUi.T("解析规划…","Reading plan…"),AiActivityStage.Thinking when lastTool!=0 && Stopwatch.GetElapsedTime(lastTool).TotalSeconds<0.7=>toolLabel,
-        AiActivityStage.Thinking=>$"思考规划中（{clock.Elapsed.TotalSeconds:F1}s）",
+        AiActivityStage.Thinking=>WikiUi.T($"思考规划中（{clock.Elapsed.TotalSeconds:F1}s）",$"Thinking ({clock.Elapsed.TotalSeconds:F1}s)"),
         _=>Working?WikiUi.T("准备请求…","Preparing request…"):Notice};
     internal static void Bind(WikiFacade facade)
     {
@@ -53,7 +53,7 @@ internal static class AdventureChat
     }
     internal static void Clear()
     {
-        PortableChat.ResetAll();
+        CancelTest();PortableChat.ResetAll();
         Cancel();Session=null;Snapshot=null;Notice="";ShowUntil=default;Revision++;
     }
     internal static void Refresh()
@@ -72,6 +72,7 @@ internal static class AdventureChat
     }
     private static void SettingsChanged(AiPlannerSettings previous)
     {
+        CancelTest();
         if(!Settings.AiEnabled || previous.StoryPlayMode!=Settings.StoryPlayMode){PortableChat.ResetAll();Cancel();ShowUntil=default;return;}
         if(!Working || Settings.ActivePersonaId==previous.ActivePersonaId)return;
         if(inFlight!=null || regenerating)Send(inFlight??"",Mode,regenerating,options:PendingOptions);
@@ -99,7 +100,7 @@ internal static class AdventureChat
         if(AiVisitPlayer.Current is {} visits && (!visits.CanUse || visits.Inviting))return false;
         if(Facade is null || !Settings.AiEnabled || (!compact && !regenerate && string.IsNullOrWhiteSpace(text)))return false;
         if(regenerate && inFlight is {} question){text=question;options=PendingOptions;regenerate=false;}
-        Cancel();long seq=generation; PendingOptions=options;Mode=mode;inFlight=compact||regenerate?null:text;regenerating=regenerate;
+        CancelTest();Cancel();long seq=generation; PendingOptions=options;Mode=mode;inFlight=compact||regenerate?null:text;regenerating=regenerate;
         var cts=new CancellationTokenSource();cancellation=cts;ShowUntil=default;Notice="";clock.Restart();Revision++;
         var progress=new StageSink(s=>pending.Enqueue(()=>{if(seq==generation && Working && s!=AiActivityStage.Idle)Stage=s;}));
         _=Execute(Facade.ChatService);
@@ -136,17 +137,32 @@ internal static class AdventureChat
         var r=Facade.AiPlanner.ApplyProposal(plan,board,todos);
         Notify(r.ErrorMessage??$"已落地 {r.CreatedNodeCount} 个规划节点、{r.CreatedTodoCount} 条待办。");Refresh();
     }
+    private static void CancelTest()
+    {
+        var test=connectionTest;
+        if(test==null)return;
+        connectionTest=null;
+        test.Cancel();
+        test.Dispose();
+        Notice="";
+    }
     internal static void Test(AiPlannerSettings settings)
     {
         if(Facade is null)return;
+        CancelTest();
+        var probe=new CancellationTokenSource();
+        connectionTest=probe;
         var ai=Facade.AiPlanner; Notify(WikiUi.T("正在测试连接…","Testing connection…"));
         _=Run();
         async Task Run()
         {
             string text;
-            try{var r=await ai.TestConnectionAsync(settings).ConfigureAwait(false);text=r.Message+"（"+r.ElapsedMilliseconds+" ms）";}
+            try{var r=await ai.TestConnectionAsync(settings,probe.Token).ConfigureAwait(false);text=r.Message+" ("+r.ElapsedMilliseconds+" ms)";}
             catch(Exception){text=WikiUi.T("连接测试失败。","Connection failed.");}
-            pending.Enqueue(()=>Notify(text));
+            pending.Enqueue(()=>{
+                if(connectionTest!=probe)return;
+                connectionTest=null;probe.Dispose();Notify(text);
+            });
         }
     }
 }

@@ -120,7 +120,8 @@ public sealed partial class AiPlannerService
             var saved=turn.Session.Messages;
             var history=saved.Skip(memory.Fallback?0:memory.Count).TakeLast(settings.ContextWindowMessages-1).Select(m=>{string recalled=Recall(m);return new AiChatMessage(m.Role,visibility.Mentions(recalled)?AgentSpoilers.Hidden:recalled);});
             var messages=new List<AiChatMessage>{new("system",AiPromptCatalog.Build(settings,context,mode,visibility.Mentions(memory.Summary)?AgentSpoilers.Hidden:memory.Summary)),
-                new("user","本次发送的游戏态势摘要（MaxLife 和 MaxMana 是玩家自己的生命与魔力上限，不是 Boss 数据）："+JsonSerializer.Serialize(visibility.Context(context),WikiBundles.Json))};
+                new("user",WikiL10n.T("本次发送的游戏态势摘要（MaxLife 和 MaxMana 是玩家自己的生命与魔力上限，不是 Boss 数据）：",
+                    "World snapshot (MaxLife and MaxMana refer to the player, not the boss). Reply in English. ")+JsonSerializer.Serialize(visibility.Context(context),WikiBundles.Json))};
             messages.AddRange(history);
             ForRequest(settings,out var secrets);
             string content=Redact(userText,secrets);

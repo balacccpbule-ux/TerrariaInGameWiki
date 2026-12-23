@@ -196,8 +196,8 @@ internal static class FieldNoteArt
             T("边探索边搜索，随时查看置顶待办。","Search and check pinned tasks as you go."));
         Box(46,300,207,2,warm);Box(389,300,207,2,warm);
         Word(T("试一试","Try it"),258,304,126,0.92f,Umber,true);
-        Word(T("搜「火把」，点「+追踪配方」，看看还缺多少木材和凝胶。","Search for Torch. Track its recipe to see how much wood and gel you need."),46,335,551,0.9f,Ink);
-        Word(T("点「生成规划图」，就能在规划板上展开合成树。","Generate a plan to explore its crafting tree on the planner."),46,367,551,0.9f,Ink);
+        Word(T("搜「火把」，点「+追踪配方」，看看还缺多少木材和凝胶。","Search for Torch. Click + Recipe to track missing wood and gel."),46,335,551,0.9f,Ink);
+        Word(T("点「生成规划图」，就能在规划板上展开合成树。","Click Build tree to explore the recipe in the planner."),46,367,551,0.9f,Ink);
         void Button(Rectangle rect,string text,bool primary)
         {
             bool hover=rect.Contains(mouse);

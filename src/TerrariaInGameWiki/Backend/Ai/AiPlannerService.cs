@@ -39,7 +39,7 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
         parser=new(repository,search);
         richText=new(repository,parser.ResolveExact);
         sessions=new(directory,worldKey);
-        client=new(handler??new HttpClientHandler {AllowAutoRedirect=false,UseCookies=false})
+        client=new(handler??new SocketsHttpHandler {AllowAutoRedirect=false,UseCookies=false,ConnectTimeout=TimeSpan.FromSeconds(10)})
             {Timeout=Timeout.InfiniteTimeSpan,MaxResponseContentBufferSize=2*1024*1024};
     }
     private AiPlannerService(AiPlannerService owner)
@@ -70,6 +70,9 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
         {
             using var stream=File.OpenRead(settingsPath);
             var saved=JsonSerializer.Deserialize<AiPlannerSettings>(stream,WikiBundles.Json)??new();
+            // Before 1.1.3 even unedited loopback presets serialized the cloud default.
+            if(!saved.TimeoutConfigured && saved.IsLocal && saved.TimeoutSeconds==AiPlannerSettings.CloudTimeout)
+                saved=saved with {TimeoutSeconds=saved.DefaultTimeout};
             return saved with {ApiKey=saved.ApiKey?.Trim()??"",CustomPersonas=saved.CustomPersonas??[]};
         }
         catch(FileNotFoundException) { return new(); }
@@ -171,11 +174,14 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
                 if(!response.IsSuccessStatusCode)
                 {
                     int code=(int)response.StatusCode;
+                    if(code is 400 or 413 or 422 or 500 && ContextExceeded(body))return new(Error:ContextError());
                     if(toolChoice!=null && RejectsTools(code,body))return new(Unsupported:true);
                     if(code==400 && maxTokens>4096 && OutputLimitError(body)){maxTokens=4096;continue;}
                     return new(Error:FormatHttpError(code));
                 }
                 using var json=JsonDocument.Parse(body);
+                if(json.RootElement.ValueKind==JsonValueKind.Object && json.RootElement.TryGetProperty("error",out var error) &&
+                    ContextExceeded(error.GetRawText()))return new(Error:ContextError());
                 if(json.RootElement.ValueKind!=JsonValueKind.Object || !json.RootElement.TryGetProperty("choices",out var choices) ||
                     choices.ValueKind!=JsonValueKind.Array || choices.GetArrayLength()==0 || choices[0].ValueKind!=JsonValueKind.Object ||
                     !choices[0].TryGetProperty("message",out var msg) || msg.ValueKind!=JsonValueKind.Object)return new(Error:"端点未返回有效的聊天回复。");
@@ -214,14 +220,43 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
                 return !string.IsNullOrWhiteSpace(content)?new(Content:content):new(Error:"端点未返回有效的聊天回复。");
             }
         }
-        catch(OperationCanceledException){return new(Error:token.IsCancellationRequested?WikiL10n.T("请求已取消。","Request cancelled."):WikiL10n.T("连接超时，请检查端点或延长超时时间。","Connection timed out. Check the endpoint or increase timeout."));}
-        catch(HttpRequestException){return new(Error:WikiL10n.T("无法连接服务，请检查网络和端点。","Unable to connect. Check network and endpoint URL."));}
+        catch(OperationCanceledException){return new(Error:CancelledOrTimedOut(settings,token,timeout));}
+        catch(HttpRequestException){return new(Error:ConnectionError(settings));}
         catch(JsonException){return new(Error:WikiL10n.T("端点返回的 JSON 格式无效。","Endpoint returned invalid JSON."));}
         catch(FormatException){return new(Error:WikiL10n.T("请求配置格式无效。","Invalid request configuration."));}
     }
 
+    private static string ConnectionError(AiPlannerSettings settings)=>settings.IsLocal
+        ? WikiL10n.T("无法连接本机服务。请启动本地 API 服务并核对端口。","Cannot connect locally. Start the API server and check the port.")
+        : WikiL10n.T("无法连接服务，请检查网络和端点。","Unable to connect. Check network and endpoint URL.");
+
+    private static string CancelledOrTimedOut(AiPlannerSettings settings,CancellationToken caller,CancellationTokenSource deadline)
+    {
+        if(caller.IsCancellationRequested)return WikiL10n.T("请求已取消。","Request cancelled.");
+        if(!deadline.IsCancellationRequested)return WikiL10n.T("连接超时。请检查服务是否启动、地址和端口是否正确。",
+            "Connection timed out. Check the server, address and port.");
+        return WikiL10n.T($"等待模型回复超时（{settings.TimeoutSeconds} 秒）。请预加载模型、减少输出或延长超时。",
+            $"No reply within {settings.TimeoutSeconds}s. Preload the model, lower Max Tokens or increase Timeout.");
+    }
+
+    private static string ContextError()=>WikiL10n.T("模型上下文不足。请新建对话、减少历史消息或增大模型上下文。",
+        "Context limit reached. Start a new chat, send less history or load a larger context.");
+
+    private static bool ContextExceeded(string body)
+    {
+        var text=body.ToLowerInvariant();
+        return text.Contains("context_length_exceeded") || text.Contains("context_window_exceeded") ||
+            text.Contains("context overflows") || text.Contains("context overflow") ||
+            text.Contains("prompt is too long") || text.Contains("prompt too long") || text.Contains("input is too long") ||
+            text.Contains("上下文长度超") || text.Contains("超出上下文") ||
+            (text.Contains("context length") || text.Contains("context window") || text.Contains("context size") || text.Contains("n_ctx")) &&
+            (text.Contains("exceed") || text.Contains("too long") || text.Contains("greater than") || text.Contains("larger than") ||
+             text.Contains("maximum context") || text.Contains("only ") || text.Contains("does not fit"));
+    }
+
     private static string FormatHttpError(int code)=>code switch
     {
+        408 or 504=>WikiL10n.T("服务端等待超时。请检查模型负载或缩短输出。","Server timed out. Check model load or shorten the reply."),
         401=>WikiL10n.T("鉴权失败（401），请检查 API Key。","Authentication failed (401). Please check your API key."),
         402=>WikiL10n.T("余额不足（402），请检查服务商账户。","Insufficient balance (402). Please check your provider account."),
         403=>WikiL10n.T("拒绝访问（403），请检查密钥权限或地区限制。","Access forbidden (403). Check key permissions or region restrictions."),
@@ -315,10 +350,13 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
             if(!response.IsSuccessStatusCode)
             {
                 int code=(int)response.StatusCode;
+                if(code is 400 or 413 or 422 or 500 && ContextExceeded(body))return new(Error:ContextError());
                 if(toolChoice!=null && RejectsTools(code,body))return new(Unsupported:true);
                 return new(Error:FormatHttpError(code));
             }
             using var json=JsonDocument.Parse(body);
+            if(json.RootElement.ValueKind==JsonValueKind.Object && json.RootElement.TryGetProperty("error",out var error) &&
+                ContextExceeded(error.GetRawText()))return new(Error:ContextError());
             if(json.RootElement.ValueKind!=JsonValueKind.Object || !json.RootElement.TryGetProperty("content",out var contentArr) ||
                 contentArr.ValueKind!=JsonValueKind.Array)
                 return new(Error:WikiL10n.T("端点未返回有效的聊天回复。","Endpoint did not return a valid chat reply."));
@@ -350,8 +388,8 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
             if(marker>=0)return new(Error:AiToolText.Invalid,MalformedToolText:true);
             return !string.IsNullOrWhiteSpace(fullText)?new(Content:fullText):new(Error:WikiL10n.T("端点未返回有效的聊天回复。","Endpoint did not return a valid chat reply."));
         }
-        catch(OperationCanceledException){return new(Error:token.IsCancellationRequested?WikiL10n.T("请求已取消。","Request cancelled."):WikiL10n.T("连接超时，请检查端点或延长超时时间。","Connection timed out. Check the endpoint or increase timeout."));}
-        catch(HttpRequestException){return new(Error:WikiL10n.T("无法连接服务，请检查网络和端点。","Unable to connect. Check network and endpoint URL."));}
+        catch(OperationCanceledException){return new(Error:CancelledOrTimedOut(settings,token,timeout));}
+        catch(HttpRequestException){return new(Error:ConnectionError(settings));}
         catch(JsonException){return new(Error:WikiL10n.T("端点返回的 JSON 格式无效。","Endpoint returned invalid JSON."));}
         catch(FormatException){return new(Error:WikiL10n.T("请求配置格式无效。","Invalid request configuration."));}
     }
