@@ -504,11 +504,15 @@ public sealed partial class PlannerService : IPlannerService
         {
             var parent=tree[index];
             if(parent.Depth>=maxDepth)continue;
-            foreach(var (id,needed) in GoalEntities.Materials(parent.Item,parent.Node.Count))
+            if(parent.Node.MaterialRequirement is {} req &&
+               RecipeRoute.Find(parent.Parent?.Item.RuntimeData?.Item,req.RecipeKey) is {} upstream &&
+               (uint)req.Slot<(uint)upstream.Ingredients.Count && upstream.Ingredients[req.Slot].Alternatives.Count>0)continue;
+            foreach(var (id,needed,source,ingredient) in RecipeRoute.Materials(parent.Item,parent.Node.Count,null,automaticBranch:parent.Depth>0))
             {
                 if(parent.Contains(id))continue;
                 var child=GoalEntities.Item(repo,id);
-                tree.Add(new(ItemNode(child,id,needed),child,parent.Depth+1,parent));
+                var sub=ItemNode(child,id,needed) with {MaterialRequirement=source,Note=RecipeRoute.MaterialNote(repo,ingredient)};
+                tree.Add(new(sub,child,parent.Depth+1,parent));
                 if(tree.Count>=maxNodes)break;
             }
         }
@@ -606,7 +610,7 @@ public sealed partial class PlannerService : IPlannerService
         if(entry?.RuntimeData?.Item is not {CraftedFrom.Count:>0} itemInfo)
             return (false,0,WikiL10n.T($"「{root.Title}」没有可展开的合成配方。",$"\"{root.Title}\" has no crafting recipe to expand."));
 
-        var selected=root.SelectedRecipe==null?itemInfo.CraftedFrom[0]:RecipeRoute.Find(itemInfo,root.SelectedRecipe);
+        var selected=root.SelectedRecipe==null?RecipeRoute.Default(itemInfo):RecipeRoute.Find(itemInfo,root.SelectedRecipe);
         if(selected==null)return (false,0,WikiL10n.T("所选配方已失效，请重新选择。","Selected recipe unavailable. Select a new recipe."));
         if(maxDepth<1 || maxNodes<1)return (false,0,WikiL10n.T("已达到展开上限。","Expansion limit reached."));
         var bill=BuildBill(repo,entry,selected,Math.Max(1,root.Count),build);

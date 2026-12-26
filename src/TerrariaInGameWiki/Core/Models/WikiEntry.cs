@@ -70,6 +70,7 @@ public record SearchHit(string EntryId, string Title, string EnglishTitle, WikiE
 {
     internal int TileVariants {get;init;}
     internal bool Expanded {get;init;}
+    internal bool Suggested {get;init;}
     public string? DescriptionMatch {get;init;}
     public char InitialLetter { get; init; } = '#';
 }

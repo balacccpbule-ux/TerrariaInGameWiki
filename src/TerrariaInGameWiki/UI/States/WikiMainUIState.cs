@@ -123,8 +123,8 @@ internal sealed partial class WikiMainUIState : UIState
     private const float FooterHeight = 26f;
     private const float SearchListTop = 200f;
     private const float SplitterWidth = 8f;
-    private const float MinWindowWidth = 860f;
-    private const float MinWindowHeight = 500f;
+    private static float MinWindowWidth => Math.Min(860f, Math.Max(1f, Main.screenWidth - 16f));
+    private static float MinWindowHeight => Math.Min(500f, Math.Max(1f, Main.screenHeight - 16f));
 
     public bool IsSearchFocused =>
         termAliases?.Focused==true || termName?.Focused==true || chatPage?.Focused==true || quickAiPage?.Focused==true || configPage?.Focused==true || searchInput?.Focused == true ||
@@ -244,8 +244,9 @@ internal sealed partial class WikiMainUIState : UIState
 
         backButton = new VanillaIconButton("←", WikiUi.T("后退", "Back"), () =>
         {
-            if (facade?.History.GoBack() is null)
-                return;
+            if (facade?.History.CanGoBack != true)return;
+            if (facade.History.GoBack() is null && facade.History.CurrentEntryId is null)
+                ShowWelcomeScreen();
             SwitchTab(MainTab.Wiki);
             SoundEngine.PlaySound(SoundID.MenuTick);
             UpdateNavButtons();
@@ -258,8 +259,9 @@ internal sealed partial class WikiMainUIState : UIState
 
         forwardButton = new VanillaIconButton("→", WikiUi.T("前进", "Forward"), () =>
         {
-            if (facade?.History.GoForward() is null)
-                return;
+            if (facade?.History.CanGoForward != true)return;
+            if (facade.History.GoForward() is null && facade.History.CurrentEntryId is null)
+                ShowWelcomeScreen();
             SwitchTab(MainTab.Wiki);
             SoundEngine.PlaySound(SoundID.MenuTick);
             UpdateNavButtons();
@@ -323,6 +325,7 @@ internal sealed partial class WikiMainUIState : UIState
         closeButton.Width.Set(28f, 0f);
         closeButton.Height.Set(28f, 0f);
         windowRoot.Append(closeButton);
+        LayoutTabs();
 
         // Wiki tab container
         wikiContainer = new UIElement();
@@ -460,7 +463,6 @@ internal sealed partial class WikiMainUIState : UIState
             tabButtons.Add(btn);
             windowRoot.Append(btn);
         }
-        LayoutTabs();
         UpdateTabHighlights();
     }
 
@@ -524,20 +526,41 @@ internal sealed partial class WikiMainUIState : UIState
 
     private void LayoutTabs()
     {
-        // Reserve space for both AI tabs, their cooldown and the right-side tools.
-        bool wide=panelWidth>=1010;
-        float left=126;
-        foreach(var btn in tabButtons)
+        // Reserve both label states so bookmarking or maximizing cannot push
+        // another button under the cursor. Ignore the hidden AI tabs entirely.
+        static float Width(string text,float min)=>Math.Max(min,MathF.Ceiling(VanillaWikiTheme.MeasureText(text,.69f).X)+9);
+        float home=Width(homeButton.Label,44);
+        homeButton.Width.Set(home,0);
+        backButton.Left.Set(home+14,0);
+        forwardButton.Left.Set(home+46,0);
+        float left=home+82,right=panelWidth-8;
+        void Align(VanillaIconButton button,float width)
         {
-            float w=((MainTab)btn.Tag!) switch
-            {
-                MainTab.Planner=>66,
-                MainTab.Ai when btn.Disabled=>112,
-                MainTab.Progression=>82,
-                _=>74
-            };
+            right-=width;
+            button.Width.Set(width,0);
+            button.Left.Set(right,0);
+            right-=4;
+        }
+        Align(closeButton,28);
+        Align(maximizeButton,Width(WikiUi.T("还原","Restore"),Width(WikiUi.T("全屏","Max"),44)));
+        Align(bookmarkButton,Width(WikiUi.T("★已藏","★Saved"),Width(WikiUi.T("☆收藏","☆Save"),64)));
+        Align(aiButton,Width(aiButton.Label,52));
+
+        var shown=tabButtons.Where(t=>t.Parent!=null).ToArray();
+        if(shown.Length==0)return;
+        float WidthFor(VanillaPillButton btn)=>Width(btn.Label,(MainTab)btn.Tag! switch
+        {
+            MainTab.Planner=>66,MainTab.Ai when btn.Disabled=>112,
+            MainTab.Progression=>82,_=>74
+        });
+        float available=right-left-5*shown.Length-28; // leave a grip beside the last tab
+        float plain=shown.Sum(WidthFor);
+        bool wide=panelWidth>=1010 && available>=plain+24*shown.Length;
+        float ratio=Math.Clamp(available/Math.Max(1f,plain+(wide?26:0)*shown.Length),.2f,1f);
+        foreach(var btn in shown)
+        {
+            float w=(WidthFor(btn)+(wide?26:0))*ratio;
             btn.ShowNavIcon=wide;
-            if(wide)w+=26;
             btn.Left.Set(left,0);
             btn.Width.Set(w,0);
             left+=w+5;
@@ -597,7 +620,9 @@ internal sealed partial class WikiMainUIState : UIState
 
     public void BindFacade(WikiFacade wikiFacade)
     {
+        if(facade!=null)facade.Todos.Changed-=RefreshEntryPins;
         facade = wikiFacade;
+        facade.Todos.Changed+=RefreshEntryPins;
         totalEntryCount = 0;
         offlineEntryCount = 0;
         foreach (WikiEntry e in facade.Repository.GetAllSummaries())
@@ -621,6 +646,7 @@ internal sealed partial class WikiMainUIState : UIState
 
     public void UnbindFacade()
     {
+        if(facade!=null)facade.Todos.Changed-=RefreshEntryPins;
         CancelPendingEnrich();
         todoView?.Unbind();
         plannerView?.Unbind();
@@ -800,6 +826,7 @@ internal sealed partial class WikiMainUIState : UIState
 
     public void ShowWelcomeScreen()
     {
+        facade?.Pages.VisitHome();
         LeaveGuide();
         CancelPendingEnrich();
         currentEntry = null;
@@ -1057,6 +1084,7 @@ internal sealed partial class WikiMainUIState : UIState
         backButton.Enabled = facade?.History.CanGoBack == true;
         forwardButton.Enabled = facade?.History.CanGoForward == true;
         bool bookmarked = facade is not null && currentEntry is not null && facade.History.IsBookmarked(currentEntry.Id);
+        bookmarkButton.Enabled = currentEntry is not null;
         bookmarkButton.Label = bookmarked ? WikiUi.T("★已藏","★Saved") : WikiUi.T("☆收藏","☆Save");
         bookmarkButton.HighlightGold = bookmarked;
     }
@@ -1138,9 +1166,26 @@ internal sealed partial class WikiMainUIState : UIState
         }
         if (rows.Count == 0)
         {
-            var empty = new InlineFlowElement([new TextInline(results.EmptyHint, HexColor: "#A4B3D6")], NavigateTo, 0.78f);
+            bool canReset=pickerQuery==null && (filterMode!=FilterMode.All ||
+                (selectedSourceMod!=null && !results.IsModQuery));
+            string hint=canReset?WikiUi.T("当前筛选下没有结果。","No matches with these filters."):results.EmptyHint;
+            var empty = new InlineFlowElement([new TextInline(hint, HexColor: "#A4B3D6")], NavigateTo, 0.78f);
             empty.Reflow(SidebarWidth - 46f);
             rows.Add(empty);
+            if(canReset)
+            {
+                var reset=new VanillaIconButton(WikiUi.T("清除筛选","Clear filters"),
+                    WikiUi.T("保留搜索文字，重新查找","Keep your search and try again"),()=>{
+                        filterMode=FilterMode.All;
+                        if(!results.IsModQuery)selectedSourceMod=null;
+                        UpdateFilterChipHighlights();
+                        RefreshSearchResults();
+                        searchInput.Focus();
+                    });
+                reset.Width.Set(-4f,1f);
+                reset.Height.Set(30f,0);
+                rows.Add(reset);
+            }
         }
         searchList.AddRange(rows);
         searchList.Recalculate();
@@ -1290,6 +1335,7 @@ internal sealed partial class WikiMainUIState : UIState
             onTrackRecipe: () => AddCurrentEntryToTodo(capturedEntry, expandRecipe: true),
             onGenerateTree: () => GenerateCurrentEntryPlanTree(capturedEntry));
         detailList.Add(headerCard);
+        RefreshEntryPins();
         AddModTools(capturedEntry);
 
         if(local!=null)
@@ -1381,10 +1427,21 @@ internal sealed partial class WikiMainUIState : UIState
         trailSidebar.BeginFreePlaceChild(picked, currentEntry);
     }
 
+    private void RefreshEntryPins()
+    {
+        if(currentEntry!=null && facade!=null && detailList?.OfType<EntryHeaderCard>().FirstOrDefault() is {} header)
+            header.SetPins(facade.HasEntryPin(currentEntry,false),facade.HasEntryPin(currentEntry,true));
+    }
+
     private void AddCurrentEntryToTodo(WikiEntry entry, bool expandRecipe)
     {
         if (facade is null)
             return;
+        if(facade.HasEntryPin(entry,expandRecipe))
+        {
+            statusHint=WikiUi.Format("已在追踪「{0}」，可前往待办查看。","Already tracking {0}. See Todo for progress.",entry.Title);
+            return;
+        }
 
         if (entry.RuntimeData?.Item is ItemRuntimeInfo item)
             facade.Todos.AddItemTask(item.ItemId, 1, expandRecipeIngredients: expandRecipe, pinToHud: true);
@@ -1404,7 +1461,7 @@ internal sealed partial class WikiMainUIState : UIState
         if (facade is null || entry.RuntimeData?.Item is not ItemRuntimeInfo item)
             return;
 
-        if(item.CraftedFrom.FirstOrDefault() is {} route)
+        if(RecipeRoute.Default(item) is {} route)
         {
             Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ChooseRecipe(route,false);
             return;
@@ -1482,11 +1539,6 @@ internal sealed partial class WikiMainUIState : UIState
         }
 
         LayoutTabs();
-        // Right-aligned header controls (clean decluttered bar: 配置 | 收藏 | 全屏 | ×)
-        closeButton.Left.Set(panelWidth - 36f, 0f);
-        maximizeButton.Left.Set(panelWidth - 84f, 0f);
-        bookmarkButton.Left.Set(panelWidth - 152f, 0f);
-        aiButton.Left.Set(panelWidth - 208f, 0f);
 
         float bodyH = Math.Max(260f, panelHeight - HeaderHeight - FooterHeight - 4f);
         wikiContainer.Width.Set(panelWidth, 0f);
@@ -1577,17 +1629,19 @@ internal sealed partial class WikiMainUIState : UIState
             aiTab.Disabled=wait>0;
             quickAiPage.SetModeToggleLabel(wait>0?aiTab.Label:"⇄ "+fullLabel,wait>0);
             LayoutTabs();
-            aiTab.Recalculate();
-            quickTab.Recalculate();
+            foreach(var tab in tabButtons)tab.Recalculate();
         }
         if(AdventureChat.Settings.AiEnabled && aiTab.Parent==null)
         {
             windowRoot.Append(aiTab);windowRoot.Append(quickTab);
-            aiTab.Recalculate();quickTab.Recalculate();
+            LayoutTabs();
+            foreach(var tab in tabButtons)tab.Recalculate();
         }
         else if(!AdventureChat.Settings.AiEnabled && aiTab.Parent!=null)
         {
             aiTab.Remove();quickTab.Remove();
+            LayoutTabs();
+            foreach(var tab in tabButtons)tab.Recalculate();
             if(ShowsChat || ShowsQuickAi)SwitchTab(MainTab.Wiki);
         }
 
@@ -1636,7 +1690,8 @@ internal sealed partial class WikiMainUIState : UIState
             prevKeyDown = false;
         }
 
-        if(isMaximized && (panelWidth!=Main.screenWidth || panelHeight!=Main.screenHeight))
+        if(isMaximized ? panelWidth!=Main.screenWidth || panelHeight!=Main.screenHeight :
+           windowRoot.Left.Pixels+panelWidth>Main.screenWidth-7f || windowRoot.Top.Pixels+panelHeight>Main.screenHeight-7f)
             ApplyWindowGeometry(false);
         Rectangle winRect = windowRoot.GetDimensions().ToRectangle();
         Point mouse = Main.MouseScreen.ToPoint();
@@ -1655,7 +1710,7 @@ internal sealed partial class WikiMainUIState : UIState
             PlayerInput.LockVanillaMouseScroll("TerrariaInGameWiki");
         }
 
-        Rectangle dragBar = new(winRect.X + 515, winRect.Y + 4, Math.Max(0, winRect.Width - 730), (int)HeaderHeight - 6);
+        Rectangle dragBar = new(winRect.X+8,winRect.Y+4,Math.Max(0,winRect.Width-16),(int)HeaderHeight-6);
 
         if (leftPressed && !anyInteraction)
         {
@@ -1732,13 +1787,13 @@ internal sealed partial class WikiMainUIState : UIState
             float bottom = resizeStartRect.Bottom;
 
             if ((activeResizeEdge & ResizeEdge.Left) != 0)
-                left = Math.Clamp(resizeStartRect.Left + delta.X, 8f, right - MinWindowWidth);
+                left = Math.Clamp(resizeStartRect.Left + delta.X, 8f, Math.Max(8f,right - MinWindowWidth));
             if ((activeResizeEdge & ResizeEdge.Right) != 0)
-                right = Math.Clamp(resizeStartRect.Right + delta.X, left + MinWindowWidth, Main.screenWidth - 8f);
+                right = Math.Clamp(resizeStartRect.Right + delta.X, Math.Min(Main.screenWidth-8f,left + MinWindowWidth), Main.screenWidth - 8f);
             if ((activeResizeEdge & ResizeEdge.Top) != 0)
-                top = Math.Clamp(resizeStartRect.Top + delta.Y, 8f, bottom - MinWindowHeight);
+                top = Math.Clamp(resizeStartRect.Top + delta.Y, 8f, Math.Max(8f,bottom - MinWindowHeight));
             if ((activeResizeEdge & ResizeEdge.Bottom) != 0)
-                bottom = Math.Clamp(resizeStartRect.Bottom + delta.Y, top + MinWindowHeight, Main.screenHeight - 8f);
+                bottom = Math.Clamp(resizeStartRect.Bottom + delta.Y, Math.Min(Main.screenHeight-8f,top + MinWindowHeight), Main.screenHeight - 8f);
 
             windowRoot.Left.Set(left, 0f);
             windowRoot.Top.Set(top, 0f);
@@ -1841,6 +1896,17 @@ internal sealed partial class WikiMainUIState : UIState
         private readonly VanillaIconButton? recipeTodoBtn;
         private readonly VanillaIconButton? planTreeBtn;
         private readonly bool hasIcon;
+
+        public void SetPins(bool pinned,bool tracked)
+        {
+            todoBtn.HighlightGold=pinned;
+            todoBtn.Label=pinned?WikiUi.T("已添加","Added"):WikiUi.T("+待办","+ Task");
+            todoBtn.Tooltip=pinned?WikiUi.T("已在待办中","Already in Todo"):WikiUi.T("将当前词条加入待办","Add this entry to the task list");
+            if(recipeTodoBtn==null)return;
+            recipeTodoBtn.HighlightGold=tracked;
+            recipeTodoBtn.Label=tracked?WikiUi.T("已追踪","Tracked"):WikiUi.T("+追踪配方","+ Recipe");
+            recipeTodoBtn.Tooltip=tracked?WikiUi.T("在待办中查看材料进度","See material progress in Todo"):WikiUi.T("将该物品及所需原料一键拆分为待办子任务","Track this item and its ingredients");
+        }
 
         public EntryHeaderCard(WikiEntry entry, Action onAddTodo, Action onTrackRecipe, Action onGenerateTree)
         {
@@ -2078,6 +2144,7 @@ internal sealed partial class WikiMainUIState : UIState
                 : $"{hit.EnglishTitle} · {VanillaWikiTheme.GetKindLabel(hit.Kind)}";
             if(hit.Kind==WikiEntryKind.Tile && hit.TileVariants==0 && string.IsNullOrWhiteSpace(hit.EnglishTitle))
                 sub+=" · "+global::TerrariaInGameWiki.UI.GuideText.ModName(hit.SourceMod);
+            if(hit.Suggested)sub=WikiUi.T("相近名称","Similar")+" · "+sub;
             if (hasOfflineGuide)
                 sub = "★ " + sub;
             VanillaWikiTheme.DrawBorderedText(spriteBatch, VanillaWikiTheme.FitSearchText(sub, maxTextW, 0.68f), new Vector2(textX, rect.Y + 24), VanillaWikiTheme.TextMuted, 0.68f);

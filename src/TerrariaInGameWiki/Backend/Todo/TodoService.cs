@@ -64,6 +64,35 @@ public sealed class TodoService : ITodoService
     internal string[] ChatSummary()=>tasks.Value.Where(t=>!t.IsCompleted).OrderBy(t=>t.SortOrder).Take(8).Select(t=>t.Title).ToArray();
     public IReadOnlyList<TodoTask> GetTasks()=>tasks.Value.OrderBy(t=>t.SortOrder).Select(Snapshot).ToArray();
     public IReadOnlyList<TodoTask> GetPinnedTasks()=>tasks.Value.Where(t=>t.PinnedToHud).OrderBy(t=>t.SortOrder).Select(Snapshot).ToArray();
+    // Quick pins are idempotent. Explicit task creation, route selection and
+    // quantities on the planner remain independent operations.
+    internal bool HasEntryPin(WikiEntry entry,bool ingredients) => tasks.Value.Any(t=>
+        t.PinnedToHud && !t.IsCompleted && t.RequiredCount==1 && t.SelectedRecipe==null &&
+        t.LinkTarget?.EntryId==entry.Id && (t.SubTasks.Count!=0)==ingredients &&
+        (entry.RuntimeData switch {
+            {Item:not null} => t.Kind==TodoTaskKind.CraftItem,
+            {Npc:not null} => t.Kind==TodoTaskKind.DefeatBoss,
+            _ => t.Kind==TodoTaskKind.VisitPage
+        }));
+    internal bool TrackRecommendation(int itemId,WikiRecipe? recipe)
+    {
+        if(recipe!=null && recipe.ResultId!=itemId)throw new ArgumentException(nameof(recipe));
+        var entry=GoalEntities.Item(repo,itemId);
+        if(recipe==null)
+        {
+            if(HasEntryPin(entry,false))return false;
+            AddItemTask(itemId);
+        }
+        else
+        {
+            string key=RecipeRoute.Key(recipe);
+            if(tasks.Value.Any(t=>t.PinnedToHud && !t.IsCompleted && t.RequiredCount==1 &&
+                t.Kind==TodoTaskKind.CraftItem && t.LinkTarget?.EntryId==entry.Id && t.SelectedRecipe==key))
+                return false;
+            AddSelectedRecipeTask(itemId,key);
+        }
+        return true;
+    }
     private void Save(List<TodoTask> next)
     {
         tasks.Commit(next);
@@ -110,8 +139,14 @@ public sealed class TodoService : ITodoService
             AddChildren(0,null);
         }
         else if(expandRecipeIngredients)
-            foreach(var (id,needed) in GoalEntities.Materials(item,count))
-                task.SubTasks.Add(ItemSub(GoalEntities.Item(repo,id),id,needed));
+            foreach(var (id,needed,source,ingredient) in RecipeRoute.Materials(item,count,null))
+            {
+                var sub=ItemSub(GoalEntities.Item(repo,id),id,needed);
+                task.SubTasks.Add(sub with {
+                    MaterialRequirement=source,Note=RecipeRoute.MaterialNote(repo,ingredient),
+                    Title=ingredient is {Alternatives.Count:>0}?sub.Title+WikiUi.T("（可替代）"," or similar"):sub.Title
+                });
+            }
         return task;
     }
     private static TodoSubTask ItemSub(WikiEntry item,int id,int count)=>new() { Title=item.Title,
@@ -384,8 +419,9 @@ public sealed class TodoService : ITodoService
                 return step==null?new(0,goal.RequiredCount,false,false){RecipeUnavailable=true}:
                     new(step.Owned,step.Needed,step.Owned>=step.Needed,false){Coverage=KnownMaterialCounts.Scope(stock)};
             }
-            int? credit = RecipeRoute.Credit(repo, requirement, stock);
-            return new(credit ?? 0, goal.RequiredCount, credit >= goal.RequiredCount, false) { RecipeUnavailable = !credit.HasValue,Coverage=KnownMaterialCounts.Scope(stock) };
+            int? credit=RecipeRoute.Credit(repo,requirement,stock,out int? outstanding);
+            int needed=outstanding??goal.RequiredCount;
+            return new(credit ?? 0, needed, credit >= needed, false) { RecipeUnavailable = !credit.HasValue,Coverage=KnownMaterialCounts.Scope(stock) };
         }
         if (goal.SelectedRecipe is { } key)
         {
@@ -394,10 +430,27 @@ public sealed class TodoService : ITodoService
             int count = item == null ? 0 : stock.GetValueOrDefault(item.ItemId);
             return new(count,goal.RequiredCount,count>=goal.RequiredCount,false){RecipeUnavailable=RecipeRoute.Find(item,key)==null,Coverage=KnownMaterialCounts.Scope(stock)};
         }
-        int owned=inventory.GetOwnedCount(goal.TargetItemId,goal.TargetModItemFullName);
         bool defeated=goal.TargetNpcId is int id && goal.Icon?.ModFullName is null && progression.CaptureCurrentProgress().Defeated(id);
-        bool itemGoal=goal.TargetItemId is >0 || !string.IsNullOrWhiteSpace(goal.TargetModItemFullName);
-        return new(owned,goal.RequiredCount,defeated || itemGoal && owned>=goal.RequiredCount,defeated);
+        if(goal.TargetItemId is not >0 && string.IsNullOrWhiteSpace(goal.TargetModItemFullName))
+            return new(0,goal.RequiredCount,defeated,defeated);
+        // Plain ingredients and old saves have no RecipeRequirement. Count the
+        // same snapshot as the board, including its partial-coverage marker.
+        // A normal top-level task, unlike its ingredient list, tracks what
+        // the player carries. Do not complete a gear goal with an item at home.
+        if(goal is TodoSubTask {Kind:TodoTaskKind.GatherItem} &&
+           inventory.ResolveItemId(goal.TargetItemId,goal.TargetModItemFullName) is int type && type>0)
+        {
+            var stock=RouteInventory();
+            int owned=stock.GetValueOrDefault(type);
+            var source=stock is KnownMaterialCounts {Breakdown:{} work} && work.Items.ContainsKey(type)?work:null;
+            return new(owned,goal.RequiredCount,defeated || owned>=goal.RequiredCount,defeated)
+            {
+                Coverage=KnownMaterialCounts.Scope(stock),
+                Source=source,SourceItem=source==null?0:type
+            };
+        }
+        int personal=inventory.GetOwnedCount(goal.TargetItemId,goal.TargetModItemFullName);
+        return new(personal,goal.RequiredCount,defeated || personal>=goal.RequiredCount,defeated);
     }
     public TodoHudLayout LoadHudLayout()
     {

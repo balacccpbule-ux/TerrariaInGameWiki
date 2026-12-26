@@ -70,6 +70,12 @@ internal sealed class AgentEnvironment
     internal JsonElement Capture(string domain)=>domain switch {
         "planner"=>AgentJson.Of(Planner.Snapshot()),"todos"=>AgentJson.Of(Todos.GetTasks()),"bookmarks"=>AgentJson.Of(History.GetBookmarks()),
         "trail"=>AgentJson.Of(GetTrail()),"page"=>AgentJson.Of(GetPage()),_=>throw new ArgumentException("未知领域。")};
+    internal static string DisplayLabel(string domain)=>domain switch
+    {
+        "planner"=>WikiUi.T("规划板","Planner"),"todos"=>WikiUi.T("待办","Todo"),
+        "bookmarks"=>WikiUi.T("收藏","Favorites"),"trail"=>WikiUi.T("探索树","Exploration tree"),
+        "page"=>WikiUi.T("页面","Page"),_=>WikiUi.T("会话","Conversation")
+    };
     internal static string Label(string domain)=>domain switch {"planner"=>"规划板","todos"=>"待办","bookmarks"=>"收藏","trail"=>"探索树","page"=>"页面",_=>"会话"};
     internal void Apply(string domain,JsonElement data)
     {

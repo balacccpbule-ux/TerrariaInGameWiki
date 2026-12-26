@@ -56,7 +56,7 @@ internal sealed class QuickSearchUIState : UIState
     {
         if(activeEntry==null || !back.TryPop(out var prior))return false;
         if(prior.Entry!=null){ShowEntryMode(prior.Entry);detailScrollbar.ViewPosition=prior.Scroll;}
-        else if(prior.Chat)OpenAi();else ShowSearchMode(false);
+        else if(prior.Chat)OpenAi();else ShowSearchMode();
         return true;
     }
     private bool draggingWindow;
@@ -73,11 +73,19 @@ internal sealed class QuickSearchUIState : UIState
     private QuickButton toggleAi=null!;
     internal string? PreviewId=>activeEntry?.Id;
     internal bool ShowsAi {get;private set;}
+    private bool hasPortableChat;
+    private void EndPortableChat()
+    {
+        if(hasPortableChat)chat.ResetPortable();
+        hasPortableChat=false;
+    }
     public void OpenAi()
     {
         back.Clear();
         if(!AdventureChat.Settings.AiEnabled)return;
-        chat.ResetPortable();searchInput.Blur();CancelEnrich();activeEntry=null;ShowsAi=true;interactiveZones.Clear();
+        // Inspecting a link and returning is still the same temporary session.
+        if(!hasPortableChat){chat.ResetPortable();hasPortableChat=true;}
+        searchInput.Blur();CancelEnrich();activeEntry=null;ShowsAi=true;interactiveZones.Clear();
         rootBox.RemoveAllChildren();rootBox.Append(chat);rootBox.Append(toggleAi);rootBox.Append(closeBtn);ApplyGeometry();
     }
     private void SyncAiButton()
@@ -139,7 +147,7 @@ internal sealed class QuickSearchUIState : UIState
         openFullBtn.Width.Set(84f, 0f);
         openFullBtn.Height.Set(24f, 0f);
 
-        closeBtn = new QuickButton("×", () => {if(!BackFromEntry())OnCloseRequested?.Invoke();});
+        closeBtn = new QuickButton("×", () => OnCloseRequested?.Invoke());
         closeBtn.Top.Set(4f, 0f);
         closeBtn.Width.Set(24f, 0f);
         closeBtn.Height.Set(24f, 0f);
@@ -157,7 +165,7 @@ internal sealed class QuickSearchUIState : UIState
         chat=new AdventureChatView(AiChatMode.MinimalL,NavigateWithinMinimal,()=>{},()=>"",()=>"");
         toggleAi=new QuickButton(WikiUi.T("速查 / 快速 AI", "Search / AI"),()=>{if(ShowsAi)ShowSearchMode();else OpenAi();});
         toggleAi.Top.Set(4,0);toggleAi.Width.Set(88,0);toggleAi.Height.Set(24,0);
-        ShowSearchMode(false);
+        ShowSearchMode();
     }
 
     public void BindFacade(WikiFacade wikiFacade)
@@ -171,7 +179,7 @@ internal sealed class QuickSearchUIState : UIState
         back.Clear();RestorePosition();
         todoScrollOffset = 0;
         // Leave the hotkey available until the player clicks the input.
-        ShowSearchMode(focus:false);
+        ShowSearchMode();
         searchInput.SetText("", notify: false);
         RefreshHits();
     }
@@ -189,7 +197,7 @@ internal sealed class QuickSearchUIState : UIState
     public void OnClosed()
     {
         CancelEnrich();
-        if(ShowsAi){chat?.ResetPortable();ShowsAi=false;}
+        EndPortableChat();ShowsAi=false;back.Clear();
         searchInput?.Blur();chat?.Blur();
         draggingWindow = false;
         activeEntry = null;
@@ -219,9 +227,8 @@ internal sealed class QuickSearchUIState : UIState
         while (pendingEnrich.TryDequeue(out _)) { }
     }
 
-    private void ShowSearchMode(bool focus=true)
+    private void ShowSearchMode()
     {
-        if(ShowsAi)chat.ResetPortable();
         ShowsAi=false;chat.Blur();interactiveZones.Clear();
         CancelEnrich();
         activeEntry = null;
@@ -231,13 +238,11 @@ internal sealed class QuickSearchUIState : UIState
         rootBox.Append(manageTodoBtn);SyncAiButton();
         rootBox.Append(closeBtn);
         ApplyGeometry();
-        if(focus)searchInput.Focus();
-        else searchInput.Blur();
+        searchInput.Blur();
     }
 
     private void ShowEntryMode(WikiEntry entry)
     {
-        if(ShowsAi)chat.ResetPortable();
         CancelEnrich();
         ShowsAi=false;chat.Blur();interactiveZones.Clear();activeEntry = entry;
         expandedArticle=null;
@@ -487,7 +492,12 @@ internal sealed class QuickSearchUIState : UIState
             }
         }
 
-        if(ShowsAi && !AdventureChat.Settings.AiEnabled)ShowSearchMode(focus:false);
+        if(hasPortableChat && !AdventureChat.Settings.AiEnabled)
+        {
+            EndPortableChat();
+            if(ShowsAi)ShowSearchMode();
+            back.Clear();
+        }
         SyncAiButton();base.Update(gameTime);
 
         Rectangle box = rootBox.GetDimensions().ToRectangle();
@@ -638,6 +648,7 @@ internal sealed class QuickSearchUIState : UIState
                 title=placed.Title;
             string tag = hit is {TileVariants:>0}?WikiMainUIState.TileCaption(hit):hit != null ? VanillaWikiTheme.GetKindLabel(hit.Kind)
                 : WikiUi.T($"{mod!.Count} 条", $"{mod!.Count} entries");
+            if(hit?.Suggested==true)tag=WikiUi.T("相近名称","Similar");
             Rectangle row = new(box.X + 12, y, box.Width - 24, 34);
             int index = i;
             interactiveZones.Add((row, () =>

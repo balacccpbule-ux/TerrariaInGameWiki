@@ -142,7 +142,7 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
     {
         string[] secrets;
         try{settings=ForRequest(settings,out secrets);}
-        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException){return new(Error:"无法读取本地 AI 配置。");}
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException){return new(Error:WikiL10n.T("无法读取本地 AI 配置。","Cannot read local AI settings."));}
         string? invalid=Validate(settings,out var endpoint);if(invalid!=null)return new(Error:invalid);
         if(AiProviderImporter.IsAnthropic(settings))
             return await ExchangeAnthropic(settings,endpoint!,messages,probe,token,budget,toolChoice,secrets).ConfigureAwait(false);
@@ -184,13 +184,13 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
                     ContextExceeded(error.GetRawText()))return new(Error:ContextError());
                 if(json.RootElement.ValueKind!=JsonValueKind.Object || !json.RootElement.TryGetProperty("choices",out var choices) ||
                     choices.ValueKind!=JsonValueKind.Array || choices.GetArrayLength()==0 || choices[0].ValueKind!=JsonValueKind.Object ||
-                    !choices[0].TryGetProperty("message",out var msg) || msg.ValueKind!=JsonValueKind.Object)return new(Error:"端点未返回有效的聊天回复。");
+                    !choices[0].TryGetProperty("message",out var msg) || msg.ValueKind!=JsonValueKind.Object)return new(Error:WikiL10n.T("端点未返回有效的聊天回复。","No usable reply. Check the model and try again."));
                 if(probe)return new(Content:"OK");
                 string? content=msg.TryGetProperty("content",out var c) && c.ValueKind==JsonValueKind.String?Redact(c.GetString()!,secrets):null;
                 if(webLookup)
                 {
                     bool used=msg.TryGetProperty("server_tool_calls",out var callsUsed) && callsUsed.ValueKind==JsonValueKind.Array && callsUsed.GetArrayLength()>0;
-                    if(!used)return new(Error:"服务商未返回联网检索证据。");
+                    if(!used)return new(Error:WikiL10n.T("服务商未返回联网检索证据。","The provider returned no web search evidence."));
                     var urls=new List<string>();
                     if(msg.TryGetProperty("annotations",out var annotations) && annotations.ValueKind==JsonValueKind.Array)
                         foreach(var a in annotations.EnumerateArray())
@@ -201,7 +201,7 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
                 int marker=AiToolText.Find(content);
                 if(toolChoice!=null && msg.TryGetProperty("tool_calls",out var tc) && tc.ValueKind==JsonValueKind.Array && tc.GetArrayLength()>0)
                 {
-                    if(tc.GetArrayLength()>24)return new(Error:"单轮工具调用超过上限，本轮未提交。");
+                    if(tc.GetArrayLength()>24)return new(Error:WikiL10n.T("单轮工具调用超过上限，本轮未提交。","Too many tool calls. No changes were applied."));
                     var calls=new List<ToolCall>();var ids=new HashSet<string>();
                     foreach(var item in tc.EnumerateArray())
                     {
@@ -209,7 +209,7 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
                             !item.TryGetProperty("id",out var id) || id.ValueKind!=JsonValueKind.String || id.GetString() is not {Length:>0 and <=200} callId ||
                             !ids.Add(callId) || !fn.TryGetProperty("name",out var n) || n.ValueKind!=JsonValueKind.String ||
                             n.GetString() is not {Length:>0 and <=100} name || !fn.TryGetProperty("arguments",out var a) || a.ValueKind!=JsonValueKind.String ||
-                            a.GetString() is not {Length:<=65536} args)return new(Error:"工具调用格式无效，本轮未提交。");
+                            a.GetString() is not {Length:<=65536} args)return new(Error:WikiL10n.T("工具调用格式无效，本轮未提交。","Invalid tool call. No changes were applied."));
                         calls.Add(new(Redact(callId,secrets),Redact(name,secrets),Redact(args,secrets)));
                     }
                     string? continuation=msg.TryGetProperty("reasoning_content",out var extra) && extra.ValueKind==JsonValueKind.String
@@ -217,7 +217,7 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
                     return new(marker<0?content:content![..marker],Calls:calls,Continuation:continuation);
                 }
                 if(marker>=0)return new(Error:AiToolText.Invalid,MalformedToolText:true);
-                return !string.IsNullOrWhiteSpace(content)?new(Content:content):new(Error:"端点未返回有效的聊天回复。");
+                return !string.IsNullOrWhiteSpace(content)?new(Content:content):new(Error:WikiL10n.T("端点未返回有效的聊天回复。","No usable reply. Check the model and try again."));
             }
         }
         catch(OperationCanceledException){return new(Error:CancelledOrTimedOut(settings,token,timeout));}
@@ -326,7 +326,7 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
             if(systemParts.Count>0)payload["system"]=string.Join("\n\n",systemParts);
             if(toolChoice!=null)
             {
-                var specs=OfferWeb(settings)?AgentToolCatalog.All.Append(AgentToolCatalog.Web):AgentToolCatalog.All;
+                var specs=AgentToolCatalog.Offered(settings,OfferWeb(settings));
                 var anthTools=specs.Select(s=>new Dictionary<string,object?>
                 {
                     ["name"]=s.Name,

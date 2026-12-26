@@ -180,8 +180,9 @@ internal sealed partial class ProgressionAdvisorView
                 continue;
             }
             contentList.Add(new StageGoalRow(goal,()=>onNavigateToWiki(goal.TargetLink!),()=>{
-                f.TrackRecipe(route);
-                onStatusMessage($"已按推荐配方追踪：{goal.Title}");
+                bool added=f.TrackRecommendation(route.ResultId,route);
+                onStatusMessage(added?WikiUi.T("已追踪 ","Tracking ")+goal.Title:
+                    WikiUi.Format("已在追踪「{0}」，可前往待办查看。","Already tracking {0}. See Todo for progress.",goal.Title));
             },()=>{
                 Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ChooseRecipe(route,false);
             },true));

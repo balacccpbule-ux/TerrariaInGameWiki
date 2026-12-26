@@ -21,6 +21,7 @@ internal sealed class RecipeIndex
     public RecipeIndex()
     {
 
+        var ordered=new List<WikiRecipe>(Recipe.numRecipes);
         for(int i=0;i<Recipe.numRecipes;i++)
         {
             var r=Main.recipe[i];
@@ -32,13 +33,54 @@ internal sealed class RecipeIndex
                     .Where(id=>id!=it.type).Distinct().Order().ToList())).ToList();
             var recipe=new WikiRecipe(i,r.createItem.type,r.createItem.stack,ingredients,
                 r.requiredTile.Where(t=>t>=0).ToList(),r.Conditions.Select(c=>RuntimeNames.RecipeCondition(c.Description)).ToList());
-            recipe = recipe with {Owner=r.Mod?.Name??"Terraria", StableKey = RecipeRoute.Fingerprint(recipe, r.Mod?.Name ?? "Terraria",
+            // Vanilla walls and platforms can be converted back into their source
+            // blocks. These are valid manual choices, not default gathering steps.
+            bool recycle=r.Mod==null && ingredients is [{Stack:>1}] && recipe.Stack==1 &&
+                r.requiredItem.First(it=>!it.IsAir) is {} part &&
+                (part.createWall>0 || (part.createTile>=TileID.Dirt && part.createTile<TileID.Sets.Platforms.Length &&
+                    TileID.Sets.Platforms[part.createTile]));
+            recipe = recipe with {ReclaimsBuildingParts=recycle,Owner=r.Mod?.Name??"Terraria", StableKey = RecipeRoute.Fingerprint(recipe, r.Mod?.Name ?? "Terraria",
                 id => Terraria.ModLoader.ItemLoader.GetItem(id)?.FullName ?? $"Terraria/{id}",
                 id => Terraria.ModLoader.TileLoader.GetTile(id)?.FullName ?? $"Terraria/{id}",
                 r.Conditions.Select(c => c.Description.Key)) };
             StationIds.UnionWith(recipe.Stations);
             Add(Made,recipe.ResultId,recipe);
-            foreach(int input in ingredients.SelectMany(ing=>ing.Alternatives.Prepend(ing.ItemId)).Distinct())
+            ordered.Add(recipe);
+        }
+        // All directions must be present before examining modded exchanges.
+        // Keep the reverse index in the original order and preserve stable keys.
+        RecipeGroup.recipeGroups.TryGetValue(RecipeGroupID.Wood,out var timber);
+        var marked=new Dictionary<int,WikiRecipe>();
+        foreach(var (id,recipes) in Made)
+        {
+            bool raw=id<ItemID.Count || timber?.ValidItems.Contains(id)==true;
+            for(int k=0;k<recipes.Count;k++)
+            {
+                var r=recipes[k];
+                if(r.Owner=="Terraria")continue;
+                foreach(var input in r.Ingredients)
+                {
+                    if(input.Alternatives.Count!=0 || r.Ingredients.Count>1 && (r.Stack!=1 || input.Stack!=1) ||
+                       !Made.TryGetValue(input.ItemId,out var inverse) ||
+                       !ContentSamples.ItemsByType.TryGetValue(input.ItemId,out var part))continue;
+                    bool buildingPart=part.createWall>0 || (part.createTile>=TileID.Dirt &&
+                        part.createTile<TileID.Sets.Platforms.Length && TileID.Sets.Platforms[part.createTile]);
+                    if(!RecipeRoute.Reversible(r,inverse,buildingPart,raw))continue;
+                    marked[r.Index]=recipes[k]=r with {IsExchange=true};
+                    break;
+                }
+            }
+            if(recipes.Count>1 && recipes[0].Recovery && recipes.Any(r=>!r.Recovery))
+            {
+                var normalFirst=recipes.OrderBy(r=>r.Recovery).ToArray();
+                recipes.Clear();
+                recipes.AddRange(normalFirst);
+            }
+        }
+        foreach(var row in ordered)
+        {
+            var recipe=marked.GetValueOrDefault(row.Index,row);
+            foreach(int input in recipe.Ingredients.SelectMany(ing=>ing.Alternatives.Prepend(ing.ItemId)).Distinct())
                 Add(Uses,input,recipe);
         }
         foreach(var (id,item) in ContentSamples.ItemsByType)

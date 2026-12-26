@@ -47,8 +47,8 @@ public sealed partial class WikiUISystem
             var nodes=planner.FinishRecipeBuild(job);
             if(!expandingBranch && nodes.Count>0)mainState.FocusRecipePlan(nodes);
             mainState.ShowStatusMessage(expandingBranch
-                ?WikiUi.T($"已展开 {nodes.Count} 个材料节点。",$"Expanded {nodes.Count} ingredients.")
-                :WikiUi.T($"智能列树 · 共 {nodes.Count} 个节点，已备齐的材料可手动展开。",$"Smart · {nodes.Count} nodes. Open stocked branches for details."));
+                ?WikiUi.Format("已展开 {0} 个材料节点。","Expanded {0} ingredients.",nodes.Count)
+                :WikiUi.Format("智能列树 · 共 {0} 个节点，已备齐的材料可手动展开。","Smart · {0} nodes. Open stocked branches for details.",nodes.Count));
         }
         catch(Exception ex)
         {

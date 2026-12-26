@@ -23,7 +23,7 @@ internal sealed class PortableChat(AiChatMode mode)
         var old=request;request=null;old?.Cancel();
         service?.ClearPortable();service=null;Session=null;Question=null;PendingOptions=null;Status="";Revision++;
     }
-    internal bool Send(string text,string? displayText=null,AiQuestionOptions? options=null)
+    internal bool Send(string text,string? displayText=null,AiQuestionOptions? options=null,Action? onFailure=null)
     {
         if(string.IsNullOrWhiteSpace(text) || !AdventureChat.Settings.AiEnabled || AdventureChat.Facade is not {} facade)return false;
         Reset();
@@ -33,15 +33,21 @@ internal sealed class PortableChat(AiChatMode mode)
         async Task Run()
         {
             string status;
+            bool accepted=false;
             try
             {
                 var result=await ai.AskWithOptions(AdventureChat.Settings,text,mode,options,null,source.Token).ConfigureAwait(false);
+                accepted=result.Success;
                 status=result.Success?WikiUi.T("AI 已回复","AI replied"):result.ErrorMessage??WikiUi.T("请求未完成。","Request incomplete.");
             }
             catch(OperationCanceledException){status=WikiUi.T("请求已取消。","Cancelled.");}
             catch(Exception){status=WikiUi.T("本轮请求未完成，请检查 AI 配置。","Request failed. Check AI settings.");}
             AdventureChat.Post(()=>{
-                if(ReferenceEquals(request,source)){request=null;Question=null;PendingOptions=null;Status=status;Session=ai.ViewSession();Revision++;}
+                if(ReferenceEquals(request,source))
+                {
+                    request=null;Question=null;PendingOptions=null;Status=status;Session=ai.ViewSession();Revision++;
+                    if(!accepted)onFailure?.Invoke();
+                }
                 source.Dispose();
             });
         }

@@ -40,7 +40,20 @@ internal sealed class AiEntityNames
             var canonical=all.Where(e=>text.Equals(e.Title,StringComparison.OrdinalIgnoreCase) ||
                 text.Equals(e.EnglishTitle,StringComparison.OrdinalIgnoreCase)).ToArray();
             IEnumerable<WikiEntry> preferred=canonical.Length>0?canonical:all;
-            WikiEntry? ItemSense()=>Unique(canonical.Where(e=>e.Kind==WikiEntryKind.Item))??Unique(all.Where(e=>e.Kind==WikiEntryKind.Item));
+            WikiEntry? ItemSense()
+            {
+                if(all.Any(e=>e.Kind==WikiEntryKind.Item))
+                    return Unique(canonical.Where(e=>e.Kind==WikiEntryKind.Item))??Unique(all.Where(e=>e.Kind==WikiEntryKind.Item));
+                // Terraria also registers "Torches" as an alias of the placed
+                // tile. In a recipe, only use a unique corresponding item.
+                if(Unique(preferred) is not {Kind:WikiEntryKind.Tile} tile ||
+                    !text.EndsWith("s",StringComparison.OrdinalIgnoreCase) ||
+                    !(text.Equals(tile.Title+"s",StringComparison.OrdinalIgnoreCase) ||
+                      text.Equals(tile.Title+"es",StringComparison.OrdinalIgnoreCase)) ||
+                    !entries.TryGetValue(tile.Title,out var same))return null;
+                return Unique(same.Where(e=>e.Kind==WikiEntryKind.Item &&
+                    e.Title.Equals(tile.Title,StringComparison.OrdinalIgnoreCase)));
+            }
             return new(text,Unique(preferred),Unique(all.Where(e=>e.Kind is WikiEntryKind.Npc or WikiEntryKind.Boss)),
                 Unique(all.Where(e=>e.Kind==WikiEntryKind.Boss)),ItemSense(),
                 all.FirstOrDefault(e=>e.Id=="item:29" && e.EnglishTitle=="Life Crystal"),all.Any(e=>e.Kind==WikiEntryKind.Item));
@@ -58,11 +71,20 @@ internal sealed class AiEntityNames
         {
             int next=at+name.Text.Length;
             if(next>end || !text.AsSpan(at,name.Text.Length).Equals(name.Text,StringComparison.OrdinalIgnoreCase) ||
-                Word(name.Text[0]) && at>0 && Word(text[at-1]) ||
-                Word(name.Text[^1]) && next<text.Length && Word(text[next]))continue;
+                Word(name.Text[0]) && at>0 && Word(text[at-1]))continue;
+            if(Word(name.Text[^1]) && next<text.Length && Word(text[next]))
+            {
+                // A literal longer name won above. Permit regular plurals only
+                // in an item context, and never consume part of a longer word.
+                if(hint!=WikiEntryKind.Item || name.Item==null || !char.IsAsciiLetter(name.Text[^1]))continue;
+                int extra=text.AsSpan(next).StartsWith("es",StringComparison.OrdinalIgnoreCase)?2:
+                    text[next] is 'S' or 's'?1:0;
+                if(extra==0 || next+extra>end || next+extra<text.Length && Word(text[next+extra]))continue;
+                next+=extra;
+            }
             entry=healthUpgrade && name.LifeUpgrade!=null?name.LifeUpgrade:hint switch {WikiEntryKind.Npc=>name.Npc??name.Default,
                 WikiEntryKind.Boss=>name.Boss??name.Default,WikiEntryKind.Item=>name.Item??name.Default,_=>name.Default};
-            hasItem=name.HasItem;return name.Text.Length;
+            hasItem=name.HasItem || entry?.Kind==WikiEntryKind.Item;return next-at;
         }
         return 0;
     }

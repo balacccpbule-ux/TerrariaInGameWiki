@@ -56,6 +56,8 @@ internal sealed partial class PlannerCanvasView
 
     // Direct in-place canvas text editing (NO modal popup box, 100% native Chinese IME support!)
     private string? inlineEditFreeTextId;
+    private PlannerTextAnnotation? draftText;
+    private string? inlineBoardId;
     private string? inlineEditNoteNodeId;
     private string inlineBuffer = "";
     private int inlineCaret;
@@ -67,7 +69,8 @@ internal sealed partial class PlannerCanvasView
     private bool inlinePrevEnter;
 
     private readonly List<(Rectangle Rect, Action OnClick, string? Tip)> toolDockZones = [];
-    private Rectangle toolDockRect;
+    private Rectangle toolDockRect, styleDockRect;
+    private bool OverToolDock(Point mouse)=>toolDockRect.Contains(mouse) || styleDockRect.Contains(mouse);
     private bool prevV, prevP, prevE, prevT, prevF;
     private bool highlightFrontier;
     private ulong liveProgressTick = ulong.MaxValue;
@@ -198,7 +201,9 @@ internal sealed partial class PlannerCanvasView
             }
             else if (node.MaterialRequirement is { } source)
             {
-                int? credit = RecipeRoute.Credit(facade.Repository,source,inventory);
+                int? credit = RecipeRoute.Credit(facade.Repository,source,inventory,out int? outstanding);
+                req=outstanding??req;
+                if(req==0 && credit.HasValue)return new(true,true,false,false,0,0,WikiUi.T("上级已满足","Parent fulfilled"),VanillaWikiTheme.TextMuted);
                 if (!credit.HasValue) return new(true,false,false,false,0,req,WikiUi.T("所选配方已失效","Recipe unavailable"),Color.Orange);
                 owned = credit.Value;
             }
@@ -221,14 +226,14 @@ internal sealed partial class PlannerCanvasView
 
             if(enough && inventory is KnownMaterialCounts {Breakdown:{} breakdown} &&
                 breakdown.ModStock.GetValueOrDefault("MagicStorage")?.GetValueOrDefault(id)>0)
-                return new(true,true,false,false,owned,req,WikiUi.T($"含魔法存储 {owned}/{req}",$"Incl. MS {owned}/{req}"),Color.Plum);
+                return new(true,true,false,false,owned,req,WikiUi.Format("含魔法存储 {0}/{1}","Incl. MS {0}/{1}",owned,req),Color.Plum);
             if (enough)
-                return new(true, true, false, false, owned, req, req > 1 ? WikiUi.T($"✓ 已有 {owned}/{req}", $"✓ {owned}/{req}") : WikiUi.T($"✓ 已有 {owned}", $"✓ Owned {owned}"), new Color(118, 242, 156));
+                return new(true, true, false, false, owned, req, req > 1 ? WikiUi.T($"✓ 已有 {owned}/{req}", $"✓ {owned}/{req}") : WikiUi.Format("✓ 已有 {0}","✓ Owned {0}",owned), new Color(118, 242, 156));
             if (craftable)
                 return new(true, false, true, false, owned, req, WikiUi.T("✦ 目标材料齐", "✦ Craftable"), VanillaWikiTheme.AccentGold);
             var scope=KnownMaterialCounts.Scope(inventory);
             if(scope!=ChestCoverage.Complete)return new(true,false,false,false,owned,req,WikiUi.T($"已核实 {owned}/{req} · {KnownMaterialCounts.Label(scope)}",$"Verified {owned}/{req}"),Color.Khaki);
-            return new(true, false, false, false, owned, req, node.MaterialRequirement != null ? WikiUi.T($"还缺 {req-owned}（{owned}/{req}）", $"Need {req-owned} ({owned}/{req})") : WikiUi.T($"库存 {owned}/{req}", $"Stock {owned}/{req}"), VanillaWikiTheme.TextMuted,Math.Max(0,req-owned-(allocation?.FromPlanned??0)));
+            return new(true, false, false, false, owned, req, node.MaterialRequirement != null ? WikiUi.Format("还缺 {0}（{1}/{2}）","Need {0} ({1}/{2})",req-owned,owned,req) : WikiUi.Format("库存 {0}/{1}","Stock {0}/{1}",owned,req), VanillaWikiTheme.TextMuted,Math.Max(0,req-owned-(allocation?.FromPlanned??0)));
         }
 
         if (node.NpcId is int npcId && npcId > 0 && node.Icon?.ModFullName is null)
@@ -300,6 +305,7 @@ internal sealed partial class PlannerCanvasView
     {
         CommitInlineTextEdit();
         BeginInput();
+        inlineBoardId=facade?.Planner.ActiveBoardId;
         inlineEditFreeTextId = freeTextId;
         inlineEditNoteNodeId = noteNodeId;
         inlineBuffer = (initial ?? "").Replace("\\r\\n", "\n").Replace("\\n", "\n").Replace("\r\n", "\n").Replace('\r', '\n');
@@ -308,7 +314,7 @@ internal sealed partial class PlannerCanvasView
         inlineHeldKey = Keys.None;
         inlinePrevEnter = Keyboard.GetState().IsKeyDown(Keys.Enter);
 
-        onStatusMessage(WikiUi.T("原地编辑文本中（支持中文输入法 · Enter 换行 · 点击空白/Esc/Ctrl+Enter 完成）","Editing text · Enter for a new line · Click outside, Esc or Ctrl+Enter to finish"));
+        onStatusMessage(WikiUi.T("按 Enter 换行，按 Esc 或 Ctrl+Enter 保存便签。","Enter adds a line. Esc or Ctrl+Enter saves the note."));
     }
 
     private void CommitInlineTextEdit()
@@ -318,23 +324,35 @@ internal sealed partial class PlannerCanvasView
         string? noteId = inlineEditNoteNodeId;
         string finalText = inlineBuffer.TrimEnd();
 
+        var fresh=draftText;
+        var boardId=inlineBoardId;
+        draftText=null;
+        inlineBoardId=null;
         inlineEditFreeTextId = null;
         inlineEditNoteNodeId = null;
         inlineBuffer = "";
         inlineSavePending=false;base.Blur();
 
-        if (facade is null) return;
-        if (freeId is not null)
+        if (facade is null || boardId!=facade.Planner.ActiveBoardId) return;
+        bool changed=false;
+        bool remove=string.IsNullOrWhiteSpace(finalText);
+        if(fresh!=null)
         {
-            if (string.IsNullOrWhiteSpace(finalText))
-                facade.Planner.RemoveText(freeId);
-            else
-                facade.Planner.UpdateText(freeId, text: finalText);
+            // A blank draft must leave the undo and redo stacks alone.
+            if(!remove)
+            {
+                facade.Planner.AddText(finalText,fresh.X,fresh.Y,fresh.BoundNodeId,fresh.ColorHex,fresh.Scale);
+                changed=true;
+            }
         }
-        else if (noteId is not null)
-        {
-            facade.Planner.UpdateNode(noteId, note: finalText);
-        }
+        else if(freeId!=null)
+            changed=remove ? facade.Planner.RemoveText(freeId) : facade.Planner.UpdateText(freeId,text:finalText);
+        else if(noteId!=null)
+            changed=facade.Planner.UpdateNode(noteId,note:remove?"":finalText);
+
+        onStatusMessage(!changed ? WikiUi.T("没有改动。","No changes.") :
+            remove ? WikiUi.T("便签已移除，按 Ctrl+Z 撤销。","Note removed. Ctrl+Z to undo.") :
+            WikiUi.T("便签已保存，按 Ctrl+Z 撤销。","Note saved. Ctrl+Z to undo."));
     }
 
     private void OpenFreeTextEditor(PlannerTextAnnotation item) => BeginInlineEdit(item.Id, null, item.Text);
@@ -354,9 +372,10 @@ internal sealed partial class PlannerCanvasView
                 y = worldPos.Y - owner.Y;
             }
         }
-        PlannerTextAnnotation created = facade.Planner.AddText("", x, y, boundNodeId);
+        var created=new PlannerTextAnnotation{X=x,Y=y,BoundNodeId=boundNodeId};
         toolMode = CanvasToolMode.Select;
         BeginInlineEdit(created.Id, null, "");
+        draftText=created;
     }
 
     private void MoveInlineCaretVertical(int dir)
@@ -630,7 +649,7 @@ internal sealed partial class PlannerCanvasView
         }
 
         // 1. Click inside floating tool dock
-        if (leftPressed && toolDockRect.Contains(mouse))
+        if (leftPressed && OverToolDock(mouse))
         {
             for (int i = toolDockZones.Count - 1; i >= 0; i--)
             {
@@ -642,7 +661,7 @@ internal sealed partial class PlannerCanvasView
             }
             return true;
         }
-        if (toolDockRect.Contains(mouse))
+        if (OverToolDock(mouse) && !(leftReleased && (activeStrokePoints!=null || erasingDrag || draggingTextId!=null)))
             return false;
 
         // 2. Active Text tool: click anywhere in canvas to start direct in-place typing (no popup box!)
@@ -685,7 +704,8 @@ internal sealed partial class PlannerCanvasView
             }
             if (activeStrokePoints is not null && leftReleased)
             {
-                if (activeStrokePoints.Count >= 2)
+                if (activeStrokePoints.Count >= 2 &&
+                    activeStrokePoints.Any(point=>point!=activeStrokePoints[0]))
                 {
                     facade.Planner.AddStroke(new PlannerStroke
                     {
@@ -865,11 +885,15 @@ internal sealed partial class PlannerCanvasView
             DrawStroke(sb, px, activeStrokePoints, penStyle, VanillaWikiTheme.ParseHexColor(penColorHex, VanillaWikiTheme.AccentGold), penThickness, canvas);
 
         // 2. Pure borderless free text annotations (with direct in-place caret when editing!)
-        if (board.Texts is not null && viewZoom >= LodZoomThreshold * 0.8f)
+        if (board.Texts is not null)
         {
-            foreach (PlannerTextAnnotation item in board.Texts)
+            int saved=board.Texts.Count;
+            int count=saved+(draftText!=null && board.Id==inlineBoardId?1:0);
+            for(int index=0;index<count;index++)
             {
+                var item=index<saved?board.Texts[index]:draftText!;
                 bool editingThis = inlineEditFreeTextId == item.Id;
+                if(!editingThis && viewZoom < LodZoomThreshold * 0.8f)continue;
                 Rectangle tr = GetTextScreenBounds(item, nodeMap, canvas, out string[] lines, out float fs);
                 if (editingThis) inlineLastRect = tr;
                 if (!tr.Intersects(canvas))
@@ -1011,48 +1035,84 @@ internal sealed partial class PlannerCanvasView
         onStatusMessage(msg);
     }
 
+    private readonly record struct DockButton(string Label,int Width,bool Active,Action Click,
+        string Tip,Color? Swatch=null,bool Enabled=true);
+    private readonly List<DockButton> dockItems=[];
+    private void TravelHistory(bool redo)
+    {
+        if(facade==null || !(redo?facade.Planner.Redo():facade.Planner.Undo()))return;
+        SoundEngine.PlaySound(SoundID.MenuTick);
+        onStatusMessage(redo?WikiUi.T("已重做画板操作 (Ctrl+Y)。","Redone (Ctrl+Y)."):
+            WikiUi.T("已撤销上一步画板操作 (Ctrl+Z)。","Undone (Ctrl+Z)."));
+    }
+
+    private Rectangle DrawDockRow(SpriteBatch sb,Rectangle canvas,Point mouse,int start,int end,int bottom)
+    {
+        if(end<=start)return Rectangle.Empty;
+        const int padding=5,gap=3,height=24;
+        int required=0;
+        for(int i=start;i<end;i++)required+=dockItems[i].Width;
+        int extra=2*padding+(end-start-1)*gap;
+        int width=Math.Min(canvas.Width-20,required+extra);
+        if(width<=extra)return Rectangle.Empty;
+        var row=new Rectangle(canvas.X+10,bottom-height-2*padding,width,height+2*padding);
+        VanillaWikiTheme.DrawShadow(sb,row,spread:3,alpha:.28f);
+        VanillaWikiTheme.DrawVanillaBox(sb,row,VanillaWikiTheme.HeaderBg*.96f,
+            VanillaWikiTheme.WindowBorder,VanillaWikiTheme.WindowInnerBorder);
+        int x=row.X+padding,used=0;
+        // Distribute rounding error over the row. No trailing tools disappear
+        // with a long translation or an extra multiplayer action.
+        for(int i=start;i<end;i++)
+        {
+            var item=dockItems[i];
+            used+=item.Width;
+            int right=row.X+padding+used*(width-extra)/required+(i-start)*gap;
+            var r=new Rectangle(x,row.Y+padding,right-x,height);
+            x=right+gap;
+            bool hot=item.Enabled && r.Contains(mouse);
+            Color border=item.Active?VanillaWikiTheme.AccentGold:VanillaWikiTheme.WindowBorder;
+            if(item.Swatch is {} color)
+            {
+                var chip=r;
+                chip.Inflate(-1,-2);
+                VanillaWikiTheme.DrawVanillaBox(sb,chip,color,border);
+            }
+            else
+            {
+                Color fill=item.Active?VanillaWikiTheme.CardSelected:hot?VanillaWikiTheme.ButtonHover:VanillaWikiTheme.ButtonBg;
+                VanillaWikiTheme.DrawVanillaBox(sb,r,fill,border);
+                Color text=!item.Enabled?new Color(142,157,188):item.Active||hot?VanillaWikiTheme.AccentGold:VanillaWikiTheme.TextPrimary;
+                VanillaWikiTheme.DrawCenteredButtonText(sb,item.Label,r,text,.68f);
+            }
+            toolDockZones.Add((r,item.Enabled?item.Click:static ()=>{},item.Tip));
+        }
+        return row;
+    }
+
     private void DrawFloatingToolDock(SpriteBatch sb, Rectangle canvas, Point mouse)
     {
         toolDockZones.Clear();
-        int dockH = 30;
-        int extraW = toolMode == CanvasToolMode.Pen ? 348 : (toolMode == CanvasToolMode.Eraser ? 186 : 0);
-        int mpExtra = WikiMultiplayerSync.CanOfferShare ? 68 : 0;
-        int baseW = 382 + mpExtra;
-        int totalW = Math.Min(canvas.Width - 16, baseW + extraW);
-        toolDockRect = new Rectangle(canvas.X + 10, canvas.Bottom - dockH - 10, totalW, dockH);
-
-        VanillaWikiTheme.DrawShadow(sb, toolDockRect, spread: 4, alpha: 0.30f);
-        VanillaWikiTheme.DrawVanillaBox(sb, toolDockRect, VanillaWikiTheme.HeaderBg * 0.96f, VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder);
-
-        int x = toolDockRect.X + 4;
-        int y = toolDockRect.Y + 4;
-        void AddToolBtn(string label, int w, bool active, Action onClick, string tip)
+        dockItems.Clear();
+        void AddToolBtn(string label,int w,bool active,Action onClick,string tip,bool enabled=true)
         {
-            if (x + w > toolDockRect.Right - 4) return;
-            Rectangle r = new(x, y, w, 22);
-            bool h = r.Contains(mouse);
-            Color fill = active ? VanillaWikiTheme.CardSelected : (h ? VanillaWikiTheme.ButtonHover : VanillaWikiTheme.ButtonBg);
-            Color bd = active ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.WindowBorder;
-            VanillaWikiTheme.DrawVanillaBox(sb, r, fill, bd);
-            VanillaWikiTheme.DrawCenteredButtonText(sb, label, r, active || h ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, 0.66f);
-            toolDockZones.Add((r, onClick, tip));
-            x += w + 3;
+            int ideal=(int)Math.Ceiling(VanillaWikiTheme.MeasureText(label,.68f).X)+15;
+            dockItems.Add(new(label,Math.Max(ideal,w),active,onClick,tip,Enabled:enabled));
         }
 
-        AddToolBtn(WikiUi.T("V选择", "V Sel"), 52, toolMode == CanvasToolMode.Select, () => { toolMode = CanvasToolMode.Select; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("选择 / 拖拽画布与节点 (快捷键 V)", "Select / pan canvas & nodes (V)"));
-        AddToolBtn(WikiUi.T("P画笔", "P Pen"), 52, toolMode == CanvasToolMode.Pen, () => { toolMode = CanvasToolMode.Pen; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("自由绘画 / 虚线 / 箭头 (快捷键 P)", "Freehand / dashed / arrow pen (P)"));
-        AddToolBtn(WikiUi.T("E橡皮", "E Era"), 52, toolMode == CanvasToolMode.Eraser, () => { toolMode = CanvasToolMode.Eraser; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("擦除笔迹：支持整线与圆形区域 (快捷键 E)", "Erase strokes: whole or circular area (E)"));
-        AddToolBtn(WikiUi.T("T文本", "T Txt"), 52, toolMode == CanvasToolMode.Text, () => { toolMode = CanvasToolMode.Text; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("点击画布任意位置原地直接打字（支持中文输入法，右键换色）", "Click anywhere on canvas to type in place (right-click for color)"));
-        AddToolBtn(WikiUi.T("✦前沿", "✦Next"), 58, highlightFrontier, () =>
+        AddToolBtn(WikiUi.T("V 选择", "V Select"), 52, toolMode == CanvasToolMode.Select, () => { toolMode = CanvasToolMode.Select; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("选择 / 拖拽画布与节点 (快捷键 V)", "Select / pan canvas & nodes (V)"));
+        AddToolBtn(WikiUi.T("P 画笔", "P Pen"), 52, toolMode == CanvasToolMode.Pen, () => { toolMode = CanvasToolMode.Pen; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("自由绘画 / 虚线 / 箭头 (快捷键 P)", "Freehand / dashed / arrow pen (P)"));
+        AddToolBtn(WikiUi.T("E 橡皮", "E Eraser"), 52, toolMode == CanvasToolMode.Eraser, () => { toolMode = CanvasToolMode.Eraser; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("擦除笔迹：支持整线与圆形区域 (快捷键 E)", "Erase strokes: whole or circular area (E)"));
+        AddToolBtn(WikiUi.T("T 文字", "T Text"), 52, toolMode == CanvasToolMode.Text, () => { toolMode = CanvasToolMode.Text; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("点击画板写字，Ctrl+Enter 完成，右键退出", "Click to type. Ctrl+Enter to save, right-click to leave the tool."));
+        AddToolBtn(WikiUi.T("F 可做", "F Ready"), 58, highlightFrontier, () =>
         {
             highlightFrontier = !highlightFrontier;
             SoundEngine.PlaySound(SoundID.MenuTick);
             onStatusMessage(highlightFrontier
-                ? WikiUi.T("已开启「高亮可推进前沿」：脉动金框标出当前可立即执行的节点！", "Frontier highlight ON: pulsing gold border marks actionable nodes!")
+                ? WikiUi.T("金框标出现在可以做的物品。", "Gold borders highlight available actions.")
                 : WikiUi.T("已关闭前沿高亮。", "Frontier highlight OFF."));
-        }, WikiUi.T("高亮当前可立即推进的前沿节点（材料已齐 / 前置已完成，快捷键 F）", "Highlight actionable frontier nodes (craftable or ready, F)"));
+        }, WikiUi.T("标出材料齐备或前置已完成的物品（F）", "Highlight available actions (F)"));
         bool treeExpanded = selectedNodeId != null && TreeExpanded(selectedNodeId);
-        AddToolBtn(treeExpanded ? WikiUi.T("▾收起树", "▾Fold") : WikiUi.T("▸合成树", "▸Tree"), 66, treeExpanded, () =>
+        AddToolBtn(treeExpanded ? WikiUi.T("▾ 收起", "▾ Fold") : WikiUi.T("▸ 展开", "▸ Expand"), 66, treeExpanded, () =>
         {
             if (selectedNodeId == null)
             {
@@ -1072,24 +1132,24 @@ internal sealed partial class PlannerCanvasView
                 onStatusMessage(result);
             }, WikiUi.T("联机专属：将当前规划板分享给同队队友（需加入同色队伍，单人不显示）", "Multiplayer only: share current board with teammates on the same team"));
         }
-        x += 4;
+        AddToolBtn(WikiUi.T("撤销","Undo"),52,false,()=>TravelHistory(false),
+            WikiUi.T("撤销上一步 (Ctrl+Z)","Undo last change (Ctrl+Z)"),facade?.Planner.CanUndo==true);
+        AddToolBtn(WikiUi.T("重做","Redo"),52,false,()=>TravelHistory(true),
+            WikiUi.T("重做 (Ctrl+Y)","Redo (Ctrl+Y)"),facade?.Planner.CanRedo==true);
+        int mainCount=dockItems.Count;
 
         if (toolMode == CanvasToolMode.Pen)
         {
             AddToolBtn(WikiUi.T("自由", "Free"), 36, penStyle == PlannerStrokeStyle.Freehand, () => { penStyle = PlannerStrokeStyle.Freehand; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("自由手绘", "Freehand"));
             AddToolBtn(WikiUi.T("直线", "Line"), 36, penStyle == PlannerStrokeStyle.Line, () => { penStyle = PlannerStrokeStyle.Line; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("直线预设", "Line"));
-            AddToolBtn(WikiUi.T("箭头", "Arrw"), 36, penStyle == PlannerStrokeStyle.Arrow, () => { penStyle = PlannerStrokeStyle.Arrow; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("箭头预设", "Arrow"));
+            AddToolBtn(WikiUi.T("箭头", "Arrow"), 36, penStyle == PlannerStrokeStyle.Arrow, () => { penStyle = PlannerStrokeStyle.Arrow; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("箭头预设", "Arrow"));
             AddToolBtn(WikiUi.T("虚线", "Dash"), 36, penStyle == PlannerStrokeStyle.Dashed, () => { penStyle = PlannerStrokeStyle.Dashed; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("虚线预设", "Dashed"));
             AddToolBtn(WikiUi.T("点线", "Dot"), 36, penStyle == PlannerStrokeStyle.Dotted, () => { penStyle = PlannerStrokeStyle.Dotted; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("点线预设", "Dotted"));
             foreach (var (hex, col) in PenPalette)
             {
-                if (x + 18 > toolDockRect.Right - 4) break;
-                Rectangle sw = new(x, y + 3, 16, 16);
-                bool sel = string.Equals(penColorHex, hex, StringComparison.OrdinalIgnoreCase);
-                VanillaWikiTheme.DrawVanillaBox(sb, sw, col, sel ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.WindowBorder);
-                string captured = hex;
-                toolDockZones.Add((sw, () => { penColorHex = captured; SoundEngine.PlaySound(SoundID.MenuTick); }, WikiUi.T("切换画笔颜色","Pen color")));
-                x += 19;
+                bool selected=string.Equals(penColorHex,hex,StringComparison.OrdinalIgnoreCase);
+                dockItems.Add(new("",22,selected,()=>{penColorHex=hex;SoundEngine.PlaySound(SoundID.MenuTick);},
+                    WikiUi.T("切换画笔颜色","Pen color"),col));
             }
             AddToolBtn(penThickness <= 2f ? WikiUi.T("细","Thin") : penThickness <= 3.2f ? WikiUi.T("中","Mid") : WikiUi.T("粗","Bold"), 26, false, () =>
             {
@@ -1111,7 +1171,9 @@ internal sealed partial class PlannerCanvasView
             }
         }
 
-        if (toolDockRect.Contains(mouse))
+        toolDockRect=DrawDockRow(sb,canvas,mouse,0,mainCount,canvas.Bottom-10);
+        styleDockRect=DrawDockRow(sb,canvas,mouse,mainCount,dockItems.Count,toolDockRect.Top-3);
+        if (OverToolDock(mouse))
         {
             for (int i = toolDockZones.Count - 1; i >= 0; i--)
             {

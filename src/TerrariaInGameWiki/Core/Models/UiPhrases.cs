@@ -4,6 +4,11 @@ internal static class UiPhrases
     // English | German | Spanish | French | Italian | Brazilian Portuguese | Polish | Russian
     internal const string Rows = """
 Home|Start|Inicio|Accueil|Home|Início|Start|Домой
+Tracked|Verfolgt|En curso|Suivi|Attivo|Em curso|Śledzisz|Слежу
+Added|Aktiv|Listo|Ajouté|Attivo|Feito|Jest|Есть
+Clear filters|Filter löschen|Quitar filtros|Effacer les filtres|Rimuovi filtri|Limpar filtros|Wyczyść filtry|Сбросить фильтры
+No matches with these filters.|Keine Treffer mit diesen Filtern.|Sin resultados con estos filtros.|Aucun résultat avec ces filtres.|Nessun risultato con questi filtri.|Sem resultados com estes filtros.|Brak wyników dla tych filtrów.|По этим фильтрам ничего не найдено.
+Similar|Ähnlich|Similar|Proche|Simile|Similar|Podobne|Похоже
 Back|Zurück|Atrás|Retour|Indietro|Voltar|Wstecz|Назад
 Forward|Weiter|Avanzar|Suivant|Avanti|Avançar|Dalej|Вперёд
 ⚙ Config|⚙ Menü|⚙ Ajustes|⚙ Options|⚙ Opzioni|⚙ Ajustes|⚙ Opcje|⚙ Опции
@@ -260,5 +265,72 @@ Enter a timeout of 10–180 seconds.|10–180 Sekunden eingeben.|Introduce 10–
 These limits only count visits. Set the request timeout under AI connection.|Nur Aufrufe zählen. Das Zeitlimit steht unter KI-Verbindung.|Solo cuenta visitas. Ajusta la espera en Conexión de IA.|Seules les visites comptent. Réglez le délai dans Connexion IA.|Conta solo le visite. Regola il tempo in Connessione IA.|Só conta visitas. Ajuste a espera em Conexão de IA.|Liczy tylko wizyty. Zmień czas w Połączeniu AI.|Здесь учитываются только посещения. Время ожидания задаётся в подключении ИИ.
 Start the local API server and enter the loaded model ID. Leave context space for tools and chat.|Lokalen API-Server starten, Modell-ID eingeben. Kontext für Tools und Chat einplanen.|Inicia el servidor API local e indica el ID del modelo cargado. Reserva contexto para herramientas y chat.|Lancez le serveur API local et entrez l’ID du modèle chargé. Gardez du contexte pour les outils et le chat.|Avvia il server API locale e inserisci l’ID del modello caricato. Riserva contesto per strumenti e chat.|Inicie a API local e informe o ID do modelo carregado. Reserve contexto para ferramentas e conversa.|Uruchom lokalny serwer API i wpisz ID modelu. Zostaw miejsce na narzędzia i czat.|Запустите локальный API и укажите ID загруженной модели. Оставьте место для инструментов и чата.
 Local profiles adjust timeout, history and output only. Your provider and model stay the same.|Lokale Profile ändern nur Timeout, Verlauf und Ausgabe. Anbieter und Modell bleiben gleich.|Los perfiles solo cambian espera, historial y salida. Se conservan el proveedor y el modelo.|Les profils locaux changent le délai, l’historique et la sortie. Fournisseur et modèle inchangés.|I profili locali regolano solo attesa, cronologia e risposta. Fornitore e modello restano invariati.|Os perfis locais ajustam só espera, histórico e saída. Provedor e modelo não mudam.|Profile lokalne zmieniają tylko czas, historię i odpowiedź. Dostawca i model pozostają bez zmian.|Профили меняют время ожидания, историю и длину ответа. Модель и сервис сохраняются.
+Other|Sonstiges|Otros|Autre|Altro|Outros|Inne|Прочее
+Guide|Ratgeber|Guía|Guide|Guida|Guia|Poradnik|Гайд
+Tree|Baum|Árbol|Arbre|Albero|Árvore|Drzewo|Дерево
+Pick an item. Build tree maps its ingredients. + Recipe tracks them in your task list.|Wähle einen Gegenstand. Sieh dir den Rezeptbaum an oder verfolge die Zutaten als Aufgabe.|Elige un objeto. Abre el árbol o sigue los materiales desde tus tareas.|Choisis un objet. Affiche son arbre ou suis ses ingrédients dans les tâches.|Scegli un oggetto. Apri l'albero o segui i materiali nelle attività.|Escolha um item. Abra a árvore ou acompanhe os materiais nas tarefas.|Wybierz przedmiot. Otwórz drzewo lub śledź materiały na liście zadań.|Выбери предмет. Открой дерево рецепта или добавь материалы в задачи.
+Smart · {0} nodes. Open stocked branches for details.|Auto · {0} Knoten. Klappe vorhandene Zutaten bei Bedarf auf.|Auto · {0} nodos. Despliega las ramas completas para ver detalles.|Auto · {0} nœuds. Déplie les branches complètes pour voir les détails.|Auto · {0} nodi. Espandi i rami completi per i dettagli.|Auto · {0} nós. Expanda os ramos completos para ver os detalhes.|Auto · Węzły {0}. Rozwiń gotowe gałęzie, aby zobaczyć szczegóły.|Авто · Узлов {0}. Готовые ветви можно развернуть.
+Expanded {0} ingredients.|Zutaten aufgeklappt · {0}|Materiales desplegados · {0}|Ingrédients affichés · {0}|Materiali mostrati · {0}|Materiais exibidos · {0}|Pokazane materiały · {0}|Показано материалов · {0}
+Smart · {0} nodes. Stocked branches folded.|Auto · {0} Knoten. Vorhandene Zutaten eingeklappt.|Auto · {0} nodos. Ramas completas plegadas.|Auto · {0} nœuds. Branches complètes repliées.|Auto · {0} nodi. Rami completi chiusi.|Auto · {0} nós. Ramos completos recolhidos.|Auto · Węzły {0}. Gotowe gałęzie zwinięte.|Авто · Узлов {0}. Готовые ветви свёрнуты.
+All levels · {0} nodes. Smart folding off.|Alle Stufen · {0} Knoten. Auto aus.|Todos los niveles · {0} nodos. Auto desactivado.|Tous niveaux · {0} nœuds. Mode auto désactivé.|Tutti i livelli · {0} nodi. Auto disattivato.|Todos os níveis · {0} nós. Automático desligado.|Wszystkie poziomy · Węzły {0}. Auto wyłączone.|Все уровни · Узлов {0}. Авторежим выключен.
+{0} direct inputs|Direkte Zutaten · {0}|Materiales directos · {0}|Ingrédients directs · {0}|Materiali diretti · {0}|Materiais diretos · {0}|Składniki bezpośrednie · {0}|Прямые материалы · {0}
+{0} missing inputs|Fehlende Zutaten · {0}|Materiales que faltan · {0}|Ingrédients manquants · {0}|Materiali mancanti · {0}|Materiais em falta · {0}|Brakujące składniki · {0}|Не хватает материалов · {0}
+Missing only · {0} nodes hidden. Goals and uncrafted items remain.|Nur Fehlendes · {0} Knoten ausgeblendet. Ziele bleiben sichtbar.|Solo faltantes · {0} nodos ocultos. Se muestran metas y objetos por crear.|Manquants · {0} nœuds masqués. Les objectifs restent visibles.|Solo mancanti · {0} nodi nascosti. Restano gli obiettivi e gli oggetti da creare.|Só o que falta · {0} nós ocultos. As metas continuam visíveis.|Tylko braki · Ukryte węzły {0}. Cele pozostają widoczne.|Только недостающее · Скрыто узлов {0}. Цели остаются на экране.
+All materials. Expand completed items to inspect them.|Alle Zutaten. Fertige Zweige lassen sich aufklappen.|Todos los materiales. Despliega las ramas completas para ver los detalles.|Tous les matériaux. Déplie les branches complètes pour les consulter.|Tutti i materiali. Espandi i rami completi per i dettagli.|Todos os materiais. Expanda os ramos completos para ver detalhes.|Wszystkie materiały. Rozwiń gotowe gałęzie, aby zobaczyć szczegóły.|Все материалы. Готовые ветви можно развернуть.
+Need {0} ({1}/{2})|Fehlt {0} ({1}/{2})|Faltan {0} ({1}/{2})|Manque {0} ({1}/{2})|Mancano {0} ({1}/{2})|Falta {0} ({1}/{2})|Brak {0} ({1}/{2})|Нужно {0} ({1}/{2})
+Stock {0}/{1}|Vorrat {0}/{1}|Reserva {0}/{1}|En stock {0}/{1}|Scorta {0}/{1}|Estoque {0}/{1}|Zapas {0}/{1}|Запас {0}/{1}
+✓ Owned {0}|✓ Besitz {0}|✓ Tienes {0}|✓ Acquis {0}|✓ Hai {0}|✓ Em mãos {0}|✓ Masz {0}|✓ Есть {0}
+✦ Craftable|✦ Herstellbar|✦ Creable|✦ Fabricable|✦ Creabile|✦ Criável|✦ Do zrobienia|✦ Можно создать
+Incl. MS {0}/{1}|Mit MS {0}/{1}|Con MS {0}/{1}|Avec MS {0}/{1}|Con MS {0}/{1}|Com MS {0}/{1}|Z MS {0}/{1}|С MS {0}/{1}
+Carrying {0} / {1}|Bei dir {0} / {1}|Llevas {0} / {1}|Sur toi {0} / {1}|Con te {0} / {1}|Com você {0} / {1}|Przy sobie {0} / {1}|С собой {0} / {1}
+Carrying {0} / {1} ✓ Ready to check off|Bei dir {0} / {1} ✓ Jetzt abhaken|Llevas {0} / {1} ✓ Marca la tarea|Sur toi {0} / {1} ✓ À cocher|Con te {0} / {1} ✓ Spunta l'attività|Com você {0} / {1} ✓ Marque a tarefa|Przy sobie {0} / {1} ✓ Zaznacz jako gotowe|С собой {0} / {1} ✓ Отметь выполнение
+Storage unknown|Lager unbekannt|Almacén desconocido|Stock inconnu|Scorte ignote|Estoque desconhecido|Nieznane zapasy|Запасы неизвестны
+Other storage unknown|Andere Lager unbekannt|Otros almacenes sin verificar|Autres stocks inconnus|Altre scorte ignote|Outros baús não conferidos|Inne zapasy nieznane|Прочие запасы неизвестны
+Verified {0}/{1} · {2}|Geprüft {0}/{1} · {2}|Verificado {0}/{1} · {2}|Vérifié {0}/{1} · {2}|Verificato {0}/{1} · {2}|Verificado {0}/{1} · {2}|Potwierdzono {0}/{1} · {2}|Проверено {0}/{1} · {2}
+Bag|Inventar|Mochila|Sac|Zaino|Mochila|Plecak|Рюкзак
+Personal|Persönlich|Personal|Personnel|Personale|Pessoal|Osobiste|Личное
+Chests|Truhen|Cofres|Coffres|Bauli|Baús|Skrzynie|Сундуки
+Other storage unverified|Andere Lager ungeprüft|Otros almacenes sin verificar|Autres stocks non vérifiés|Altre scorte non verificate|Outros baús não conferidos|Inne zapasy niesprawdzone|Остальные запасы не проверены
+V Select|V Auswahl|V Elegir|V Sélection|V Seleziona|V Seleção|V Wybierz|V Выбор
+P Pen|P Stift|P Lápiz|P Stylo|P Penna|P Lápis|P Pióro|P Перо
+E Eraser|E Radierer|E Borrar|E Gomme|E Gomma|E Borracha|E Gumka|E Ластик
+T Text|T Text|T Texto|T Texte|T Testo|T Texto|T Tekst|T Текст
+F Ready|F Bereit|F Listo|F Prêt|F Pronto|F Pronto|F Gotowe|F Готово
+▾ Fold|▾ Zuklappen|▾ Plegar|▾ Réduire|▾ Chiudi|▾ Recolher|▾ Zwiń|▾ Свернуть
+▸ Expand|▸ Aufklappen|▸ Ampliar|▸ Déplier|▸ Espandi|▸ Expandir|▸ Rozwiń|▸ Раскрыть
+Free|Frei|Libre|Libre|Libero|Livre|Odręcznie|Свободно
+Line|Linie|Línea|Ligne|Linea|Linha|Linia|Линия
+Arrow|Pfeil|Flecha|Flèche|Freccia|Seta|Strzałka|Стрелка
+Dash|Striche|Guiones|Tirets|Tratti|Traços|Kreski|Штрихи
+Dot|Punkte|Puntos|Points|Punti|Pontos|Kropki|Точки
+Stroke|Ganzer Strich|Trazo|Trait|Tratto|Traço|Kreska|Весь штрих
+Circle|Kreis|Círculo|Cercle|Cerchio|Círculo|Koło|Круг
+Thin|Dünn|Fino|Fin|Fine|Fino|Cienki|Тонко
+Mid|Mittel|Medio|Moyen|Medio|Médio|Średni|Средне
+Bold|Dick|Grueso|Épais|Spesso|Grosso|Gruby|Толсто
+Undo|Rückgängig|Deshacer|Annuler|Annulla|Desfazer|Cofnij|Отменить
+Redo|Wiederholen|Rehacer|Rétablir|Ripeti|Refazer|Ponów|Повторить
+Undo last change (Ctrl+Z)|Rückgängig (Ctrl+Z)|Deshacer el último cambio (Ctrl+Z)|Annuler la dernière action (Ctrl+Z)|Annulla l'ultima modifica (Ctrl+Z)|Desfazer última alteração (Ctrl+Z)|Cofnij zmianę (Ctrl+Z)|Отменить последнее действие (Ctrl+Z)
+Redo (Ctrl+Y)|Wiederholen (Ctrl+Y)|Rehacer (Ctrl+Y)|Rétablir (Ctrl+Y)|Ripeti (Ctrl+Y)|Refazer (Ctrl+Y)|Ponów (Ctrl+Y)|Повторить (Ctrl+Y)
+Redone (Ctrl+Y).|Wiederholt (Ctrl+Y).|Rehecho (Ctrl+Y).|Action rétablie (Ctrl+Y).|Ripetuto (Ctrl+Y).|Refeito (Ctrl+Y).|Ponowiono (Ctrl+Y).|Действие повторено (Ctrl+Y).
+Undone (Ctrl+Z).|Rückgängig (Ctrl+Z).|Deshecho (Ctrl+Z).|Action annulée (Ctrl+Z).|Annullato (Ctrl+Z).|Desfeito (Ctrl+Z).|Cofnięto (Ctrl+Z).|Действие отменено (Ctrl+Z).
+Pen color|Stiftfarbe|Color del lápiz|Couleur du stylo|Colore penna|Cor do lápis|Kolor pióra|Цвет пера
+Pen width|Strichstärke|Grosor|Épaisseur|Spessore|Espessura|Grubość|Толщина пера
+Selection mode.|Auswahlmodus.|Modo de selección.|Mode sélection.|Modalità selezione.|Modo de seleção.|Tryb wyboru.|Режим выбора.
+Gold borders highlight available actions.|Gold zeigt mögliche Aktionen.|Los bordes dorados indican acciones disponibles.|Les bordures dorées indiquent les actions possibles.|I bordi dorati indicano le azioni disponibili.|As bordas douradas indicam ações disponíveis.|Złote ramki wskazują dostępne działania.|Золотые рамки показывают доступные действия.
+Checking storage|Lager wird geprüft|Revisando almacén|Vérification des stocks|Controllo scorte|Verificando estoque|Sprawdzanie zapasów|Проверка запасов
+Note saved. Ctrl+Z to undo.|Notiz gespeichert. Strg+Z zum Rückgängigmachen.|Nota guardada. Ctrl+Z para deshacer.|Note enregistrée. Ctrl+Z pour annuler.|Nota salvata. Ctrl+Z per annullare.|Nota salva. Ctrl+Z para desfazer.|Zapisano notatkę. Ctrl+Z cofa zmianę.|Заметка сохранена. Ctrl+Z для отмены.
+Note removed. Ctrl+Z to undo.|Notiz entfernt. Strg+Z zum Rückgängigmachen.|Nota eliminada. Ctrl+Z para deshacer.|Note supprimée. Ctrl+Z pour annuler.|Nota rimossa. Ctrl+Z per annullare.|Nota removida. Ctrl+Z para desfazer.|Usunięto notatkę. Ctrl+Z cofa zmianę.|Заметка удалена. Ctrl+Z для отмены.
+No changes.|Keine Änderungen.|Sin cambios.|Aucune modification.|Nessuna modifica.|Sem alterações.|Bez zmian.|Без изменений.
+Start with an item or boss above, or build a tree from the wiki.|Wähle oben einen Gegenstand oder Boss oder erstelle einen Baum im Wiki.|Añade un objeto o jefe arriba o crea un árbol desde la wiki.|Ajoute un objet ou un boss en haut, ou crée un arbre depuis le wiki.|Aggiungi un oggetto o un boss in alto o crea un albero dalla wiki.|Adicione um item ou chefe acima ou crie uma árvore pela wiki.|Dodaj u góry przedmiot lub bossa albo utwórz drzewo na wiki.|Добавь предмет или босса сверху или создай дерево в вики.
+Enter adds a line. Esc or Ctrl+Enter saves the note.|Enter fügt eine Zeile ein. Esc oder Strg+Enter speichert die Notiz.|Intro añade una línea. Esc o Ctrl+Intro guarda la nota.|Entrée pour aller à la ligne. Échap ou Ctrl+Entrée pour enregistrer.|Invio per andare a capo. Esc o Ctrl+Invio per salvare.|Enter cria outra linha. Esc ou Ctrl+Enter salva a nota.|Enter dodaje wiersz. Esc lub Ctrl+Enter zapisuje notatkę.|Enter добавляет строку. Esc или Ctrl+Enter сохраняет заметку.
+Hover to trace a path, click a label to zoom in, or press F to highlight next steps.|Pfad mit der Maus anzeigen, zum Zoomen auf ein Schild klicken. F zeigt den nächsten Schritt.|Pasa el cursor para ver la ruta. Haz clic para acercar. F resalta el siguiente paso.|Survole un chemin, clique sur une étiquette pour zoomer. F indique la suite.|Passa il cursore per vedere il percorso. Clic per ingrandire. F mostra il prossimo passo.|Passe o cursor para ver a rota. Clique para ampliar. F destaca o próximo passo.|Najedź, aby zobaczyć ścieżkę. Kliknij etykietę, aby przybliżyć. F pokazuje kolejny krok.|Наведи курсор на путь. Нажми на метку для приближения. F подсветит следующий шаг.
+Pin a task and turn on the HUD to see its materials while playing.|Aufgabe anheften und HUD aktivieren, um beim Spielen die Materialien zu sehen.|Fija una tarea y activa el HUD para ver sus materiales mientras juegas.|Épingle une tâche et active le HUD pour voir les matériaux en jeu.|Fissa un compito e attiva l'HUD per vedere i materiali in gioco.|Fixe uma tarefa e ative o HUD para ver os materiais no jogo.|Przypnij zadanie i włącz HUD, aby widzieć materiały podczas gry.|Закрепи задачу и включи HUD, чтобы видеть материалы во время игры.
+Hover for materials and sources. Right-click to open the wiki.|Zeige mit der Maus auf Material und Quellen. Rechtsklick öffnet das Wiki.|Pasa el cursor para ver materiales y fuentes. Clic derecho para abrir la wiki.|Survole pour voir les matériaux et leur provenance. Clic droit pour ouvrir le wiki.|Passa il cursore per materiali e fonti. Tasto destro per aprire la wiki.|Passe o cursor para ver materiais e fontes. Clique direito para abrir a wiki.|Najedź, aby zobaczyć materiały i źródła. Prawy przycisk otwiera wiki.|Наведи курсор на материал, чтобы увидеть источник. ПКМ открывает вики.
+Search, planning and tasks work without AI.|Suche, Planung und Aufgaben funktionieren ohne KI.|La búsqueda, los planes y las tareas funcionan sin IA.|La recherche, les plans et les tâches fonctionnent sans IA.|Ricerca, piani e compiti funzionano senza IA.|Busca, planejamento e tarefas funcionam sem IA.|Wyszukiwanie, plany i zadania działają bez AI.|Поиск, планы и задачи работают без ИИ.
+Text (T) · Click to type|Text (T) · Zum Schreiben klicken|Texto (T) · Clic para escribir|Texte (T) · Clique pour écrire|Testo (T) · Fai clic per scrivere|Texto (T) · Clique para escrever|Tekst (T) · Kliknij, aby pisać|Текст (T) · Нажми, чтобы написать
+Advice only|Nur Tipps|Solo consejos|Conseils seuls|Solo consigli|Só dicas|Tylko porady|Только советы
+New questions won’t change plans, tasks or pages automatically.|Neue Fragen ändern Pläne, Aufgaben und Seiten nicht automatisch.|Las preguntas no alteran planes, tareas ni páginas automáticamente.|Les questions ne modifient ni plans, ni tâches, ni pages.|Le domande non cambiano piani, compiti o pagine in automatico.|Novas perguntas não mudam planos, tarefas ou páginas sozinhas.|Nowe pytania nie zmienią planów, zadań ani otwartej strony.|Новые вопросы не меняют планы, задачи и открытую страницу.
+Advice only · Allow actions in Settings|Nur Tipps · Aktionen in den Optionen erlauben|Solo consejos · Activa acciones en opciones|Conseils seuls · Actions dans les options|Solo consigli · Attiva azioni nelle opzioni|Só dicas · Ative ações nos ajustes|Tylko porady · Włącz działania w opcjach|Только советы · Действия включаются в настройках
 """;
 }

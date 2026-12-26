@@ -1,6 +1,6 @@
 displayName = Afires的游戏内Wiki/自定义规划板「AI辅助」 / Afires's In-Game Wiki
 author = Afires
-version = 1.1.4
+version = 1.1.5
 homepage = https://github.com/balacccpbule-ux/TerrariaInGameWiki
 side = NoSync
 hideCode = false

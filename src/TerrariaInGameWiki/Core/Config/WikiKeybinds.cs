@@ -92,6 +92,11 @@ public sealed class WikiInputPlayer : ModPlayer
         bool inspect=WikiKeybinds.InspectUnderCursor?.JustPressed==true;
         if(!toggle && !quick && !inspect)return;
         var ui=ModContent.GetInstance<UI.WikiUISystem>();
+        if(inspect && ui.BlocksWorldInspect)
+        {
+            if(!toggle && !quick)return;
+            inspect=false;
+        }
         if(inspect && WikiFieldNote.IsNote(Main.HoverItem))
         {
             ui.ReadFieldNote();

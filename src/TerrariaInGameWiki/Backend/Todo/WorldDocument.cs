@@ -78,9 +78,9 @@ internal static class GoalEntities
     internal static string Title(string value)=>!string.IsNullOrWhiteSpace(value) ? value.Trim() : throw new ArgumentException("请输入标题。");
     internal static int Count(int count)=>count>0 ? count : throw new ArgumentOutOfRangeException(nameof(count));
 
-    internal static IEnumerable<(int ItemId,int Count)> Materials(WikiEntry product,int count)
+    internal static IEnumerable<(int ItemId,int Count)> Materials(WikiEntry product,int count,bool automaticBranch=false)
     {
-        var recipe=product.RuntimeData?.Item?.CraftedFrom.FirstOrDefault();
+        var recipe=RecipeRoute.Default(product.RuntimeData?.Item,automaticBranch);
         if(recipe is null || recipe.Stack<=0) yield break;
         long crafts=((long)count+recipe.Stack-1)/recipe.Stack;
         foreach(var group in recipe.Ingredients.Where(x=>x.ItemId>0 && x.Stack>0).GroupBy(x=>x.ItemId))

@@ -22,7 +22,7 @@ internal sealed record PlannerWorkspace(string ActiveBoardId,List<PlannerBoard> 
         var current=AgentJson.As<PlannerWorkspace>(live);
         if(current.MatchesHash(change.AfterHash))return change.Before;
         if(change.PlannerContentHash==null || !current.MatchesHash(change.PlannerContentHash,true))
-            throw new InvalidOperationException("规划板已有后续修改，整轮未撤销。");
+            throw new InvalidOperationException(WikiUi.T("规划板已有后续修改，整轮未撤销。","The board changed since this turn. Nothing was undone."));
         var original=AgentJson.As<PlannerWorkspace>(change.Before);
         var views=current.Boards.ToDictionary(b=>b.Id);
         var boards=original.Boards.Select(b=>views.TryGetValue(b.Id,out var view)?

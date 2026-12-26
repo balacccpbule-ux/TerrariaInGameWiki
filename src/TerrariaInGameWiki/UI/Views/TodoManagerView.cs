@@ -94,10 +94,16 @@ internal sealed class TodoManagerView : UIElement
         {
             if (facade is null) return;
             WikiEntry? entry = facade.Repository.GetById(hit.EntryId);
+            bool recipe=RecipeRoute.Default(entry?.RuntimeData?.Item)!=null;
+            if(entry!=null && facade.HasEntryPin(entry,recipe))
+            {
+                onStatusMessage(WikiUi.Format("已在追踪「{0}」，可前往待办查看。","Already tracking {0}. See Todo for progress.",entry.Title));
+                return;
+            }
             if (entry?.RuntimeData?.Npc is NpcRuntimeInfo npc)
                 facade.Todos.AddBossTask(npc.NpcId, pinToHud: true);
             else if (entry?.RuntimeData?.Item is ItemRuntimeInfo item)
-                facade.Todos.AddItemTask(item.ItemId, 1, expandRecipeIngredients: item.CraftedFrom.Count > 0, pinToHud: true);
+                facade.Todos.AddItemTask(item.ItemId, 1, expandRecipeIngredients: recipe, pinToHud: true);
             else
                 facade.Todos.AddCustomTask(hit.Title, "", new WikiLinkTarget(EntryId: hit.EntryId), hit.PrimaryIcon, pinToHud: true);
             SoundEngine.PlaySound(SoundID.MenuTick);
@@ -243,8 +249,11 @@ internal sealed class TodoManagerView : UIElement
         }
 
         // Auto-match exact item/boss title if found
-        SearchHit? hit = facade.Search(text, limit: 1).FirstOrDefault();
-        if (hit is not null && string.Equals(hit.Title, text, StringComparison.OrdinalIgnoreCase) && facade.Repository.GetById(hit.EntryId) is { } matched)
+        // Use the same item-first tie-break as the encyclopedia. A page or tile
+        // with the same name must not turn a craft target into a reading task.
+        var hit=facade.SearchIndex.BrowseForPlayer(text,WikiBrowseCategory.All).Hits
+            .FirstOrDefault(row=>!row.Suggested && string.Equals(row.Title,text,StringComparison.OrdinalIgnoreCase));
+        if (hit is not null && facade.Repository.GetById(hit.EntryId) is { } matched)
         {
             if (matched.RuntimeData?.Npc is { } npc)
                 facade.Todos.AddBossTask(npc.NpcId, pinToHud: true);
@@ -276,7 +285,8 @@ internal sealed class TodoManagerView : UIElement
         if (facade is null)
             return;
 
-        stageQuickStrip?.SetPicks(facade.GetCurrentStageRecommendations(8));
+        stageQuickStrip?.SetPicks(facade.GetCurrentStageRecommendations(8),hit=>
+            facade.Repository.GetById(hit.EntryId) is {} entry && facade.HasEntryPin(entry,RecipeRoute.Default(entry.RuntimeData?.Item)!=null));
         taskList.Clear();
         IReadOnlyList<TodoTask> tasks = facade.Todos.GetTasks();
         int shown = 0;
@@ -519,8 +529,8 @@ internal sealed class TodoManagerView : UIElement
             if (goal.TargetItemId.HasValue || !string.IsNullOrEmpty(goal.TargetModItemFullName))
             {
                 return prog.IsReady
-                    ? WikiUi.Format("背包与随身仓：{0} / {1}（已凑齐 ✓，请手动勾选）","Personal inventory: {0} / {1} (ready ✓ check off manually)",prog.OwnedCount,prog.RequiredCount)
-                    : WikiUi.Format("背包与随身仓：{0} / {1}","Personal inventory: {0} / {1}",prog.OwnedCount,prog.RequiredCount);
+                    ? WikiUi.Format("随身持有 {0} / {1} ✓ 可勾选完成","Carrying {0} / {1} ✓ Ready to check off",prog.OwnedCount,prog.RequiredCount)
+                    : WikiUi.Format("随身持有 {0} / {1}","Carrying {0} / {1}",prog.OwnedCount,prog.RequiredCount);
             }
             return goal is TodoTask t && !string.IsNullOrWhiteSpace(t.Note) ? t.Note : "";
         }
@@ -613,7 +623,21 @@ internal sealed class TodoManagerView : UIElement
                     textCol = new Color(118, 240, 156);
             }
             for(int i=0;i<labelLines.Length;i++)VanillaWikiTheme.DrawBorderedText(spriteBatch,labelLines[i],new Vector2(tx,rect.Y+6+20*i),textCol,0.74f);
-            VanillaWikiTheme.DrawBorderedText(spriteBatch,line,new Vector2(rect.Right-68-VanillaWikiTheme.MeasureText(line,0.70f).X,rect.Y+6),textCol,0.70f);
+            float chipX=rect.Right-68-VanillaWikiTheme.MeasureText(line,0.70f).X;
+            float textEnd=tx+VanillaWikiTheme.MeasureText(labelLines.FirstOrDefault()??"",.74f).X;
+            if(prog.Sources is {} source)
+            {
+                float sx=chipX-12-VanillaWikiTheme.MeasureText(source,.66f).X;
+                if(sx>textEnd+10)VanillaWikiTheme.DrawBorderedText(spriteBatch,source,new Vector2(sx,rect.Y+7),VanillaWikiTheme.TextMuted,.66f);
+                if(IsMouseHovering)WikiHover.Offer(this,sub.Icon,source);
+            }
+            if(chipX<textEnd+4 && line.Length>0)
+            {
+                if(IsMouseHovering)WikiHover.Offer(this,sub.Icon,line);
+                line=prog.RecipeUnavailable?"!":prog.UnconfirmedLabel!=null?$"{prog.OwnedCount}/{prog.RequiredCount} ?":prog.RequiredCount==0?"✓":line;
+                chipX=rect.Right-68-VanillaWikiTheme.MeasureText(line,.70f).X;
+            }
+            if(chipX>=textEnd+4)VanillaWikiTheme.DrawBorderedText(spriteBatch,line,new Vector2(chipX,rect.Y+6),textCol,.70f);
         }
     }
 
@@ -641,12 +665,32 @@ internal sealed class TodoManagerView : UIElement
         private readonly List<(Rectangle Rect, SearchHit Hit)> chipZones = [];
 
         public StageQuickAddStrip(Action<SearchHit> onAdd) => this.onAdd = onAdd;
-        public void SetPicks(IReadOnlyList<SearchHit> list) => picks = list;
+        private Rectangle moreBox;
+        private int first,next;
+        private (string Text,int Width,bool Tracked)[] labels=[];
+
+        public void SetPicks(IReadOnlyList<SearchHit> list,Func<SearchHit,bool> pinned)
+        {
+            if(!picks.Select(p=>p.EntryId).SequenceEqual(list.Select(p=>p.EntryId)))first=0;
+            picks=list;
+            labels=list.Select(hit=>{
+                bool tracked=pinned(hit);
+                string label=VanillaWikiTheme.FitSearchText(hit.Title,236,.68f);
+                int w=44+(int)Math.Ceiling(VanillaWikiTheme.MeasureText(label,.68f).X);
+                return (label,Math.Max(64,w),tracked);
+            }).ToArray();
+        }
 
         public override void LeftClick(UIMouseEvent evt)
         {
             base.LeftClick(evt);
             Point pt = evt.MousePosition.ToPoint();
+            if(moreBox.Contains(pt))
+            {
+                first=next;
+                SoundEngine.PlaySound(SoundID.MenuTick);
+                return;
+            }
             foreach (var (r, hit) in chipZones)
             {
                 if (r.Contains(pt))
@@ -664,25 +708,40 @@ internal sealed class TodoManagerView : UIElement
             VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, VanillaWikiTheme.HeaderBg * 0.85f, VanillaWikiTheme.WindowBorder);
             VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("★ 当前时期快加：","★ Quick add"), new Vector2(rect.X + 8, rect.Y + 7), VanillaWikiTheme.AccentGold, 0.72f);
 
-            int x = rect.X + 124;
-            Point mouse = Main.MouseScreen.ToPoint();
-            foreach (SearchHit hit in picks)
+            int x=rect.X+124;
+            Point mouse=Main.MouseScreen.ToPoint();
+            moreBox=Rectangle.Empty;
+            int i=first;
+            for(;i<picks.Count;i++)
             {
-                string label = "+" + (hit.Title.Length > 6 ? hit.Title[..6] : hit.Title);
-                int w = Math.Max(64, (int)VanillaWikiTheme.MeasureText(label, 0.68f).X + 30);
-                if (x + w > rect.Right - 6)
-                    break;
+                var hit=picks[i];
+                var (title,w,tracked)=labels[i];
+                // Reserve a paging button if there are more recommendations.
+                int reserve=i+1<picks.Count || first>0?40:6;
+                if(x+w>rect.Right-reserve)break;
+                string label=(tracked?"✓ ":"+ ")+title;
                 Rectangle chip = new(x, rect.Y + 4, w, 24);
                 chipZones.Add((chip, hit));
                 bool hover = chip.Contains(mouse);
                 VanillaWikiTheme.DrawVanillaBox(spriteBatch, chip, hover ? VanillaWikiTheme.CardSelected : VanillaWikiTheme.ButtonBg, hover ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.WindowBorder);
                 if (hit.PrimaryIcon is not null && hit.PrimaryIcon.Kind != WikiIconKind.None)
                     VanillaWikiTheme.DrawNativeIcon(spriteBatch, hit.PrimaryIcon, new Rectangle(chip.X + 3, chip.Y + 3, 18, 18), drawSlotFrame: false);
-                VanillaWikiTheme.DrawBorderedText(spriteBatch, label, new Vector2(chip.X + 23, chip.Y + 4), hover ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, 0.68f);
+                Color caption=tracked?new Color(134,234,194):VanillaWikiTheme.TextPrimary;
+                VanillaWikiTheme.DrawBorderedText(spriteBatch,label,new Vector2(chip.X+23,chip.Y+4),hover?VanillaWikiTheme.AccentGold:caption,.68f);
                 if (hover)
-                    WikiHover.Offer(this,hit.PrimaryIcon, WikiUi.Format("一键将「{0}」加入边角待办 HUD","Pin {0} to the task HUD",hit.Title));
+                    WikiHover.Offer(this,hit.PrimaryIcon,tracked?
+                        WikiUi.Format("已在追踪「{0}」，可前往待办查看。","Already tracking {0}. See Todo for progress.",hit.Title):
+                        WikiUi.Format("一键将「{0}」加入边角待办 HUD","Pin {0} to the task HUD",hit.Title));
                 x += w + 5;
             }
+            if(first==0 && i==picks.Count)return;
+            next=i==picks.Count?0:i;
+            moreBox=new Rectangle(rect.Right-34,rect.Top+4,28,24);
+            bool hot=moreBox.Contains(mouse);
+            VanillaWikiTheme.DrawVanillaBox(spriteBatch,moreBox,hot?VanillaWikiTheme.CardSelected:VanillaWikiTheme.ButtonBg,
+                hot?VanillaWikiTheme.AccentGold:VanillaWikiTheme.WindowBorder);
+            VanillaWikiTheme.DrawCenteredButtonText(spriteBatch,next==0?"|<":">",moreBox,VanillaWikiTheme.AccentGold,.76f);
+            if(hot)WikiHover.Offer(this,null,next==0?WikiUi.T("返回第一组","First suggestions"):WikiUi.T("更多推荐","More suggestions"));
         }
     }
 }

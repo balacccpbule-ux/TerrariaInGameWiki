@@ -8,7 +8,7 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
     internal void RefreshTerms(IEnumerable<WikiEntry> source)
         =>display=new WikiSearchEngine(source,phonetics,showModContent,displayNames,display??this);
     private record Indexed(WikiEntry Entry, string Id, string Title, string English, string[] Aliases,
-        string[] Full, string[] Initials, string Summary, string[] Headings, string SortKey);
+        string[] Full, string[] Initials, string Summary, string[] Headings, string SortKey,string? Qualified);
     internal ModSource? Source(string? id)=>(display?.mods??mods).Find(id);
     internal ModSource[] Sources(string filter)=>(display?.mods??mods).Directory(filter,showModContent());
 
@@ -34,12 +34,17 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
         var prior=previous?.rows.ToDictionary(r=>r.Entry.Id);
         rows = entries.Select(e => {
             if(prior!=null&&prior.TryGetValue(e.Id,out var old)&&ReferenceEquals(old.Entry,e))return old;
-            var forms = e.Aliases.Prepend(e.Title).SelectMany(pinyin.Expand).ToArray();
+            // A qualified internal name is searchable verbatim, but the package
+            // prefix is not part of every item's name (e.g. MagicStorage/Heart).
+            string prefix=e.SourceMod+"/";
+            var names=e.Aliases.Select(alias=>alias.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)
+                ?alias[prefix.Length..]:alias).ToArray();
+            var forms = names.Prepend(e.Title).SelectMany(pinyin.Expand).ToArray();
             return new Indexed(e,Pinyin.Key(e.Id),Pinyin.Key(e.Title),Pinyin.Key(e.EnglishTitle),
-                e.Aliases.Select(Pinyin.Key).ToArray(),forms.Select(f=>f.Full).Distinct().ToArray(),
+                names.Select(Pinyin.Key).ToArray(),forms.Select(f=>f.Full).Distinct().ToArray(),
                 forms.Select(f=>f.Initials).Distinct().ToArray(),Pinyin.Key(e.Summary),
                 e.Sections.Where(s=>s.Id!="wiki-source").Select(s=>Pinyin.Key(s.Heading)).Distinct().ToArray(),
-                pinyin.SortKey(e.Title));
+                pinyin.SortKey(e.Title),e.PrimaryIcon?.ModFullName is {} full?Pinyin.Key(full):null);
         }).OrderBy(r=>r.SortKey,StringComparer.Ordinal)
             .ThenBy(r=>r.Entry.Title,StringComparer.Ordinal).ThenBy(r=>r.Entry.Id,StringComparer.Ordinal).ToList();
         mods = new ModSearchCatalog(rows.Select(r => r.Entry), pinyin, displayNames);
@@ -111,7 +116,7 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
             if (sourceMod is not null && sourceMod != "Terraria") return PlayerSearchResults.Empty;
             sourceMod = "Terraria";
         }
-        var hits = Query(parsed, category, null, sourceMod, int.MaxValue, bookmarks);
+        var hits = Query(parsed, category, null, sourceMod, int.MaxValue, bookmarks,player:true);
         return new(hits, [], parsed.Sources?.Single(), parsed.Text, parsed.Sources != null);
     }
 
@@ -141,7 +146,7 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
             { InitialLetter=Pinyin.GroupLetter(row.SortKey) };
     }
     private IReadOnlyList<SearchHit> Query(ModQuery parsed,WikiBrowseCategory category,WikiEntryKind? kind,string? sourceMod,int limit,
-        IReadOnlyList<string>? bookmarks = null)
+        IReadOnlyList<string>? bookmarks = null,bool player=false)
     {
         if(limit<=0 || parsed.Sources is { Length: 0 }) return [];
         if (parsed.Sources is [var selected])
@@ -181,11 +186,55 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
         var q=Pinyin.Key(query);
         if(q.Length==0) return [];
         var terms=Terms(query);
-        // The final stable tie-breakers are the index's title and ID order.
-        return candidates.Select(row=>(row,rank:RankTerms(row,terms,q)))
+        // Resolve equally exact titles to the actual item before its overview or tile.
+        var results=candidates.Select(row=>(row,rank:RankTerms(row,terms,q)))
             .Where(hit=>hit.rank.Item1>0).OrderByDescending(hit=>hit.rank.Item1)
+            .ThenByDescending(hit=>player && hit.rank.Item1==100 && hit.row.Entry.Kind==WikiEntryKind.Item)
             .ThenBy(hit=>hit.row.SortKey,StringComparer.Ordinal).ThenBy(hit=>hit.row.Entry.Title.Length).Take(limit)
             .Select(hit=>Hit(hit.row,hit.rank.Item1,hit.rank.Item2)).ToArray();
+        if(!player || query.IndexOfAny(['#','＃','@','＠','/'])>=0)return results;
+        if(results.Length!=0)
+        {
+            // e.g. "Torches" is also the tile alias for "Torch". Preserve the
+            // tile, but let the matching inventory item appear immediately above it.
+            if(results[0].Kind!=WikiEntryKind.Tile)return results;
+            string title=Pinyin.Key(results[0].Title),english=Pinyin.Key(results[0].EnglishTitle);
+            foreach(var singular in PlayerQuery.Singulars(q))
+            {
+                if(singular!=title && singular!=english)continue;
+                var primary=candidates.FirstOrDefault(row=>row.Entry.Kind==WikiEntryKind.Item &&
+                    row.Entry.SourceMod==results[0].SourceMod && (row.Title==singular || row.English==singular));
+                if(primary!=null)return results.Where(h=>h.EntryId!=primary.Entry.Id)
+                    .Prepend(Hit(primary,95,"物品名称")).Take(limit).ToArray();
+            }
+            return results;
+        }
+        // Keep aliases, hidden-mod restrictions, category and bookmarks in the same pool.
+        // A plural can be a tile's internal name (Torches) even when the
+        // craftable item is singular (Torch). Check all forms before settling.
+        SearchHit[]? fallback=null;
+        var names=PlayerQuery.ItemNames(query,out var subject);
+        foreach(var key in names.Length==0?PlayerQuery.Singulars(q):names)
+        {
+            var exact=candidates.Where(row=>row.Title==key || row.English==key || row.Aliases.Contains(key))
+                .OrderByDescending(row=>row.Entry.Kind==WikiEntryKind.Item)
+                .Select(row=>Hit(row,95,"物品名称")).ToArray();
+            if(exact.Length==0)continue;
+            if(exact[0].Kind==WikiEntryKind.Item)return exact;
+            fallback??=exact;
+        }
+        if(fallback!=null)return fallback;
+        string needle=subject??q;
+        if(!PlayerQuery.CanSuggest(needle))return [];
+        bool spokenFragment=names.Length>0 && needle.Length>=3 && needle.All(c=>c is >= '\u4e00' and <= '\u9fff');
+        var sounds=phonetics.Expand(needle).Select(x=>x.Full).ToHashSet(StringComparer.Ordinal);
+        // Do not pick a winner between homophones. Show a short, clearly
+        // labelled set, or leave the query empty when it is too ambiguous.
+        var options=candidates.Where(row=>row.Entry.Kind==WikiEntryKind.Item &&
+            (PlayerQuery.Near(needle,row.Title) || PlayerQuery.Near(needle,row.English) ||
+             spokenFragment && row.Title.Contains(needle,StringComparison.Ordinal) ||
+             sounds.Count!=0 && SharesPronunciation(row.Full,sounds))).Take(6).ToArray();
+        return options.Length>5?[]:options.Select(row=>Hit(row,10,"相近名称") with { Suggested=true }).ToArray();
     }
     private static string[] Terms(string query) => query.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)
         .Select(Pinyin.Key).Where(t=>t.Length>0).Distinct(StringComparer.Ordinal).ToArray();
@@ -203,18 +252,39 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
         }
         return (Math.Max(sum/terms.Length,whole.Item1),"多词匹配");
     }
+    // Called for every indexed row and often several times per keystroke.
+    // Capturing the needle in Enumerable.Any would allocate a closure and
+    // delegates even for non-matches. Walk the already-normalized arrays.
+    private static bool HasPrefix(string[] values,string key)
+    {
+        foreach(string value in values)
+            if(value.StartsWith(key,StringComparison.Ordinal))return true;
+        return false;
+    }
+    private static bool HasFragment(string[] values,string key)
+    {
+        foreach(string value in values)
+            if(value.Contains(key,StringComparison.Ordinal))return true;
+        return false;
+    }
+    private static bool SharesPronunciation(string[] values,HashSet<string> sounds)
+    {
+        foreach(string value in values)
+            if(sounds.Contains(value))return true;
+        return false;
+    }
     private static (int,string) Rank(Indexed row,string q)
     {
         if(q.Length==0) return (1,"分类浏览");
         if(row.Title==q || row.Id==q || row.English==q) return (100,"标题或编号");
-        if(row.Aliases.Contains(q)) return (90,"别名");
+        if(row.Qualified==q || row.Aliases.Contains(q)) return (90,"别名");
         if(row.Title.StartsWith(q,StringComparison.Ordinal) || row.English.StartsWith(q,StringComparison.Ordinal)) return (80,"标题前缀");
         if(row.Initials.Contains(q)) return (75,"首字母");
-        if(row.Initials.Any(s=>s.StartsWith(q,StringComparison.Ordinal))) return (70,"首字母前缀");
-        if(row.Full.Any(s=>s.StartsWith(q,StringComparison.Ordinal))) return (60,"拼音前缀");
-        if(row.Title.Contains(q) || row.English.Contains(q) || row.Aliases.Any(s=>s.Contains(q))) return (50,"名称片段");
-        if(row.Full.Any(s=>s.Contains(q))) return (40,"拼音片段");
-        if(row.Headings.Any(s=>s.Contains(q,StringComparison.Ordinal))) return (30,"章节标题");
+        if(HasPrefix(row.Initials,q)) return (70,"首字母前缀");
+        if(HasPrefix(row.Full,q)) return (60,"拼音前缀");
+        if(row.Title.Contains(q) || row.English.Contains(q) || HasFragment(row.Aliases,q)) return (50,"名称片段");
+        if(HasFragment(row.Full,q)) return (40,"拼音片段");
+        if(HasFragment(row.Headings,q)) return (30,"章节标题");
         return row.Summary.Contains(q) ? (20,"摘要") : (0,"");
     }
 }

@@ -22,9 +22,11 @@ public sealed class InventorySnapshotProvider(Func<IEnumerable<(int ItemId,int S
         sampledAt=now;
         return snapshot=new ReadOnlyDictionary<int,int>(counts);
     }
+    public int? ResolveItemId(int? itemId,string? modItemFullName)=>
+        string.IsNullOrEmpty(modItemFullName) ? itemId : resolveModItem(modItemFullName);
     public int GetOwnedCount(int? itemId,string? modItemFullName=null)
     {
-        int? id=string.IsNullOrEmpty(modItemFullName) ? itemId : resolveModItem(modItemFullName);
+        int? id=ResolveItemId(itemId,modItemFullName);
         return id is >0 ? Capture().GetValueOrDefault(id.Value) : 0;
     }
 }

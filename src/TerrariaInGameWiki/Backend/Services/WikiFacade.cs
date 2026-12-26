@@ -12,7 +12,8 @@ public sealed class WikiFacade
     public IWikiRepository Repository { get; }
     internal WikiSearchEngine SearchIndex { get; }
     public IWikiSearchEngine SearchEngine => SearchIndex;
-    public IWikiHistoryManager History { get; }
+    public IWikiHistoryManager History => Pages;
+    internal WikiHistoryManager Pages { get; }
     public IContextResolver Context { get; }
     public IEntityRelationService Relations { get; }
     public DiskWikiCache Cache { get; }
@@ -67,9 +68,11 @@ public sealed class WikiFacade
     internal string[] ChatTodos()=>todos.ChatSummary();
     internal void CloseAiPlanner(){FieldTranslator.Stop();Translator.Dispose();aiPlanner.Dispose();}
     public ITodoService Todos => todos;
+    internal bool HasEntryPin(WikiEntry entry,bool ingredients)=>todos.HasEntryPin(entry,ingredients);
     public IPlannerService Planner => planner;
     internal IReadOnlyList<PlannerNode> PlanRecipe(WikiRecipe recipe,int count=1) =>
         planner.GenerateSelectedRecipeTree(recipe.ResultId,RecipeRoute.Key(recipe),count);
+    internal bool TrackRecommendation(int itemId,WikiRecipe? recipe)=>todos.TrackRecommendation(itemId,recipe);
     internal TodoTask TrackRecipe(WikiRecipe recipe,int count=1) =>
         todos.AddSelectedRecipeTask(recipe.ResultId,RecipeRoute.Key(recipe),count);
     internal PlannerNode PlaceRelatedEntry(WikiEntry entry, float x, float y, string? anchorId, bool pickedProduct) =>
@@ -88,7 +91,8 @@ public sealed class WikiFacade
     private CancellationTokenSource scanLifetime=new();
     private Task<WorkstationStorage>? pendingWorldScan;
     private (string? World,int Player,int X,int Y,bool All,int OpenChest,bool Quotes) pendingKey;
-    private IReadOnlyDictionary<int,int>? lastPersonal,combinedMaterials;
+    private IReadOnlyDictionary<int,int>? lastPersonal;
+    private KnownMaterialCounts? combinedMaterials;
     internal IReadOnlyDictionary<int,int> PlanningMaterials()
     {
         if(Main.gameMenu || Main.dedServ || Main.LocalPlayer is not {active:true} player)return todos.PersonalMaterials();
@@ -96,13 +100,18 @@ public sealed class WikiFacade
         var key=(worldKey,player.whoAmI,(int)(player.Center.X/16),(int)(player.Center.Y/16),all,player.chest,ModContent.GetInstance<WikiClientConfig>().ShowConversionQuotes);
         long now=Environment.TickCount64;
         bool backgroundScan=all && Main.netMode==Terraria.ID.NetmodeID.SinglePlayer;
+        // Never present a late result from a now-disabled scan as the current view.
+        if(pendingWorldScan!=null && (!backgroundScan || pendingKey.World!=worldKey ||
+            pendingKey.Player!=player.whoAmI || pendingKey.OpenChest!=player.chest || pendingKey.Quotes!=key.ShowConversionQuotes))
+        {
+            scanLifetime.Cancel();scanLifetime.Dispose();scanLifetime=new();
+            _=pendingWorldScan.Exception;
+            pendingWorldScan=null;
+        }
         if(pendingWorldScan is {IsCompleted:true} finished)
         {
-            if(backgroundScan && pendingKey.World==worldKey && pendingKey.Player==player.whoAmI)
-            {
-                cachedWorkshop=finished.IsCompletedSuccessfully?finished.Result:WorkstationStorage.Unavailable;
-                workshopKey=pendingKey;scannedAt=now;combinedMaterials=null;
-            }
+            cachedWorkshop=finished.IsCompletedSuccessfully?finished.Result:WorkstationStorage.Unavailable;
+            workshopKey=pendingKey;scannedAt=now;combinedMaterials=null;
             _=finished.Exception;pendingWorldScan=null;
         }
         bool contextChanged=workshopKey.World!=worldKey || workshopKey.Player!=player.whoAmI || workshopKey.All!=all || workshopKey.OpenChest!=player.chest ||
@@ -112,7 +121,19 @@ public sealed class WikiFacade
             if(backgroundScan)
             {
                 if(pendingWorldScan==null){pendingKey=key;pendingWorldScan=workshop.CaptureAsync(true,Agent.Dispatcher,scanLifetime.Token);}
-                if(cachedWorkshop==null || contextChanged)return todos.PersonalMaterials();
+                if(cachedWorkshop==null || contextChanged)
+                {
+                    // The bag is a lower bound, not proof that unseen chests are empty.
+                    // Keep the result stable across all controls drawn in this frame.
+                    cachedWorkshop=null;
+                    var bag=todos.PersonalMaterials();
+                    if(combinedMaterials?.Coverage!=ChestCoverage.Scanning || !ReferenceEquals(bag,lastPersonal))
+                    {
+                        combinedMaterials=KnownMaterialCounts.DuringScan(bag);
+                        lastPersonal=bag;
+                    }
+                    return combinedMaterials;
+                }
             }
             else{cachedWorkshop=workshop.Capture(all);workshopKey=key;scannedAt=now;combinedMaterials=null;}
         }
@@ -133,8 +154,9 @@ public sealed class WikiFacade
     {
         if(refresh)scannedAt=0;
         var stock=PlanningMaterials();
-        return cachedWorkshop!=null && ReferenceEquals(stock,combinedMaterials)
-            ? cachedWorkshop : WorkstationStorage.Unavailable with {PersonalAtCapture=stock};
+        return stock is KnownMaterialCounts {Breakdown:{} snapshot} ? snapshot :
+            WorkstationStorage.Unavailable with {PersonalAtCapture=stock,
+                Scope=stock is KnownMaterialCounts known ? known.Coverage : ChestCoverage.Unobserved};
     }
 
     internal WikiFacade(Mod mod)
@@ -157,6 +179,7 @@ public sealed class WikiFacade
         Relations=new EntityRelationService(Repository);
         using var reader=new StreamReader(mod.GetFileStream("Assets/WikiData/pinyin.tsv"));
         var pinyin=new Pinyin(reader);
+        if(!Main.dedServ)PlayerQuery.Prepare();
         SearchIndex=new WikiSearchEngine(Repository.GetAllSummaries(),pinyin,
             ()=>ModContent.GetInstance<WikiClientConfig>().ShowModContent,
             ModLoader.Mods.ToDictionary(m => m.Name, m => m.DisplayNameClean, StringComparer.OrdinalIgnoreCase));
@@ -168,7 +191,7 @@ public sealed class WikiFacade
         {mod.Logger.Warn("Wiki Agent 事务待恢复，保留记录以免覆盖已有数据。");}
         var history=new WikiHistoryManager(Repository,config.MaxHistoryEntries,bookmarkPath);
         history.Navigated+=entry=>OnEntryNavigated?.Invoke(entry);
-        History=history;
+        Pages=history;
         Cache=new(Path.Combine(Main.SavePath,"TerrariaInGameWiki","Cache"));
         var registry=ModWikiRegistry.Load(Path.Combine(Main.SavePath,"TerrariaInGameWiki","custom_mod_wikis.json"),message=>mod.Logger.Warn(message));
         online=new MediaWikiOnlineProvider(Cache,Repository,()=>ModContent.GetInstance<WikiClientConfig>().EnableOnlineFallback,

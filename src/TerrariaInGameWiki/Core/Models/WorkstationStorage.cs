@@ -14,17 +14,23 @@ internal readonly record struct FurnitureBounds(int X,int Y,int Width,int Height
 internal sealed record WorkshopStation(FurnitureBounds Bounds,int Type,int[] CraftsAt);
 internal sealed record ChestMaterial(int Id,string Name,int Count);
 internal sealed record WorkshopChest(FurnitureBounds Bounds,IEnumerable<ChestMaterial> Items,string? Source=null);
-internal enum ChestCoverage { Complete, Unobserved, OpenOnly }
+internal enum ChestCoverage { Complete, Unobserved, OpenOnly, Scanning }
 
 internal sealed class KnownMaterialCounts(Dictionary<int,int> counts,ChestCoverage coverage)
     : System.Collections.ObjectModel.ReadOnlyDictionary<int,int>(counts)
 {
     internal WorkstationStorage? Breakdown {get;init;}
     internal ChestCoverage Coverage {get;}=coverage;
+    internal static KnownMaterialCounts DuringScan(IReadOnlyDictionary<int,int> personal)=>
+        new(new Dictionary<int,int>(personal),ChestCoverage.Scanning);
     internal static ChestCoverage Scope(IReadOnlyDictionary<int,int> stock)=>
         stock is KnownMaterialCounts known?known.Coverage:ChestCoverage.Complete;
+    internal static string DisplayLabel(ChestCoverage scope)=>scope switch {
+        ChestCoverage.Scanning=>WikiUi.T("正在盘点","Checking storage"),
+        ChestCoverage.Unobserved=>WikiUi.T("箱存未知","Storage unknown"),
+        ChestCoverage.OpenOnly=>WikiUi.T("其他箱存未知","Other storage unknown"),_=>""};
     internal static string Label(ChestCoverage scope)=>scope switch {
-        ChestCoverage.Unobserved=>"箱存未知",ChestCoverage.OpenOnly=>"其他箱存未知",_=>""};
+        ChestCoverage.Scanning=>"正在盘点",ChestCoverage.Unobserved=>"箱存未知",ChestCoverage.OpenOnly=>"其他箱存未知",_=>""};
 }
 
 internal sealed partial record WorkstationStorage(string Coverage,IReadOnlyList<WorkshopStation> Stations,int ChestCount,

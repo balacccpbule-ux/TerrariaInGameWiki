@@ -6,7 +6,7 @@ public sealed class WikiHistoryManager : IWikiHistoryManager
     private readonly IWikiRepository repository;
     private readonly int max;
     private readonly string bookmarkPath;
-    private readonly List<string> history = [];
+    private readonly List<string?> history = [];
     private HashSet<string> bookmarks;
     private int cursor = -1;
 
@@ -26,28 +26,36 @@ public sealed class WikiHistoryManager : IWikiHistoryManager
     public string? CurrentEntryId => cursor >= 0 ? history[cursor] : null;
     public bool CanGoBack => cursor > 0;
     public bool CanGoForward => cursor+1 < history.Count;
-    public IReadOnlyList<string> RecentHistory => history.AsReadOnly();
+    public IReadOnlyList<string> RecentHistory => history.OfType<string>().ToArray();
+
+    // Home participates in Back/Forward without introducing a fake wiki ID
+    // into recent entries, search, bookmarks or persistence.
+    internal void VisitHome()=>Push(null);
+    private void Push(string? id)
+    {
+        if(cursor>=0 && CurrentEntryId==id)return;
+        history.RemoveRange(cursor+1,history.Count-cursor-1);
+        history.Add(id);
+        if(history.Count>max)history.RemoveAt(0);
+        cursor=history.Count-1;
+    }
 
     public WikiEntry? NavigateTo(WikiLinkTarget target)
     {
         var entry=repository.ResolveLink(target);
         if (entry is null) return null;
-        if (CurrentEntryId != entry.Id)
-        {
-            history.RemoveRange(cursor+1,history.Count-cursor-1);
-            history.Add(entry.Id);
-            if (history.Count > max) history.RemoveAt(0);
-            cursor=history.Count-1;
-        }
+        Push(entry.Id);
         Navigated?.Invoke(entry);
         return entry;
     }
     private WikiEntry? Move(int index)
     {
         if(index < 0 || index >= history.Count) return null;
+        if(history[index] is not {} id){cursor=index;return null;}
+        var entry=repository.GetById(id);
+        if(entry is null)return null;
         cursor=index;
-        var entry=repository.GetById(history[index]);
-        if(entry is not null) Navigated?.Invoke(entry);
+        Navigated?.Invoke(entry);
         return entry;
     }
     public WikiEntry? GoBack() => Move(cursor-1);

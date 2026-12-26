@@ -193,14 +193,14 @@ internal sealed partial class ProgressionAdvisorView : UIElement
             {
                 StageGoalActions.AddTodo(goal, facade.Todos);
                 SoundEngine.PlaySound(SoundID.MenuTick);
-                onStatusMessage($"已加入边角待办：{goal.Title}");
+                onStatusMessage(WikiUi.T("已追踪 ","Tracking ")+goal.Title);
             },
             onAddPlanner: () =>
             {
                 int count = facade.Planner.CurrentBoard.Nodes.Count;
                 StageGoalActions.AddPlannerNode(goal, facade.Planner, 80f + count % 4 * 230f, 80f + count / 4 * 96f);
                 SoundEngine.PlaySound(SoundID.MenuTick);
-                onStatusMessage($"已加入规划板：{goal.Title}");
+                onStatusMessage(WikiUi.Format("规划板 · {0}","On the board · {0}",goal.Title));
                 onSwitchToPlanner();
             });
 

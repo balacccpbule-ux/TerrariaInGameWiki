@@ -20,6 +20,16 @@ This **tModLoader 1.4.4** mod combines an in-game wiki, a crafting planner, a ta
 
 ---
 
+## v1.1.5 · 合成路线、检索与快速 AI / Crafting, Search & Quick AI
+
+- **Search / 检索** — Try `How can I make an iron bar?` or `火把咋做`. 搜索支持更多日常问法、数量和英文复数。
+- **Crafting / 合成树** — Iron bars now favor ore over recycling fences. 查铁锭时优先从铁矿开始，减少来回拆解。
+- **Stock / 库存** — Plans and tasks refresh when you move items in supported Magic Storage networks. 规划板和待办同步更新缺口，盘点中也会提示。
+- **Planner / 规划板** — Undo or redo edits with **Ctrl+Z** and **Ctrl+Y**. 改进便签保存、返回导航和窄屏布局。
+- **Advice only / AI 仅给建议** — Enable the AI guide and choose **Config → General → Advice only** to keep your board, tasks and current page unchanged when asking a question. 启用 AI 助手后，在 **配置 → 常用** 打开「AI 仅给建议」，新提问就不会自动改动画板、待办或切换页面。
+
+[Full notes / 完整更新说明](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/tag/v1.1.5)
+
 ## v1.1.4 · 用途树、库存与配装 / Crafting Uses, Storage & Loadouts
 
 - **K / L** — Press again to close the Wiki or Quick Search. Click the search box to type. 再按一次关闭百科或便携速查，点搜索框开始输入。

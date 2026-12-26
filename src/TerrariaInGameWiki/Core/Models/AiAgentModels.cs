@@ -14,17 +14,23 @@ public sealed record AiPendingConfirmation(string Id,string WorldKey,string Tool
 public sealed record AiBoardChange(string BoardId,string Name,bool Created,bool Renamed,bool Switched,string[] NodeIds,
     int NodesAdded,int EdgesChanged,int NotesWritten)
 {
+    internal static string BoardLabel(string name)=>name=="规划板"?WikiUi.T("规划板","Planner"):name;
     public string Describe()
     {
         var parts=new List<string>();
-        if(Created)parts.Add("新建画板");
-        if(Renamed)parts.Add("已改名");
-        if(NodesAdded>0)parts.Add($"新增 {NodesAdded} 个节点");
-        if(NodeIds.Length>NodesAdded)parts.Add($"更新 {NodeIds.Length-NodesAdded} 个节点");
-        if(EdgesChanged>0)parts.Add($"变更 {EdgesChanged} 条连线");
-        if(NotesWritten>0)parts.Add($"写入 {NotesWritten} 条备注");
-        if(parts.Count==0 && Switched)parts.Add("仅切换画板，内容未变");
-        return $"「{Name}」"+string.Join("，",parts);
+        if(Created)parts.Add(WikiUi.T("新建画板","Board created"));
+        if(Renamed)parts.Add(WikiUi.T("已改名","Renamed"));
+        if(NodesAdded>0)parts.Add(NodesAdded==1?WikiUi.T("新增 1 个节点","Added 1 node"):
+            WikiUi.Format("新增 {0} 个节点","Added {0} nodes",NodesAdded));
+        int updated=NodeIds.Length-NodesAdded;
+        if(updated>0)parts.Add(updated==1?WikiUi.T("更新 1 个节点","Updated 1 node"):
+            WikiUi.Format("更新 {0} 个节点","Updated {0} nodes",updated));
+        if(EdgesChanged>0)parts.Add(EdgesChanged==1?WikiUi.T("变更 1 条连线","Changed 1 link"):
+            WikiUi.Format("变更 {0} 条连线","Changed {0} links",EdgesChanged));
+        if(NotesWritten>0)parts.Add(NotesWritten==1?WikiUi.T("写入 1 条备注","Added 1 note"):
+            WikiUi.Format("写入 {0} 条备注","Added {0} notes",NotesWritten));
+        if(parts.Count==0 && Switched)parts.Add(WikiUi.T("仅切换画板，内容未变","Switched boards. No edits."));
+        return WikiUi.Chinese?$"「{Name}」"+string.Join("，",parts):string.Join(" · ",parts.Prepend(BoardLabel(Name)));
     }
 }
 public sealed record AiAgentReceipt(IReadOnlyList<string> ExecutedActions,AiUndoBatch? Undo,IReadOnlyList<AiPendingConfirmation> Confirmations)

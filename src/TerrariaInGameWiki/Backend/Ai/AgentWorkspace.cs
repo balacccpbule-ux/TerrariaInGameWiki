@@ -178,8 +178,9 @@ internal sealed partial class AgentWorkspace(AgentEnvironment host,AiPlanParser 
         || guard.Blocks(host.Repo.ResolveLink(new(ItemId:g.TargetItemId,NpcId:g.TargetNpcId)));
     internal string Caption(string name,JsonElement args)
     {
-        if(!AgentToolCatalog.ByName.TryGetValue(name,out var spec))return "核对百科工具";
-        if(args.ValueKind!=JsonValueKind.Object)return spec.Label;
+        if(!AgentToolCatalog.ByName.TryGetValue(name,out var spec))return WikiUi.T("核对百科工具","Check wiki tools");
+        string label=AgentToolCatalog.DisplayLabel(spec.Label);
+        if(args.ValueKind!=JsonValueKind.Object)return label;
         string? Field(string key)=>args.TryGetProperty(key,out var value) && value.ValueKind==JsonValueKind.String?value.GetString():null;
         string? subject=Field("entry");
         if(subject is {Length:>0 and <=180})
@@ -188,8 +189,8 @@ internal sealed partial class AgentWorkspace(AgentEnvironment host,AiPlanParser 
             subject=entry!=null&&!guard.Blocks(entry)?entry.Title:null;
         }
         else subject=Field("title")??Field("query");
-        if(!string.IsNullOrWhiteSpace(subject) && !guard.Mentions(subject))return spec.Label+"「"+guard.Safe(subject,42)+"」";
-        return spec.Label;
+        if(!string.IsNullOrWhiteSpace(subject) && !guard.Mentions(subject))return label+(WikiUi.Chinese?"「"+guard.Safe(subject,42)+"」":" · "+guard.Safe(subject,42));
+        return label;
     }
 
     internal object Execute(string name,JsonElement args)

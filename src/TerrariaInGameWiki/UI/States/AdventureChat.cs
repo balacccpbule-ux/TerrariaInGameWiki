@@ -28,6 +28,7 @@ internal static class AdventureChat
     internal static bool Working=>cancellation!=null;
     internal static string? PendingQuestion=>inFlight;
     internal static DateTimeOffset ShowUntil {get;private set;}
+    internal static void MarkReplySeen()=>ShowUntil=default;
     private static long lastTool;
     private static string toolLabel=WikiUi.T("正在查询百科…","Checking wiki…");
     internal static string Status=>Stage switch {
@@ -94,9 +95,9 @@ internal static class AdventureChat
     }
     internal static void Post(Action action)=>pending.Enqueue(action);
     internal static void Pump(){while(pending.TryDequeue(out var apply))apply();}
-    internal static bool Send(string text,AiChatMode mode,bool regenerate=false,bool compact=false,string? displayText=null,AiQuestionOptions? options=null)
+    internal static bool Send(string text,AiChatMode mode,bool regenerate=false,bool compact=false,string? displayText=null,AiQuestionOptions? options=null,Action? onFailure=null)
     {
-        if(mode!=AiChatMode.FullK)return !compact && !regenerate && PortableChat.For(mode).Send(text,displayText,options);
+        if(mode!=AiChatMode.FullK)return !compact && !regenerate && PortableChat.For(mode).Send(text,displayText,options,onFailure);
         if(AiVisitPlayer.Current is {} visits && (!visits.CanUse || visits.Inviting))return false;
         if(Facade is null || !Settings.AiEnabled || (!compact && !regenerate && string.IsNullOrWhiteSpace(text)))return false;
         if(regenerate && inFlight is {} question){text=question;options=PendingOptions;regenerate=false;}
@@ -108,6 +109,7 @@ internal static class AdventureChat
         async Task Execute(AiPlannerService ai)
         {
             string result;
+            bool accepted=false;
             try
             {
                 if(compact)
@@ -116,6 +118,7 @@ internal static class AdventureChat
                 {
                     var turn=await (regenerate?ai.RegenerateAsync(Settings,mode,progress,cts.Token):
                         ai.AskWithOptions(Settings,text,mode,options,progress,cts.Token)).ConfigureAwait(false);
+                    accepted=turn.Success;
                     result=turn.Success?WikiUi.T("AI 已回复","AI replied"):turn.ErrorMessage??WikiUi.T("请求未完成。","Request incomplete.");
                 }
             }
@@ -123,7 +126,9 @@ internal static class AdventureChat
             catch(Exception){result=WikiUi.T("本轮请求未完成，请检查本地配置或会话。","Request failed. Check your settings and chat.");}
             pending.Enqueue(()=>{
                 if(seq==generation){cancellation=null;inFlight=null;PendingOptions=null;regenerating=false;Stage=AiActivityStage.Idle;
-                    clock.Stop();Notice=result;ShowUntil=DateTimeOffset.UtcNow.AddSeconds(5);Refresh();}
+                    clock.Stop();Notice=result;ShowUntil=DateTimeOffset.UtcNow.AddSeconds(5);Refresh();
+                    if(!accepted && !compact && !regenerate)onFailure?.Invoke();
+                }
                 cts.Dispose();
             });
         }
@@ -135,7 +140,7 @@ internal static class AdventureChat
     {
         if(Facade is null)return;
         var r=Facade.AiPlanner.ApplyProposal(plan,board,todos);
-        Notify(r.ErrorMessage??$"已落地 {r.CreatedNodeCount} 个规划节点、{r.CreatedTodoCount} 条待办。");Refresh();
+        Notify(r.ErrorMessage??WikiUi.Format("已添加 {0} 个规划节点、{1} 条待办。","Added to planner · Nodes {0} · Tasks {1}",r.CreatedNodeCount,r.CreatedTodoCount));Refresh();
     }
     private static void CancelTest()
     {

@@ -24,6 +24,7 @@ internal sealed partial class AdventureChatView : UIElement
     private readonly List<(int Message,float Top)> anchors=[];
     private readonly List<UIElement> parts=[];
     private bool inMessage,showTools,followSend,keepReading;
+    private int editRevision;
     private const int PageSize=8;
     private int? pageStart;
     private bool pageChanged,morePanels;
@@ -76,6 +77,7 @@ internal sealed partial class AdventureChatView : UIElement
     {
         OverflowHidden=true;
         this.mode=mode;this.navigate=navigate;openConfig=config;entryReference=entry;boardReference=board;
+        input.OnTextChanged+=_=>editRevision++;
         input.OnSubmitted+=_=>Submit();sessionName.OnSubmitted+=_=>Rename();
         send=new AdventureButton(WikiUi.T("发送","Send"),Submit);
         latest=new(WikiUi.T("回到最新","Latest"),()=>{
@@ -102,7 +104,7 @@ internal sealed partial class AdventureChatView : UIElement
         modeToggle.Label=label;modeToggle.Disabled=disabled;
     }
     internal void Blur(){input.Blur();sessionName.Blur();CloseQuestionMenu();}
-    private bool SendMessage(string text,AiQuestionOptions options)
+    private bool SendMessage(string text,AiQuestionOptions options,Action? onFailure)
     {
         string wireText=text;
         if(mode==AiChatMode.PlannerPopup)
@@ -111,7 +113,7 @@ internal sealed partial class AdventureChatView : UIElement
             if(!string.IsNullOrWhiteSpace(ctx))
                 wireText=ctx+"\n"+WikiUi.T("玩家针对该节点提问：","Player question about this node: ")+text;
         }
-        if(!AdventureChat.Send(wireText,mode,displayText:text,options:options))return false;
+        if(!AdventureChat.Send(wireText,mode,displayText:text,options:options,onFailure:onFailure))return false;
         showTools=false;followSend=true;pageStart=null;return true;
     }
     internal void PrepareLoadout(string prompt)
@@ -316,8 +318,8 @@ internal sealed partial class AdventureChatView : UIElement
             }
             if(r.Undo?.Domains is {} domains)
             {
-                var labels=domains.Keys.Where(k=>k!="planner" || boards.Count==0).Select(AgentEnvironment.Label);
-                if(labels.Any())Line(WikiUi.T("已写入 · ","Applied · ")+string.Join("、",labels));
+                var labels=domains.Keys.Where(k=>k!="planner" || boards.Count==0).Select(AgentEnvironment.DisplayLabel);
+                if(labels.Any())Line(WikiUi.T("已写入 · ","Applied · ")+string.Join(WikiUi.Chinese?"、":", ",labels));
             }
             else if(r.ExecutedActions.Count>0 && r.Boards.Count==0)Line(WikiUi.T("本轮没有写入改动","No changes this turn"));
         }
@@ -325,8 +327,8 @@ internal sealed partial class AdventureChatView : UIElement
         {
             Buttons(((WikiUi.Format("工具记录（{0}）","Tool history ({0})",r.ExecutedActions.Count)+(expandedReceipts.Contains(r.Id)?"−":"+")),()=>{
                 if(!expandedReceipts.Add(r.Id))expandedReceipts.Remove(r.Id);keepReading=true;revision=-1;}));
-            if(expandedReceipts.Contains(r.Id))Line(string.Join(" · ",r.ExecutedActions.GroupBy(x=>x).Select(g=>
-                g.Count()==1?g.Key:$"{g.Key}（{g.Count()}）")));
+            if(expandedReceipts.Contains(r.Id))Line(string.Join(" · ",r.ExecutedActions.GroupBy(AgentToolCatalog.DisplayHistory).Select(g=>
+                g.Count()==1?g.Key:$"{g.Key} ×{g.Count()}")));
         }
         UndoButton(r.Undo);
         foreach(var c in r.Confirmations){
@@ -361,6 +363,10 @@ internal sealed partial class AdventureChatView : UIElement
         lastSession=s?.Id;list.Clear();rows.Clear();anchors.Clear();parts.Clear();inMessage=false;
         if(newSession){panels.Clear();pageStart=null;pageChanged=false;showTools=false;renaming=false;sessionName.Blur();readingPosition=-1;expandedReceipts.Clear();openRecipes.Clear();openAnswers.Clear();selectedSteps.Clear();}
         var title=Full?s?.Title??WikiUi.T("新冒险","New adventure"):WikiUi.T("快速 AI · 单次问答","Quick AI · One question");
+        if(settings.AdviceOnly)title=WikiUi.T("仅给建议","Advice only")+" · "+title;
+        input.Placeholder=settings.AdviceOnly
+            ?WikiUi.T("仅给建议 · 可在配置中恢复操作","Advice only · Allow actions in Settings")
+            :Full ? WikiUi.T("输入问题，回车发送","Ask anything, press Enter to send") : WikiUi.T("快速提问，回车发送","Quick ask, press Enter");
         float headerSpace=layoutWidth-(mode==AiChatMode.MinimalL?108:205);
         sessionHeading=headerSpace>=64?AdventureLayout.Wrap(title,headerSpace,0.7f).FirstOrDefault()??"":"";
         if(sessionHeading!=title && sessionHeading.Length>0)sessionHeading+="…";
@@ -573,6 +579,10 @@ internal sealed partial class AdventureChatView : UIElement
         if(prompt)return;
         if(Full && sessionHeading.Length>0)VanillaWikiTheme.DrawBorderedText(sb,sessionHeading,
             new Vector2(r.X+(mode==AiChatMode.MinimalL?8:97),r.Y+7),VanillaWikiTheme.TextMuted,0.7f);
+        // Only the visible latest page consumes the notification. A completed
+        // response while the user is back in the world must still be reachable.
+        if(Full && !Working && pageStart==null && scroll.ViewPosition+scroll.ViewSize>=scroll.MaxViewSize-3)
+            AdventureChat.MarkReplySeen();
         string status=Full?AdventureChat.Status:Portable.Status;
         if(!Working && status.Length==0 && r.Width>=560)
             VanillaWikiTheme.DrawBorderedText(sb,WikiUi.T("单击预览 · Shift+左键查词","Click to preview · Shift-click for wiki"),new Vector2(r.X+6,r.Bottom-92),VanillaWikiTheme.TextMuted,0.66f);

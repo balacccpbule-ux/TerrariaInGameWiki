@@ -228,9 +228,9 @@ internal sealed partial class WikiMainUIState
             (T("有后续用途","Crafting materials"),()=>GuideFilter(mod,all.Where(e=>e.RuntimeData?.Item?.UsedIn.Count>0).ToArray(),T("可继续合成","Crafting materials"))));
         var featured=all.Where(e=>e.RuntimeData?.Item?.CraftedFrom.Count>0).OrderByDescending(e=>e.RuntimeData!.Item!.UsedIn.Count).Take(3).ToList();
         foreach(var e in featured){
-            var recipe=e.RuntimeData!.Item!.CraftedFrom[0];
+            if(e.RuntimeData?.Item is not {} product || RecipeRoute.Default(product) is not {} recipe)continue;
             detailList.Add(new InlineFlowElement([new LinkInline(e.Title,new(EntryId:e.Id),e.PrimaryIcon),
-                new TextInline(T($"    {recipe.Ingredients.Count} 种原料  ·  {e.RuntimeData.Item.CraftedFrom.Count} 个配方",$"   Ingredients {recipe.Ingredients.Count} · Recipes {e.RuntimeData.Item.CraftedFrom.Count}"),HexColor:"#B7CEED")],NavigateTo,.78f));
+                new TextInline(T($"    {recipe.Ingredients.Count} 种原料  ·  {product.CraftedFrom.Count} 个配方",$"   Ingredients {recipe.Ingredients.Count} · Recipes {product.CraftedFrom.Count}"),HexColor:"#B7CEED")],NavigateTo,.78f));
         }
         if(WikiTranslateBarElement.Ready)
         {

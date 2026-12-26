@@ -121,7 +121,7 @@ internal sealed class SmartGoalPickerOverlay : UIElement
             if (parent.RuntimeData?.Item is { } item)
             {
                 // 1. Direct crafting ingredients (with exact recipe count!)
-                var recipe = selectedRecipe == null ? item.CraftedFrom.FirstOrDefault() : RecipeRoute.Find(item,selectedRecipe);
+                var recipe = selectedRecipe == null ? RecipeRoute.Default(item) : RecipeRoute.Find(item,selectedRecipe);
                 if (recipe != null)
                 {
                     foreach (Ingredient ing in recipe.Ingredients.Take(6))

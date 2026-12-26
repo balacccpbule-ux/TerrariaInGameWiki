@@ -15,7 +15,7 @@ internal sealed partial class AgentWorkspace
             _=>throw new ArgumentException()};
         if(targets.Length==0 || tool=="clear_planner_board" && Board(a) is {Nodes.Count:0,Edges.Count:0,Texts.Count:0,Strokes.Count:0})return new{message="没有待处理的目标。"};
         var (stamp,names)=Targets(tool,boardId,targets);
-        string text=AgentToolCatalog.ByName[tool].Label+" · "+(todo?"":Board(a).Name+" · ")+names;
+        string text=AgentToolCatalog.DisplayLabel(AgentToolCatalog.ByName[tool].Label)+" · "+(todo?"":AiBoardChange.BoardLabel(Board(a).Name)+" · ")+names;
         Pending.Add(new(Guid.NewGuid().ToString("N"),context.WorldKey,tool,boardId,targets,text,stamp));
         return new{pending=true,message="已提交给玩家等待确认。",count=targets.Length};
     }
@@ -24,27 +24,29 @@ internal sealed partial class AgentWorkspace
         if(tool is "remove_todo_tasks" or "clear_completed_todos"){
             var tasks=ids.Select(TaskBy).ToArray();
             if(tool=="clear_completed_todos" && tasks.Any(t=>!t.IsCompleted))throw new ArgumentException();
-            return (AgentJson.Hash(AgentJson.Of(tasks)),$"{tasks.Length} 条待办："+string.Join("、",tasks.Select(t=>t.Title)));
+            return (AgentJson.Hash(AgentJson.Of(tasks)),WikiUi.Format("{0} 条待办：","Tasks ({0}) · ",tasks.Length)+string.Join(WikiUi.Chinese?"、":", ",tasks.Select(t=>t.Title)));
         }
         var b=P.Boards.FirstOrDefault(b=>b.Id==boardId)??throw new ArgumentException();
         if(guard.Mentions(b.Name))throw new ArgumentException(AgentSpoilers.Hidden);
         if(tool is "delete_planner_board" or "clear_planner_board")
-            return(AgentJson.Hash(AgentJson.Of(b)),$"整板 {b.Nodes.Count} 个节点、{b.Edges.Count} 条连线、{b.Texts.Count} 段文本、{b.Strokes.Count} 笔绘图");
+            return(AgentJson.Hash(AgentJson.Of(b)),WikiUi.Format("整板 {0} 个节点、{1} 条连线、{2} 段文本、{3} 笔绘图",
+                "Nodes {0} · Links {1} · Text boxes {2} · Strokes {3}",b.Nodes.Count,b.Edges.Count,b.Texts.Count,b.Strokes.Count));
         var nodes=b.Nodes.ToDictionary(n=>n.Id);
         if(tool=="remove_planner_nodes"){
             var selected=ids.Select(id=>nodes[id]).ToArray();if(selected.Any(Hidden))throw new ArgumentException(AgentSpoilers.Hidden);
             var set=ids.ToHashSet();var edges=b.Edges.Where(e=>set.Contains(e.FromNodeId)||set.Contains(e.ToNodeId)).ToArray();
-            return(AgentJson.Hash(AgentJson.Of(new{b.Name,selected,edges})),$"{ids.Length} 个节点："+string.Join("、",selected.Select(n=>n.Title))+$"（含 {edges.Length} 条相连边）");
+            return(AgentJson.Hash(AgentJson.Of(new{b.Name,selected,edges})),WikiUi.Format("{0} 个节点：{1}（含 {2} 条相连边）","Nodes ({0}) · {1} · Related links ({2})",
+                ids.Length,string.Join(WikiUi.Chinese?"、":", ",selected.Select(n=>n.Title)),edges.Length));
         }
         if(tool!="remove_planner_edges")throw new ArgumentException();
         var selectedEdges=ids.Select(id=>b.Edges.First(e=>e.Id==id)).ToArray();
         var labels=selectedEdges.Select(e=>guard.Safe(nodes[e.FromNodeId].Title)+" → "+guard.Safe(nodes[e.ToNodeId].Title)).ToArray();
-        return(AgentJson.Hash(AgentJson.Of(new{b.Name,selectedEdges,labels})),$"{ids.Length} 条连线："+string.Join("、",labels));
+        return(AgentJson.Hash(AgentJson.Of(new{b.Name,selectedEdges,labels})),WikiUi.Format("{0} 条连线：","Links ({0}) · ",ids.Length)+string.Join(WikiUi.Chinese?"、":", ",labels));
     }
     internal void Confirm(AiPendingConfirmation c)
     {
         if(c.WorldKey!=context.WorldKey || Targets(c.Tool,c.BoardId,c.Targets).Hash!=c.ExpectedHash)
-            throw new InvalidOperationException("目标已有改动，请重新核对。");
+            throw new InvalidOperationException(WikiUi.T("目标已有改动，请重新核对。","The target has changed. Review it before trying again."));
         if(c.Tool is "remove_todo_tasks" or "clear_completed_todos"){foreach(var id in c.Targets)T.RemoveTask(id);return;}
         if(c.Tool=="delete_planner_board"){P.DeleteBoard(c.BoardId);return;}
         var current=P.ActiveBoardId;P.SwitchBoard(c.BoardId);

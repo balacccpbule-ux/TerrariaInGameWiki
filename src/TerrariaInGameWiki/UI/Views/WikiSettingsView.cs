@@ -420,6 +420,9 @@ internal sealed class WikiSettingsView:UIElement
             config.ShowTodoHud,()=>notice=ToggleTaskHud());
         Option(L("AI 助手","AI guide"),L("启用完整助手和快速问答。服务商和密钥可在「AI 连接」中设置。","Enable full and quick AI. Set your provider and key in AI connection."),
             s.AiEnabled,()=>Save(Settings with {AiEnabled=!s.AiEnabled}));
+        if(s.AiEnabled)
+            Option(L("AI 仅给建议","Advice only"),L("新提问不会自动改动画板、待办或切换页面。","New questions won’t change plans, tasks or pages automatically."),
+                s.AdviceOnly,()=>Save(Settings with {AdviceOnly=!s.AdviceOnly}));
         Option(L("剧情防剧透","Spoiler guard"),L("按当前进度给出建议，击败月球领主后自动解除。","Keep advice within your current progression until Moon Lord falls."),
             s.StoryPlayMode,()=>Save(Settings with {StoryPlayMode=!s.StoryPlayMode}));
         Option(L("深度思考","Deep thinking"),L("让完整助手用更多时间分析复杂问题。","Give the full guide more time to reason through complex questions."),

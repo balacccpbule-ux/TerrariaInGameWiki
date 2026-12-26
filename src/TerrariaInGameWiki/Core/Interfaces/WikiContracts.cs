@@ -52,6 +52,9 @@ public interface IInventorySnapshotProvider
 {
     IReadOnlyDictionary<int,int> Capture();
     int GetOwnedCount(int? itemId,string? modItemFullName = null);
+    // Never bind a saved mod item to a runtime ID that may have been reassigned.
+    int? ResolveItemId(int? itemId,string? modItemFullName) =>
+        string.IsNullOrEmpty(modItemFullName) ? itemId : null;
 }
 public interface ITodoService
 {

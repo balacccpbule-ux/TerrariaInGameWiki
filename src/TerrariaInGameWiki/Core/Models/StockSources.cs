@@ -41,7 +41,7 @@ internal sealed partial record WorkstationStorage
             Equal(Table?.Prices,other.Table?.Prices) && Equal(Backpack,other.Backpack) && Equal(TablePhysical,other.TablePhysical) &&
             ModStock.Count==other.ModStock.Count && ModStock.All(k=>Equal(k.Value,other.ModStock.GetValueOrDefault(k.Key)));
     }
-    internal string Describe(int id)
+    internal string Describe(int id,bool showCoverage=true)
     {
         List<string> parts=[];
         void Add(string zh,string en,int count){if(count>0)parts.Add(WikiUi.T(zh,en)+" ×"+count);}
@@ -52,7 +52,7 @@ internal sealed partial record WorkstationStorage
         var sources=SourcesFor(id);
         Add("家园箱","Chests",Math.Max(0,(Items.GetValueOrDefault(id)?.Count??0)-sources.Values.Sum()));
         foreach(var (mod,n) in sources)Add(mod=="MagicStorage"?"魔法存储":mod,mod=="MagicStorage"?"Magic Storage":mod,n);
-        if(Scope!=ChestCoverage.Complete)parts.Add(WikiUi.T("其余未核实","Other storage unverified"));
+        if(showCoverage && Scope!=ChestCoverage.Complete)parts.Add(WikiUi.T("其余未核实","Other storage unverified"));
         if(Table?.Hint(id) is {Length:>0} quote)parts.Add(quote);
         return string.Join("  ·  ",parts);
     }

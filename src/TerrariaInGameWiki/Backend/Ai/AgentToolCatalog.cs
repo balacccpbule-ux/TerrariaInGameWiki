@@ -71,6 +71,55 @@ internal static class AgentToolCatalog
         S("remove_todo_tasks","删除待办","仅提请删除列出的主任务。","task_ids"),
         S("clear_completed_todos","清理已完成待办","按当前已完成的确切任务生成确认卡。")
     ];
+    // Keep names and schemas stable on the wire. Localize the player-facing captions.
+    internal static string DisplayLabel(string label)=>label switch
+    {
+        "列出已装模组"=>WikiUi.T("列出已装模组","List installed mods"),
+        "检索模组与原版配方"=>WikiUi.T("检索模组与原版配方","Find recipes"),
+        "检索词条"=>WikiUi.T("检索词条","Search wiki"),
+        "查询实时配方"=>WikiUi.T("查询实时配方","Look up entry details"),
+        "读取背包清单"=>WikiUi.T("读取背包清单","Check backpack"),
+        "读取工作站周围箱子"=>WikiUi.T("读取工作站周围箱子","Check storage"),
+        "盘点背包材料"=>WikiUi.T("盘点背包材料","Count materials"),
+        "核对存档进度"=>WikiUi.T("核对存档进度","Check world progress"),
+        "读取规划板"=>WikiUi.T("读取规划板","Read planner"),
+        "读取多级待办"=>WikiUi.T("读取多级待办","Read tasks"),
+        "读取收藏与探索树"=>WikiUi.T("读取收藏与探索树","Read favorites and exploration"),
+        "新建规划板"=>WikiUi.T("新建规划板","Create board"),
+        "切换规划板"=>WikiUi.T("切换规划板","Switch boards"),
+        "重命名规划板"=>WikiUi.T("重命名规划板","Rename board"),
+        "添加规划节点"=>WikiUi.T("添加规划节点","Add nodes"),
+        "调整规划节点"=>WikiUi.T("调整规划节点","Edit node"),
+        "连接规划节点"=>WikiUi.T("连接规划节点","Connect nodes"),
+        "修改连线样式"=>WikiUi.T("修改连线样式","Change link style"),
+        "展开真实配方树"=>WikiUi.T("展开真实配方树","Build recipe tree"),
+        "重排规划板"=>WikiUi.T("重排规划板","Arrange board"),
+        "新建分级待办"=>WikiUi.T("新建分级待办","Create task list"),
+        "增加待办子项"=>WikiUi.T("增加待办子项","Add subtask"),
+        "更新待办完成状态"=>WikiUi.T("更新待办完成状态","Update task"),
+        "整理画板为待办"=>WikiUi.T("整理画板为待办","Turn board into tasks"),
+        "打开百科页面"=>WikiUi.T("打开百科页面","Open wiki"),
+        "更新收藏"=>WikiUi.T("更新收藏","Update favorites"),
+        "添加探索节点"=>WikiUi.T("添加探索节点","Add to exploration"),
+        "删除画板"=>WikiUi.T("删除画板","Delete board"),
+        "清空画板"=>WikiUi.T("清空画板","Clear board"),
+        "删除规划节点"=>WikiUi.T("删除规划节点","Remove nodes"),
+        "删除连线"=>WikiUi.T("删除连线","Remove links"),
+        "删除待办"=>WikiUi.T("删除待办","Remove tasks"),
+        "清理已完成待办"=>WikiUi.T("清理已完成待办","Clear completed tasks"),
+        "联网检索" or "联网搜索"=>WikiUi.T("联网搜索","Search online"),
+        "核对当前注册配方"=>WikiUi.T("核对当前注册配方","Check current recipes"),
+        "按已核验配方规划"=>WikiUi.T("按已核验配方规划","Plan verified recipe"),
+        "按已核验配方创建待办"=>WikiUi.T("按已核验配方创建待办","Track verified recipe"),
+        _=>label
+    };
+    internal static string DisplayHistory(string saved)
+    {
+        if(WikiUi.Chinese)return saved;
+        int divider=saved.IndexOf('「');
+        if(divider<0 || !saved.EndsWith('」'))return DisplayLabel(saved);
+        return DisplayLabel(saved[..divider])+" · "+saved[(divider+1)..^1];
+    }
     internal static bool IsRead(string name)=>name is "search_web" or "list_installed_mods" or "search_recipes" or "search_wiki" or "get_entry_details"
         or "get_workstation_storage" or "check_inventory_items" or "get_backpack_contents" or "get_world_context"
         or "get_planner_state" or "get_todo_tree" or "get_bookmarks_and_exploration";
@@ -99,6 +148,17 @@ internal static class AgentToolCatalog
     }
     private static readonly Lazy<object[]> Local=new(()=>Definitions.Select(Compact).ToArray());
     private static readonly Lazy<object[]> LocalWeb=new(()=>[..Local.Value,Compact(WithWeb[^1])]);
-    internal static object[] For(AiPlannerSettings settings,bool web)=>settings.CompactLocal
-        ?(web?LocalWeb.Value:Local.Value):(web?WithWeb:Definitions);
+    internal static IEnumerable<Spec> Offered(AiPlannerSettings settings,bool web)
+    {
+        IEnumerable<Spec> tools=settings.AdviceOnly?All.Where(s=>IsRead(s.Name)):All;
+        return web?tools.Append(Web):tools;
+    }
+    internal static object[] For(AiPlannerSettings settings,bool web)
+    {
+        var definitions=settings.CompactLocal?(web?LocalWeb.Value:Local.Value):(web?WithWeb:Definitions);
+        // These arrays follow All in registration order, with Web last.
+        return settings.AdviceOnly
+            ?definitions.Where((_,i)=>IsRead(i<All.Length?All[i].Name:Web.Name)).ToArray()
+            :definitions;
+    }
 }

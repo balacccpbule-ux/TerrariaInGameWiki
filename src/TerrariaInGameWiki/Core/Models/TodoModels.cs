@@ -45,7 +45,10 @@ public sealed record TodoProgressState(int OwnedCount, int RequiredCount, bool I
 {
     public bool RecipeUnavailable { get; init; }
     internal ChestCoverage Coverage {get;init;}
+    internal WorkstationStorage? Source {get;init;}
+    internal int SourceItem {get;init;}
+    internal string? Sources=>Source?.Describe(SourceItem,showCoverage:IsReady);
     internal string? UnconfirmedLabel=>!IsReady && !RecipeUnavailable && Coverage!=ChestCoverage.Complete?
-        $"已核实 {OwnedCount}/{RequiredCount} · {KnownMaterialCounts.Label(Coverage)}":null;
+        WikiUi.Format("已核实 {0}/{1} · {2}","Verified {0}/{1} · {2}",OwnedCount,RequiredCount,KnownMaterialCounts.DisplayLabel(Coverage)):null;
 }
 public sealed record TodoHudLayout(bool Collapsed = false, float AnchorX = 0.02f, float AnchorY = 0.25f, bool HasCustomPosition = false);

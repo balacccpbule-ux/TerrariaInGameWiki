@@ -20,7 +20,7 @@ internal sealed class RecipeTree
     internal bool Limited {get;private set;}
     internal string Signature {get;}
     internal RecipeTree(IWikiRepository repo,WikiEntry root,WikiRecipe selected,int count,
-        CancellationToken cancel=default,Action<int>? report=null,bool legacy=false)
+        CancellationToken cancel=default,Action<int>? report=null,bool legacy=false,bool includeRecycling=false,bool includeExchanges=false)
     {
         Nodes.Add(new(root,selected,null,-1,-1,0,count));
         for(int i=0;i<Nodes.Count;i++)
@@ -41,6 +41,7 @@ internal sealed class RecipeTree
                 WikiRecipe? next=null;
                 if(ing.Alternatives.Count==0 && !ancestors.Contains(ing.ItemId))
                     next=child.RuntimeData?.Item?.CraftedFrom.Where(r=>r.Stack>0 && r.Ingredients.Count>0 &&
+                        (legacy || includeRecycling || (!r.ReclaimsBuildingParts && (includeExchanges || !r.IsExchange))) &&
                         !r.Ingredients.Any(g=>g.ItemId==ing.ItemId || ancestors.Contains(g.ItemId)))
                         .OrderBy(r=>r.Owner=="Terraria"?0:1).ThenBy(r=>r.Ingredients.Count)
                         .ThenBy(RecipeRoute.Key,StringComparer.Ordinal).FirstOrDefault();
@@ -54,6 +55,11 @@ internal sealed class RecipeTree
     {
         var tree=new RecipeTree(repo,item,recipe,count);
         if(signature==null || tree.Signature==signature)return tree;
+        // Existing boards store positions in the original breadth-first order.
+        var exchanges=new RecipeTree(repo,item,recipe,count,includeExchanges:true);
+        if(exchanges.Signature==signature)return exchanges;
+        var prior=new RecipeTree(repo,item,recipe,count,includeRecycling:true);
+        if(prior.Signature==signature)return prior;
         var old=new RecipeTree(repo,item,recipe,count,legacy:true);
         return old.Limited && old.Signature==signature?old:tree;
     }

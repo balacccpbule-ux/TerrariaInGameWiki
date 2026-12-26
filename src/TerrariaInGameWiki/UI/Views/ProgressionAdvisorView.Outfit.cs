@@ -161,12 +161,12 @@ internal sealed partial class ProgressionAdvisorView
                 if(awaitingStock){onStatusMessage(WikiUi.T("库存正在更新，请稍候再加入规划板。","Wait for inventory to refresh before adding to the board."));return;}
                 int count=outfit.AddMissing(f.Planner);
                 if(count>0)onSwitchToPlanner();
-                onStatusMessage(count>0?$"已添加 {count} 个配装目标。":WikiUi.T("没有新目标，已持有或已在画板上。","Already owned or on your board."));
+                onStatusMessage(count>0?WikiUi.Format("已添加 {0} 个配装目标。","Added to the board · {0}",count):WikiUi.T("没有新目标，已持有或已在画板上。","Already owned or on your board."));
             }
             void Track(){
-                if(part.Choice.Recipe is {} recipe)f.TrackRecipe(recipe);
-                else f.Todos.AddItemTask(part.Id,pinToHud:true);
-                onStatusMessage(WikiUi.T("已追踪 ","Tracking ")+part.Choice.Entry.Title);
+                bool added=f.TrackRecommendation(part.Id,part.Choice.Recipe);
+                onStatusMessage(added?WikiUi.T("已追踪 ","Tracking ")+part.Choice.Entry.Title:
+                    WikiUi.Format("已在追踪「{0}」，可前往待办查看。","Already tracking {0}. See Todo for progress.",part.Choice.Entry.Title));
             }
             string Explain(OutfitPart pick)
             {

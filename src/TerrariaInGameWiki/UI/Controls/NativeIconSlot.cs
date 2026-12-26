@@ -20,9 +20,9 @@ internal sealed class NativeIconSlot : UIElement
     internal string StockDescription(int owned,int need)
     {
         var scope=CoverageProvider?.Invoke()??ChestCoverage.Complete;
-        string label=$"{StockLabel}：{owned} / 需要 {need}";
-        if(scope!=ChestCoverage.Complete)return label+"（"+(owned>=need?WikiUi.T("已核实齐备，","Stock verified, "):"")+KnownMaterialCounts.Label(scope)+"）";
-        return label+(owned>=need?WikiUi.T("（✓ 已齐备）"," (✓ Owned)"):$"（还缺 {need-owned}）");
+        string label=WikiUi.Format("{0}：{1} / 需要 {2}","{0} · {1} / {2} needed",StockLabel,owned,need);
+        if(scope!=ChestCoverage.Complete)return label+" · "+(owned>=need?WikiUi.T("已核实齐备，","Stock verified, "):"")+KnownMaterialCounts.DisplayLabel(scope);
+        return label+(owned>=need?WikiUi.T("（✓ 已齐备）"," (✓ Owned)"):WikiUi.Format("（还缺 {0}）"," ({0} missing)",need-owned));
     }
     public string StockLabel {get;set;}=WikiUi.T("个人与工作区库存","Personal and workshop inventory");
     public Func<int>? OwnedCountProvider { get; set; }

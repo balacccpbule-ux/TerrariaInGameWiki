@@ -408,13 +408,7 @@ public sealed partial class WikiUISystem : ModSystem
         mainState?.NavigateTo(target);
     }
 
-    private void HandleInspectRequested(ContextResolveResult result)
-    {
-        if (!isOpen)
-            OpenWiki(autoFocusSearch: false);
-        mainState?.SwitchTab(WikiMainUIState.MainTab.Wiki);
-        mainState?.NavigateTo(result.Target);
-    }
+    private void HandleInspectRequested(ContextResolveResult result)=>HandleOpenFullFromQuick(result.Target);
 
     private void HandleOpenWikiFromHud(WikiLinkTarget target)=>WorkspaceKeyword(target);
 
@@ -437,7 +431,7 @@ public sealed partial class WikiUISystem : ModSystem
             {
                 var task=boundFacade.TrackRecipe(recipe,goalCount);
                 HandleOpenTodoTabFromHud();
-                mainState.ShowStatusMessage($"已按所选配方追踪「{task.Title}」及 {task.SubTasks.Count} 项材料。");
+                mainState.ShowStatusMessage(WikiUi.Format("已追踪「{0}」及 {1} 项材料。","Tracking {0} · Materials {1}",task.Title,task.SubTasks.Count));
             }
             else
             {
@@ -527,12 +521,19 @@ public sealed partial class WikiUISystem : ModSystem
             PlayerInput.ScrollWheelDeltaForUI=wheel;
         }
     }
+    private bool OverWiki()
+    {
+        // Trigger processing sees unscaled mouse coordinates. Bounds use UI pixels.
+        float scale=Math.Max(0.01f,Main.UIScale);
+        return HitsWindow(new Point((int)(PlayerInput.MouseX/scale),(int)(PlayerInput.MouseY/scale)));
+    }
+    // HoverItem can still describe the previous frame. Do not use the
+    // general mouseInterface flag here: inspecting an inventory slot is valid.
+    internal bool BlocksWorldInspect=>pointerShield.Captured || OverWiki();
+
     private void FilterWorldInput()
     {
-        // PostUpdateInput sees unscaled MouseX/Y. Window bounds are in UI coordinates.
-        float scale=Math.Max(0.01f,Main.UIScale);
-        var p=new Point((int)(PlayerInput.MouseX/scale),(int)(PlayerInput.MouseY/scale));
-        bool hit=HitsWindow(p);
+        bool hit=OverWiki();
         bool pressed=Main.mouseLeft || Main.mouseRight || Main.mouseMiddle || Main.mouseXButton1 || Main.mouseXButton2;
         // A press that started on a panel stays owned by it through drag, close and
         // release. The next independent press outside a window is normal game input.
@@ -773,7 +774,7 @@ public sealed partial class WikiUISystem : ModSystem
                 var rect=CapsuleBounds();
                 long wait=FullWait;
                 VanillaWikiTheme.DrawVanillaBox(Main.spriteBatch,rect,VanillaWikiTheme.WindowBg,wait>0?VanillaWikiTheme.WindowBorder:VanillaWikiTheme.AccentGold);
-                string text=wait>0?$"完整 AI · {AiVisitLimit.Countdown(wait)} 后解锁":AdventureChat.Working?"✦ "+AdventureChat.Status:AdventureChat.Notice+WikiUi.T("（点击查看）","(click to view)");
+                string text=wait>0?WikiUi.Format("完整 AI · {0} 后解锁","Full AI · Available in {0}",AiVisitLimit.Countdown(wait)):AdventureChat.Working?"✦ "+AdventureChat.Status:AdventureChat.Notice+WikiUi.T("（点击查看）"," (click to view)");
                 float fade=AdventureChat.Working?1:Math.Clamp((float)(AdventureChat.ShowUntil-DateTimeOffset.UtcNow).TotalSeconds,0,1);
                 VanillaWikiTheme.DrawCenteredButtonText(Main.spriteBatch,text,rect,(wait>0?VanillaWikiTheme.TextMuted:VanillaWikiTheme.AccentGold)*fade,0.72f);
             }

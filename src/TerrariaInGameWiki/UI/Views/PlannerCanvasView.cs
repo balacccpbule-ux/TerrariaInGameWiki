@@ -533,8 +533,8 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     }
 
     private string DirectSummary()=>missingOnly
-        ?WikiUi.T($"缺少 {firstLevel.DirectCount} 项直接材料",$"{firstLevel.DirectCount} missing inputs")
-        :WikiUi.T($"{firstLevel.DirectCount} 项直接材料",$"{firstLevel.DirectCount} direct inputs");
+        ?WikiUi.Format("缺少 {0} 项直接材料","{0} missing inputs",firstLevel.DirectCount)
+        :WikiUi.Format("{0} 项直接材料","{0} direct inputs",firstLevel.DirectCount);
 
     private bool ShowNote(PlannerNode n)=>!string.IsNullOrWhiteSpace(n.Note) && !(firstLevelOnly && firstLevel.HideNote(n.Id));
 
@@ -552,8 +552,8 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         PruneHiddenSelection(visible);
         if(visible.Count>0)FrameNodes(view.Nodes);
         onStatusMessage(firstLevelOnly?DirectSummary():smart
-            ?WikiUi.T($"智能列树 · 显示 {visible.Count} 个节点，已备齐的分支自动收起。",$"Smart · {visible.Count} nodes. Stocked branches folded.")
-            :WikiUi.T($"全部列出 · 显示 {visible.Count} 个节点，已关闭智能列树。",$"All levels · {visible.Count} nodes. Smart folding off."));
+            ?WikiUi.Format("智能列树 · 显示 {0} 个节点，已备齐的分支自动收起。","Smart · {0} nodes. Stocked branches folded.",visible.Count)
+            :WikiUi.Format("全部列出 · 显示 {0} 个节点，已关闭智能列树。","All levels · {0} nodes. Smart folding off.",visible.Count));
         SoundEngine.PlaySound(SoundID.MenuTick);
     }
 
@@ -575,7 +575,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             UpdateZoomLabel();
         }
         onStatusMessage(firstLevelOnly ? DirectSummary() : missingOnly
-            ? WikiUi.T($"只看缺少材料 · 已隐藏 {hidden} 个节点，保留目标和待合成物品。",$"Missing only · {hidden} nodes hidden. Goals and uncrafted items remain.")
+            ? WikiUi.Format("只看缺少材料 · 已隐藏 {0} 个节点，保留目标和待合成物品。","Missing only · {0} nodes hidden. Goals and uncrafted items remain.",hidden)
             : WikiUi.T("已返回全部材料。已完成的物品可点击展开。","All materials. Expand completed items to inspect them."));
         SoundEngine.PlaySound(SoundID.MenuTick);
     }
@@ -816,7 +816,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             new WikiLinkTarget(EntryId: rootEntry.Id), targetItemId, null, 1, ""));
         keys.Add(rootKey);
 
-        var route=rootEntry.RuntimeData?.Item?.CraftedFrom.FirstOrDefault();
+        var route=RecipeRoute.Default(rootEntry.RuntimeData?.Item);
         int nextIdx = 1;
 
         // Preview direct inputs only. The selected root is the drop anchor.
@@ -1578,23 +1578,8 @@ internal sealed partial class PlannerCanvasView : WikiTextField
 
         if (!IsAnyInputFocused && !contextMenuOpen && facade is not null)
         {
-            if (ctrl && kZ && !prevZ)
-            {
-                bool ok = shift ? facade.Planner.Redo() : facade.Planner.Undo();
-                if (ok)
-                {
-                    SoundEngine.PlaySound(SoundID.MenuTick);
-                    onStatusMessage(shift ? WikiUi.T("已重做画板操作 (Ctrl+Shift+Z)。","Redone (Ctrl+Shift+Z).") : WikiUi.T("已撤销上一步画板操作 (Ctrl+Z)。","Undone (Ctrl+Z)."));
-                }
-            }
-            else if (ctrl && kY && !prevY)
-            {
-                if (facade.Planner.Redo())
-                {
-                    SoundEngine.PlaySound(SoundID.MenuTick);
-                    onStatusMessage(WikiUi.T("已重做画板操作 (Ctrl+Y)。","Redone (Ctrl+Y)."));
-                }
-            }
+            if (ctrl && kZ && !prevZ)TravelHistory(shift);
+            else if (ctrl && kY && !prevY)TravelHistory(true);
         }
 
         bool allowNav = !IsAnyInputFocused && !contextMenuOpen && !ctrl && pasteNodes is null && board.Nodes.Count > 0 && facade is not null;
@@ -1807,7 +1792,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         bool isLodBirdEye = viewZoom < LodZoomThreshold;
 
         // 1. Draw crisp 1x1-source connections (world-space routes shared with hit testing and previews)
-        bool allowEdgeHover = !IsToolbarBlocked(mouse) && !toolDockRect.Contains(mouse) &&
+        bool allowEdgeHover = !IsToolbarBlocked(mouse) && !OverToolDock(mouse) &&
             !IsInlineEditingText && !marqueeSelecting && !panningCanvas && pasteNodes==null &&
             draggingNodeId==null && draggingNoteNodeId==null && draggingMaterialBlock==null &&
             linkingFromNodeId==null && toolMode==CanvasToolMode.Select;
@@ -2058,14 +2043,14 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             }
         }
 
-        if (board.Nodes.Count == 0 && pasteNodes is null)
+        // An empty filtered view, a sketch and a text-only board are all work in progress.
+        if (completeBoard is { IsBlank:true } && pasteNodes is null && toolMode==CanvasToolMode.Select &&
+            !IsInlineEditingText && activeStrokePoints==null && !contextMenuOpen)
         {
-            VanillaWikiTheme.DrawBorderedText(
-                spriteBatch,
-                WikiUi.T("左键拖画布/节点 | 右键单击出菜单、右键拖拽框选(Shift复选) | 选中后悬停滚轮缩框 | 双击弹浮窗热编辑 | Delete 删除","Drag to move. Right-click for actions or drag to select (Shift adds). Scroll to resize, double-click to edit, Delete to remove."),
-                new Vector2(canvas.X + 16, canvas.Y + 20),
-                VanillaWikiTheme.TextMuted,
-                0.72f);
+            string hint=WikiUi.T("点上方「添加物品/Boss」开始，也可以从百科生成合成树。",
+                "Start with an item or boss above, or build a tree from the wiki.");
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, VanillaWikiTheme.FitSearchText(hint,canvas.Width-32,.74f),
+                new Vector2(canvas.X + 16, canvas.Y + 20),VanillaWikiTheme.TextMuted,.74f);
         }
         }
         finally

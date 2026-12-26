@@ -22,7 +22,7 @@ internal static class ModDossier
                 if(KnownMaterialCounts.Scope(stock)!=ChestCoverage.Complete)sources.Add(t("部分仓储未知","Storage incomplete"));
             }
             string summary=string.Join("  ·  ",sources);
-            if(item.CraftedFrom.FirstOrDefault() is {} recipe){
+            if(RecipeRoute.Default(item,automaticBranch:true) is {} recipe){
                 var ingredients=recipe.Ingredients.Take(4).Select(i=>
                     (repo.ResolveLink(new(ItemId:i.ItemId))?.Title??t("未识别材料","Unknown ingredient"))+
                     (i.Alternatives.Any(a=>a!=i.ItemId)?t("等"," etc."):"")+" ×"+i.Stack);

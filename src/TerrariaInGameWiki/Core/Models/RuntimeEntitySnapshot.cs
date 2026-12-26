@@ -5,6 +5,9 @@ public record WikiRecipe(int Index, int ResultId, int Stack, List<Ingredient> In
     List<int> Stations, List<string> Conditions)
 {
     internal string Owner {get;init;}="Terraria";
+    internal bool ReclaimsBuildingParts {get;init;}
+    internal bool IsExchange {get;init;}
+    internal bool Recovery => ReclaimsBuildingParts || IsExchange;
     internal string? StableKey { get; init; }
 }
 internal sealed record RecipeProduct(int ResultId, IReadOnlyList<WikiRecipe> Recipes)

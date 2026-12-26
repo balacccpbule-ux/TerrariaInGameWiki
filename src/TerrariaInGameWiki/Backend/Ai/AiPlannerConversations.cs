@@ -158,7 +158,7 @@ public sealed partial class AiPlannerService
                 for(int i=0;i<clauses.Length;i++)
                 {
                     if(!AgentWorkspace.FormulaClaim(clauses[i]))continue;
-                    var terms=richText.EntitiesIn(clauses[i]);
+                    var terms=richText.EntitiesIn(clauses[i],WikiEntryKind.Item);
                     if(terms.Count(e=>e.Kind==WikiEntryKind.Item)<2)continue;
                     await checker.CaptureWorkshopInputs(token).ConfigureAwait(false);
                     var check=checker.VerifyRecipes(clauses[i],terms,null,true);

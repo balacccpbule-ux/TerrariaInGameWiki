@@ -72,6 +72,7 @@ public sealed record PlannerTextAnnotation
 }
 public sealed record PlannerBoard
 {
+    internal bool IsBlank=>Nodes.Count==0 && Texts is not {Count:>0} && Strokes is not {Count:>0};
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public string Name { get; init; } = "规划板";
     public float ViewOffsetX { get; init; }

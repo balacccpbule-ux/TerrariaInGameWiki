@@ -68,8 +68,16 @@ internal sealed partial class AdventureChatView
         var question=selected.Question(raw);
         if(string.IsNullOrWhiteSpace(question))return;
         if(selected.SafeTopic==4 && !string.IsNullOrWhiteSpace(entryReference()))question+=" "+entryReference();
-        if(!SendMessage(question,selected.Resolve(question)))return;
-        if(fromInput)input.SetText("");
+        // Completion is delivered on the UI thread only for the originating
+        // request. Never overwrite a newer draft, even one deliberately erased.
+        int submitted=-1;
+        void Recover()
+        {
+            if(editRevision==submitted && input.Text.Length==0 && !input.ImeOwnsKeys)
+                input.SetText(raw);
+        }
+        if(!SendMessage(question,selected.Resolve(question),fromInput && raw.Length!=0?Recover:null))return;
+        if(fromInput){input.SetText("");submitted=editRevision;}
         CloseQuestionMenu();revision=-1;
     }
     private void OpenQuestionMenu()

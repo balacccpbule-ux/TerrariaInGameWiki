@@ -40,18 +40,20 @@ internal sealed record AiRouteOptions(AiVerifiedRecipe[] Choices,string? Notice)
     }
     internal string Answer(AiVerifiedRecipe? recipe,string question)
     {
-        if(recipe==null)return Notice??"未找到已注册的匹配配方。";
-        if(recipe.Steps is {Length:0})return $"已核实库存中已有足够的{recipe.Name}，本次目标已满足。";
+        if(recipe==null)return Notice??WikiL10n.T("未找到已注册的匹配配方。","No matching recipe is registered.");
+        if(recipe.Steps is {Length:0})return WikiL10n.T($"已核实库存中已有足够的{recipe.Name}，本次目标已满足。",$"You already have enough {recipe.Name} for this goal.");
         string summary=recipe.Summary();
-        if(Regex.IsMatch(question,"在哪|哪里|哪儿|哪做|制作站|工作站|什么站"))
+        if(WikiL10n.IsChinese && Regex.IsMatch(question,"在哪|哪里|哪儿|哪做|制作站|工作站|什么站"))
             summary=summary.TrimEnd('。')+"，"+(recipe.Stations.Length==0?"可以徒手制作":"制作站是"+string.Join("、",recipe.Stations))+"。";
-        return summary+"\n"+(Notice==null?"":Notice+"\n")+recipe.Instructions()+(recipe.Steps==null?"":"\n"+recipe.RouteText());
+        string instruction=recipe.BatchLine() is {} batch?
+            batch+"\n"+summary:summary+"\n"+recipe.Instructions();
+        return instruction+(Notice==null?"":"\n"+Notice)+(recipe.Steps==null?"":"\n"+recipe.RouteText());
     }
 }
 
 internal sealed partial class AgentWorkspace
 {
-    internal static bool WantsRecipe(string q)=>Regex.IsMatch(q,@"合成|配方|多级路线|制作路线|怎么做|怎样做|如何制作|能做什么|可以做什么|能做哪些|做得出|做得了|升级成|craft|hecheng",RegexOptions.IgnoreCase);
+    internal static bool WantsRecipe(string q)=>Regex.IsMatch(q,@"合成|配方|多级路线|制作路线|怎么做|怎样做|如何制作|能做什么|可以做什么|能做哪些|做得出|做得了|升级成|制作.{1,32}(?:要|用|需要|缺|材料)|hecheng|\b(?:craft|recipe|recipes|crafting (?:tree|recipe)|how (?:do I|can I|to) make|need to make)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     internal static bool RefersToRecipe(string q)=>Regex.IsMatch(q,"这条|那条|刚才的|刚才那|这个做法|上一条|还缺|现在够|现在齐|重新核对");
     internal static bool FormulaClaim(string s)=>Regex.IsMatch(s,"合成(?:为|出|成)|(?:能|可|继续|就|来)合成|(?:升级|制作)成|配方是|合成需要|用.+(?:做出|制作)|[=＝]");
     internal bool ApplyBoundRecipe(AiVerifiedRecipe route,bool board,bool todo)
@@ -117,7 +119,9 @@ internal sealed partial class AgentWorkspace
         foreach(var e in items.Reverse())
         {
             string title=Regex.Escape(e.Title);
-            if(Regex.IsMatch(q,@"(?:合成|制作|做出|升级成|核对|查一下|查)\s*"+RecipeOutputCount.OutputPrefix+@"[「【*\[]*"+title) ||
+            if(Regex.IsMatch(q,@"\b(?:craft|make|build|recipe for)\s+(?:(?:the|a|an|some|[0-9]+)\s+)?"+title+
+                @"(?:es|s)?\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant) ||
+                Regex.IsMatch(q,@"(?:合成|制作|做出|升级成|核对|查一下|查)\s*"+RecipeOutputCount.OutputPrefix+@"[「【*\[]*"+title) ||
                 Regex.IsMatch(q,title+@"[」】*\]]*(?:的.{0,8}配方|.{0,5}(?:怎么|如何|怎样)(?:做|合成|制作)|.{0,3}配方)"))
             {target=e;break;}
         }
@@ -128,7 +132,8 @@ internal sealed partial class AgentWorkspace
         if(incidental && target==null)return new([],"未核实这条合成路线。");
         bool broad=target==null && items.Length==0;
         if(broad && !Regex.IsMatch(q,"能(?:合成|做|制作)(?:什么|哪些)|材料可以做什么|能做哪些"))
-            return Regex.IsMatch(q,"配方|合成") && !q.Contains("规划")?new([],"没有定位到可核实的成品，请告诉我准确的物品名称。"):null;
+            return Regex.IsMatch(q,"配方|合成") && !q.Contains("规划")?
+                new([],WikiL10n.T("没有定位到可核实的成品，请告诉我准确的物品名称。","Which item do you want to craft? Please use its exact name.")):null;
         if(target!=null && guard.Blocks(target))return new([],AgentSpoilers.Hidden);
         var stock=new Dictionary<int,int>(Personal);
         foreach(var m in Workshop.Items.Values.Where(VisibleMaterial))
@@ -157,17 +162,17 @@ internal sealed partial class AgentWorkspace
         var ranked=candidates.Select(r=>(Recipe:r,Matches:inputs.Count(id=>Uses(r,id)),Ready:wanted==0 || RecipeMaterials.Covers(r.Ingredients,stock,RecipeRoute.Crafts(wanted,r))))
             .Where(p=>(!broad || p.Ready) && VisibleRecipe(p.Recipe))
             .OrderByDescending(p=>p.Matches).ThenByDescending(p=>p.Ready)
-            .ThenBy(p=>p.Recipe.Conditions.Count).ThenBy(p=>p.Recipe.Index);
-        var choices=new List<AiVerifiedRecipe>();int bestMatches=-1;bool bestReady=false;
+            .ThenBy(p=>p.Recipe.Recovery).ThenBy(p=>p.Recipe.Conditions.Count).ThenBy(p=>p.Recipe.Index);
+        var choices=new List<AiVerifiedRecipe>();int bestMatches=-1;bool bestReady=false,recovery=false;
         foreach(var p in ranked)
         {
-            if(choices.Count!=0 && (p.Matches!=bestMatches || p.Ready!=bestReady))break;
+            if(choices.Count!=0 && (p.Matches!=bestMatches || p.Ready!=bestReady || (target!=null && p.Recipe.Recovery!=recovery)))break;
             var r=p.Recipe;var result=Item(r.ResultId);if(result==null)continue;
             int crafts=RecipeRoute.Crafts(wanted,r);
             var credit=RecipeMaterials.Allocate(r.Ingredients,stock,crafts);
             var material=r.Ingredients.Select((i,n)=>new AiRecipeMaterial(Item(i.ItemId)?.Title??$"物品 #{i.ItemId}",RecipeRoute.Needed(i,crafts),(int)credit[n],
                 i.Alternatives.Select(id=>Item(id)?.Title??$"物品 #{id}").ToArray())).ToArray();
-            bestMatches=p.Matches;bestReady=p.Ready;
+            bestMatches=p.Matches;bestReady=p.Ready;recovery=r.Recovery;
             var verified=new AiVerifiedRecipe(result.Id,RecipeRoute.Key(r),result.Title,r.Owner,(int)Math.Min(int.MaxValue,(long)r.Stack*crafts),material,r.Stations.Select(host.StationName).ToArray(),
                 r.Conditions.ToArray(),Workshop.Scope!=ChestCoverage.Complete){SyncedChestCount=Workshop.Scope==ChestCoverage.Complete?null:Workshop.ChestCount,
                     RequestedOutput=requested,PlanTarget=requested.HasValue?goal:null};
@@ -175,11 +180,17 @@ internal sealed partial class AgentWorkspace
             choices.Add(verified);
             if(choices.Count==4)break;
         }
+        if(choices.Count==0 && !WikiL10n.IsChinese)return new([],pinned?"The previous recipe is no longer available.":
+            target!=null?$"I could not verify a matching recipe for {target.Title}.":inputs.Length>0?
+            "No registered recipe uses all those materials together.":"No available recipe matches the verified inventory.");
         if(choices.Count==0)return new([],pinned?"上次选定的配方在当前游戏中已不可用。":target!=null?
             $"当前注册配方中未找到「{target.Title}」符合要求的做法。":inputs.Length>0?"当前注册配方中未找到同时使用所列材料的单步做法。":"已核实的库存中未找到材料齐备的可见配方。");
-        string? notice=!multi && target!=null && bestMatches<inputs.Length?"所列材料不能全部用于这条配方。":null;
+        string? notice=!multi && target!=null && bestMatches<inputs.Length?WikiL10n.T("所列材料不能全部用于这条配方。","Some of those materials are not used in this recipe."):null;
         if(notice!=null && choices.Count==1 && target!.RuntimeData?.Item is {} chosenItem && RecipeRoute.Find(chosenItem,choices[0].Key) is {} chosen)
-            notice=string.Join("、",items.Where(e=>e.Id!=target.Id && !Uses(chosen,e.RuntimeData!.Item!.ItemId)).Select(e=>e.Title))+"不用于这条配方。";
+        {
+            var unused=items.Where(e=>e.Id!=target.Id && !Uses(chosen,e.RuntimeData!.Item!.ItemId)).Select(e=>e.Title);
+            notice=WikiL10n.IsChinese?string.Join("、",unused)+"不用于这条配方。":"Not used in this recipe — "+string.Join(", ",unused)+".";
+        }
         return new(choices.ToArray(),notice);
     }
 }

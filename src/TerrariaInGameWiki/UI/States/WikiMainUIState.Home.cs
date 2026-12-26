@@ -183,7 +183,7 @@ internal sealed partial class WikiMainUIState
                 string key=rows[i].Key;
                 int keyW=Math.Clamp((int)Math.Ceiling(VanillaWikiTheme.MeasureText(key,.74f).X)+12,30,Math.Min(100,col/2));
                 int w=col-keyW-36;
-                string[] lines=AdventureLayout.Wrap(rows[i].Caption+"   ·   "+rows[i].Hint,w,.73f);
+                string[] lines=AdventureLayout.WrapWords(rows[i].Caption+"   ·   "+rows[i].Hint,w,.73f);
                 int h=Math.Max(36,lines.Length*19+10);
                 labels.Add((new Rectangle((twoColumns && i>=3?col:0)+8,bottom,keyW,h),
                     VanillaWikiTheme.FitSearchText(key,keyW-6,.74f),lines));

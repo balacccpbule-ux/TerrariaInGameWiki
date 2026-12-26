@@ -21,7 +21,7 @@ internal static class LocalArticle
         string Item(int id)=>repo.ResolveLink(new(ItemId:id))?.Title??"#"+id;
         if(rt?.Item is {} item)
         {
-            if(item.CraftedFrom.FirstOrDefault(r=>r.Stack>0 && r.Ingredients.Count>0) is {} recipe)
+            if(RecipeRoute.Default(item,automaticBranch:true) is {} recipe)
             {
                 string Material(Ingredient i,long count)
                 {
