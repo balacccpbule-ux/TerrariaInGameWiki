@@ -134,7 +134,11 @@ internal sealed class TerrariaWorkshopStorage
         }
         // Geometry can span frames. Take all quantities in the same game-thread update so a
         // transfer cannot show up in both an older chest snapshot and a newer backpack.
-        var seen=UniversalModStorageScanner.PersonalReferences(player);
+        var backpack=new Dictionary<int,int>();
+        var physical=new Dictionary<int,int>();
+        static void Record(Dictionary<int,int> dest,Item it)=>dest[it.type]=(int)Math.Min(int.MaxValue,(long)dest.GetValueOrDefault(it.type)+it.stack);
+        foreach(var it in player.inventory.Take(58))if(it is {IsAir:false})Record(backpack,it);
+        var seen=UniversalModStorageScanner.PersonalReferences(player,table:it=>Record(physical,it));
         var personal=new Dictionary<int,int>();
         foreach(var item in seen)
             personal[item.type]=(int)Math.Min(int.MaxValue,(long)personal.GetValueOrDefault(item.type)+item.stack);
@@ -154,7 +158,9 @@ internal sealed class TerrariaWorkshopStorage
             "单人：工作站周围家园箱、附近 60×60 格或已打开的可访问储存核心，个人储物单列";
         if(incomplete && !multiplayer)coverage+="。部分仓储无权访问或未能读取，总量未知";
         var snapshot=WorkstationStorage.Collect(coverage,stationsFound,inventories,_=>true);
-        complete(snapshot with { PersonalAtCapture=personal,
+        complete(snapshot with { PersonalAtCapture=personal,Backpack=backpack,TablePhysical=physical,
+            Table=ConversionTableBridge.Capture(player),
+            MagicHearts=ModLoader.HasMod("MagicStorage")?inventories.Count(x=>x.Source=="MagicStorage"):null,
             Scope=!incomplete?ChestCoverage.Complete:snapshot.ChestCount>0?ChestCoverage.OpenOnly:ChestCoverage.Unobserved });
     }
 }

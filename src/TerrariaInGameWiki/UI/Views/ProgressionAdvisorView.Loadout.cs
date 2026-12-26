@@ -51,7 +51,7 @@ internal sealed partial class ProgressionAdvisorView
     private static bool StockChanged(WorkstationStorage? old,WorkstationStorage next)
     {
         if(ReferenceEquals(old,next))return false;
-        if(old==null || old.Scope!=next.Scope || old.Items.Count!=next.Items.Count ||
+        if(old==null || !old.SameOrigins(next) || old.Scope!=next.Scope || old.Items.Count!=next.Items.Count ||
            old.PersonalAtCapture?.Count!=next.PersonalAtCapture?.Count || old.Stations.Count!=next.Stations.Count)return true;
         return next.PersonalAtCapture?.Any(k=>old.PersonalAtCapture?.GetValueOrDefault(k.Key)!=k.Value)==true ||
                next.Items.Any(k=>old.Items.GetValueOrDefault(k.Key)?.Count!=k.Value.Count) ||
@@ -126,7 +126,10 @@ internal sealed partial class ProgressionAdvisorView
         {
             string scope=area.Scope==ChestCoverage.Complete?"":WikiUi.T(" · 部分库存未知"," · Stock incomplete");
             Text($"工作区库存 · {area.ChestCount} 处 · {area.Items.Count} 种{scope}","#94E7C1");
-            Text(area.Coverage);
+            Text(area.RangeLabel(Terraria.ModLoader.ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations,Main.netMode==Terraria.ID.NetmodeID.MultiplayerClient));
+            if(area.Table is {} table)Text(!table.Synced?WikiUi.T("转化桌未同步","Table not synced"):
+                WikiUi.T($"转化桌 · 已学 {table.Prices.Count} 种 · {table.Balance} 能量 · 兑换前不计入库存",
+                    $"Table · {table.Prices.Count} learned · {table.Balance} energy · Only stored items count."));
             foreach(var (source,counts) in area.ModStock)
             {
                 string name=source=="MagicStorage"?WikiUi.T("魔法存储","Magic Storage"):f.SearchIndex.Source(source)?.Name??source;
@@ -152,6 +155,7 @@ internal sealed partial class ProgressionAdvisorView
                 choice.IngredientsReady?WikiUi.T("材料已够","Materials ready"):choice.DropNpc.HasValue?WikiUi.T("已击败掉落来源","Boss defeated"):
                 choice.Missing.HasValue && !choice.Partial?WikiUi.Format("单步配方还缺 {0} 件材料","Need {0} more ingredients",choice.Missing.Value):
                 choice.Partial?WikiUi.T("库存尚未核实","Stock unknown"):WikiUi.T("查看来源","Sources");
+            if(area.Table?.Hint(item.ItemId) is {Length:>0} quote)status+=" · "+quote;
             string basis=choice.Entry.SourceMod=="Terraria"?StageName(rec.Stage)+" · "+GetRoleName(selectedClass):
                 f.SearchIndex.Source(choice.Entry.SourceMod)?.Name??choice.Entry.SourceMod;
             if(choice.Personal==0 && choice.Stored==0 && !choice.Equipped)

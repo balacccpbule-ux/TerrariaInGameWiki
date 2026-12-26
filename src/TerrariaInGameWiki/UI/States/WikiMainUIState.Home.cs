@@ -162,8 +162,8 @@ internal sealed partial class WikiMainUIState
     private sealed class WelcomeHints : UIElement, IReflowableElement
     {
         private readonly (string Key,string Caption,string Hint)[] rows=[
-            (WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),WikiUi.T("开关百科","Open wiki"),WikiUi.T("打开后直接打字搜索","Type to start searching")),
-            (WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)),WikiUi.T("便携查询","Quick search"),WikiUi.T("上下选择，回车查看，Esc 关闭","Arrows select, Enter opens, Esc closes")),
+            (WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),WikiUi.T("开关百科","Toggle wiki"),WikiUi.T("再按一次关闭，点搜索框输入","Press again to close. Click to search.")),
+            (WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)),WikiUi.T("便携速查","Quick search"),WikiUi.T("再按一次关闭，留空看待办","Press again to close. Leave blank for tasks.")),
             (WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor)),WikiUi.T("光标直查","Inspect"),WikiUi.T("指向物品、生物、增益或物块","Point to an item, NPC, buff or tile")),
             ("@",WikiUi.T("选择模组","Filter by mod"),WikiUi.T("@魔法存储 存储核心","@MagicStorage Storage Heart")),
             ("#",WikiUi.T("搜物品说明","Search tips"),WikiUi.T("#移动速度","#movement speed")),

@@ -32,6 +32,11 @@ internal static class GuideText
         "阅读本阶段的相关资料，按需要加入待办。" => WikiUi.T("阅读本阶段的相关资料，按需要加入待办。","Read the related guide or add it to your tasks."),
         "地表收集钨钢碎片，优先换主手。已有更好的原版装备可以沿用。" => WikiUi.T("地表收集钨钢碎片，优先换主手。已有更好的原版装备可以沿用。","Collect Wulfrum Metal Scraps on the surface and upgrade your main weapon first. Keep any better vanilla gear."),
         "先做雪地潜行套，留意潜伏值恢复，再比较连续投掷与潜伏攻击。" => WikiUi.T("先做雪地潜行套，留意潜伏值恢复，再比较连续投掷与潜伏攻击。","Try Snow Ruffian armor. Compare repeated throws with stealth strikes as stealth recovers."),
+        "主手配仪式武器，备用位配仪式匕首。先查灵魂和对应矿种。" => WikiUi.T("主手配仪式武器，备用位配仪式匕首。先查灵魂和对应矿种。","Pair a ritual weapon with a ritual dagger. Check the required souls and ores first."),
+        "重近战单列。对比挥击间隔和射程，常规近战装备仅作过渡。" => WikiUi.T("重近战单列。对比挥击间隔和射程，常规近战装备仅作过渡。","Compare heavy melee swing times and reach. Use regular melee gear as a fallback."),
+        "先查材料与地形来源。缺专属材料时优先使用本世界现成的替代品。" => WikiUi.T("先查材料与地形来源。缺专属材料时优先使用本世界现成的替代品。","Check materials and biome sources first. Use available substitutes if a drop is missing."),
+        "原版路线保留在主手，模组装备放在备用位。查清前置条件再投入材料。" => WikiUi.T("原版路线保留在主手，模组装备放在备用位。查清前置条件再投入材料。","Keep the vanilla weapon as your main. Check unlocks before investing in the backup."),
+        "按当前阶段给出候选。额外首领、事件和模组专属进度请在词条里核实。" => WikiUi.T("按当前阶段给出候选。额外首领、事件和模组专属进度请在词条里核实。","These are stage suggestions. Check each entry for extra bosses, events and mod progression."),
         _=>WikiUi.BundledHint(source)
     };
 
@@ -41,6 +46,8 @@ internal static class GuideText
         "FargowiltasSouls"=>"Fargo's Souls",
         "ThoriumMod"=>"Thorium",
         "SpiritMod"=>"Spirit",
+        "Redemption"=>"Mod of Redemption",
+        "Split"=>"Split",
         "Terraria"=>WikiUi.T("原版","Vanilla"),
         _=>id
     };

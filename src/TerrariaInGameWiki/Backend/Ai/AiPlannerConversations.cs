@@ -15,6 +15,22 @@ public sealed partial class AiPlannerService
     public bool RenameSession(string sessionId,string title)=>sessions.Rename(sessionId,title);
     public bool DeleteSession(string sessionId)=>sessions.Delete(sessionId);
 
+    // Keep complete recent exchanges. Never clip the live question, world snapshot or tool call IDs.
+    internal static IEnumerable<AiChatMessage> RecentPairs(IEnumerable<AiChatMessage> source,int budget)
+    {
+        var messages=source.ToArray();
+        int start=messages.Length;
+        while(start>=2 && messages[start-2].Role=="user" && messages[start-1].Role=="assistant")
+        {
+            long size=(long)messages[start-2].Content.Length+messages[start-1].Content.Length;
+            if(size>budget)break;
+            budget-=(int)size;
+            start-=2;
+        }
+        return messages.Skip(start);
+    }
+    private static readonly JsonSerializerOptions LocalSnapshotJson=new(WikiBundles.Json)
+        {Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping};
     private string Recall(AiStoredMessage m)
     {
         var content=ReadableReply(m);
@@ -113,7 +129,7 @@ public sealed partial class AiPlannerService
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             token.ThrowIfCancellationRequested();
             var visibility=Guard(settings,context);
-            options=options?.ForMode(mode);
+            options=options?.ForMode(mode).Resolve(userText);
             var memory=AgentWorkspace.IsBackpackLookup(userText)?new Memory(turn.Session.MemorySummary,turn.Session.CompactedMessageCount):
                 await Compress(settings,turn,false,progress).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
@@ -121,8 +137,8 @@ public sealed partial class AiPlannerService
             var history=saved.Skip(memory.Fallback?0:memory.Count).TakeLast(settings.ContextWindowMessages-1).Select(m=>{string recalled=Recall(m);return new AiChatMessage(m.Role,visibility.Mentions(recalled)?AgentSpoilers.Hidden:recalled);});
             var messages=new List<AiChatMessage>{new("system",AiPromptCatalog.Build(settings,context,mode,visibility.Mentions(memory.Summary)?AgentSpoilers.Hidden:memory.Summary)),
                 new("user",WikiL10n.T("本次发送的游戏态势摘要（MaxLife 和 MaxMana 是玩家自己的生命与魔力上限，不是 Boss 数据）：",
-                    "World snapshot (MaxLife and MaxMana refer to the player, not the boss). Reply in English. ")+JsonSerializer.Serialize(visibility.Context(context),WikiBundles.Json))};
-            messages.AddRange(history);
+                    "World snapshot (MaxLife and MaxMana refer to the player, not the boss). Reply in English. ")+JsonSerializer.Serialize(visibility.Context(context),settings.CompactLocal?LocalSnapshotJson:WikiBundles.Json))};
+            messages.AddRange(settings.CompactLocal?RecentPairs(history,settings.LocalHistoryCharacters):history);
             ForRequest(settings,out var secrets);
             string content=Redact(userText,secrets);
             // This is an independent, visible user block. Keep the original question last for intent and tool matching.

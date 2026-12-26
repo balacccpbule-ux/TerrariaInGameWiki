@@ -154,7 +154,7 @@ internal static class UniversalModStorageScanner
         }
     }
 
-    internal static HashSet<Item> PersonalReferences(Player player,Action<Item>? portable=null)
+    internal static HashSet<Item> PersonalReferences(Player player,Action<Item>? portable=null,Action<Item>? table=null)
     {
         var seen=new HashSet<Item>(ReferenceEqualityComparer.Instance);
         foreach(var item in player.inventory.Take(58))
@@ -163,7 +163,8 @@ internal static class UniversalModStorageScanner
             if(bank?.item!=null)foreach(var item in bank.item)if(item is {IsAir:false})seen.Add(item);
         foreach(var mp in player.ModPlayers)
         {
-            if(mp==null || mp.Mod?.Name is "TerrariaInGameWiki" or "MagicStorage")continue;
+            if(mp?.Mod==null || mp.Mod.Name is "TerrariaInGameWiki" or "MagicStorage")continue;
+            if(mp.Mod.Name==ConversionTableBridge.ModName){ConversionTableBridge.Physical(mp,seen,portable,table);continue;}
             ExtractItemsFromObject(mp,GetAccessor(mp.GetType()),seen,portable??(static _=>{}));
         }
         return seen;
@@ -222,16 +223,18 @@ internal static class UniversalModStorageScanner
             var bounds=new FurnitureBounds(te.Position.X,te.Position.Y,data?.Width??2,data?.Height??2);
             if(!worldwide && (Math.Abs(bounds.CenterX2-playerTile.CenterX2)>=120 || Math.Abs(bounds.CenterY2-playerTile.CenterY2)>=120))continue;
             var acc=GetAccessor(mte.GetType());
-            if(acc.GetItemsMethod!=null || acc.ItemContainerMembers.Length!=0)yield return new(id,mte,bounds,acc.AggregatedUnits!=null && mte.Mod?.Name=="MagicStorage",placed);
+            if(acc.AggregatedUnits!=null || acc.GetItemsMethod!=null || acc.ItemContainerMembers.Length!=0)yield return new(id,mte,bounds,acc.AggregatedUnits!=null && mte.Mod?.Name=="MagicStorage",placed);
         }
     }
 
     internal static IEnumerable<WorkshopChest> WorldContents(IEnumerable<WorldStore> sources,HashSet<Item> seen,Action incomplete)
     {
+        var hubs=new HashSet<ModTileEntity>(ReferenceEqualityComparer.Instance);
         var covered=new HashSet<ModTileEntity>(ReferenceEqualityComparer.Instance);
         foreach(var store in sources)
         {
             var entity=store.Entity;
+            if(!hubs.Add(entity))continue;
             if(!TileEntity.ByID.TryGetValue(store.Id,out var live) || !ReferenceEquals(live,entity) ||
                 (Main.netMode!=Terraria.ID.NetmodeID.SinglePlayer && !ReferenceEquals(OpenHeart(Main.LocalPlayer),entity)) ||
                 !Allowed(entity)){incomplete();continue;}

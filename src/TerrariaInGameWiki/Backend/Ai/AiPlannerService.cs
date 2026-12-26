@@ -164,7 +164,7 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
                 if(NativeDeepSeek(settings))
                     payload["thinking"]=new{type=!probe && !sessions.MemoryOnly && settings.FullDeepThinking?"enabled":"disabled"};
                 if(webLookup)payload["tools"]=new[]{new{type="deepseek_web_search"}};
-                else if(toolChoice!=null){payload["tools"]=OfferWeb(settings)?AgentToolCatalog.WithWeb:AgentToolCatalog.Definitions;payload["tool_choice"]=toolChoice;}
+                else if(toolChoice!=null){payload["tools"]=AgentToolCatalog.For(settings,OfferWeb(settings));payload["tool_choice"]=toolChoice;}
                 using var request=new HttpRequestMessage(HttpMethod.Post,endpoint){Content=new StringContent(JsonSerializer.Serialize(payload),Encoding.UTF8,"application/json")};
                 if(key.Length>0)request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key);
                 if(endpoint!.Host.Equals("openrouter.ai",StringComparison.OrdinalIgnoreCase))

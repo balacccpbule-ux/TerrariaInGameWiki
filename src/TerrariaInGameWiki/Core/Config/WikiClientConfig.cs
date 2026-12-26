@@ -8,6 +8,7 @@ public sealed class WikiClientConfig : ModConfig
     public override ConfigScope Mode => ConfigScope.ClientSide;
     [DefaultValue(true)] public bool AutoPauseInSingleplayer { get; set; } = true;
     [DefaultValue(true)] public bool EnableOnlineFallback { get; set; } = true;
+    [DefaultValue(true)] public bool ShowConversionQuotes { get; set; } = true;
     [DefaultValue(false)] public bool CombineWorldWorkstations { get; set; }
     [DefaultValue(true)] public bool ShowModContent { get; set; } = true;
     [Range(1,500), DefaultValue(50)] public int MaxHistoryEntries { get; set; } = 50;

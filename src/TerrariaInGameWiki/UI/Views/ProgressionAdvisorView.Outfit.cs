@@ -44,7 +44,7 @@ internal sealed partial class ProgressionAdvisorView
         var extra=OutfitCatalog.ExtraRoles.Where(x=>x.Mod==source).ToArray();
         if(singles || !extra.Any(x=>x.Role==extraRole))extraRole=null;
         string role=extraRole??selectedClass.ToString();
-        string label=extraRole==null?GetRoleName(selectedClass):WikiUi.Chinese?extra.First(x=>x.Role==role).Label:role;
+        string label=extraRole==null?GetRoleName(selectedClass):WikiUi.Chinese?extra.First(x=>x.Role==role).Label:role=="HeavyMelee"?"Heavy Melee":role;
         bool Downed(string key)
         {
             if(source=="Terraria" || !ModLoader.TryGetMod(source,out var mod))return false;
@@ -75,7 +75,8 @@ internal sealed partial class ProgressionAdvisorView
         }
         if(!singles && sources.Length>1)
         {
-            var tabs=AdventureLayout.Row(32);
+            int columns=sources.Length>5?(sources.Length+1)/2:sources.Length;
+            var tabs=AdventureLayout.Row(32*((sources.Length+columns-1)/columns));
             int tab=0;
             foreach(var x in sources)
             {
@@ -84,8 +85,8 @@ internal sealed partial class ProgressionAdvisorView
                     if(source!=x.Id)extraRole=null;
                     chosenSource=x.Id;manualClass=true;sourceIndex=0;RedrawOutfit(true);
                 });
-                btn.Left.Set(0,tab++/(float)sources.Length);
-                btn.Width.Set(-3,1f/sources.Length);btn.Height.Set(31,0);tabs.Append(btn);
+                btn.Left.Set(0,(tab%columns)/(float)columns);btn.Top.Set(32*(tab/columns),0);tab++;
+                btn.Width.Set(-3,1f/columns);btn.Height.Set(31,0);tabs.Append(btn);
             }
             contentList.Add(tabs);
         }
@@ -93,7 +94,7 @@ internal sealed partial class ProgressionAdvisorView
             (Action)(()=>ChangeClass(r)))).ToList();
         if(!singles)
             foreach(var x in extra)
-                roles.Add((WikiUi.Chinese?x.Label:x.Role,role==x.Role,()=>{
+                roles.Add((WikiUi.Chinese?x.Label:x.Role=="HeavyMelee"?"Heavy Melee":x.Role,role==x.Role,()=>{
                     chosenSource=source;manualClass=true;extraRole=x.Role;sourceIndex=0;RedrawOutfit(true);
                 }));
         roles.Add((singles?WikiUi.T("返回整套","Full set"):WikiUi.T("单件比较","Compare items"),singles,()=>{
@@ -174,6 +175,19 @@ internal sealed partial class ProgressionAdvisorView
                 string Name(int id)=>f.Repository.ResolveLink(new(ItemId:id)) is {} e && !guard.Blocks(e)
                     ?e.Title:WikiUi.T("未知材料","Unknown material");
                 List<string> lines=[];
+                if(choice.Entry.RuntimeData?.Item is {} product && stock.Describe(product.ItemId) is {Length:>0} summary)lines.Add(summary);
+                if(stock.Table is {Synced:true} energy && !choice.Partial)
+                {
+                    var budget=new ExchangeBudget(energy);
+                    var quotes=new List<string>();
+                    foreach(var gap in choice.Shortages)
+                    {
+                        int n=budget.Reserve(gap.ItemId,gap.Stack);
+                        if(n>0)quotes.Add(Name(gap.ItemId)+" ×"+n);
+                    }
+                    if(quotes.Count>0)lines.Add(WikiUi.T("转化桌可补 · ","Table can supply · ")+string.Join(", ",quotes)+
+                        WikiUi.T($" · 共 {energy.Balance-budget.Remaining} 能量",$" · {energy.Balance-budget.Remaining} energy"));
+                }
                 if(!choice.Partial && choice.Shortages.Count>0)
                     lines.Add(string.Join("  ·  ",choice.Shortages.Select(i=>
                         (i.Alternatives.Count==0?Name(i.ItemId):"("+string.Join(" / ",i.Alternatives.Prepend(i.ItemId).Take(2).Select(Name))+

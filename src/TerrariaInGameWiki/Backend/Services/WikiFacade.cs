@@ -83,17 +83,17 @@ public sealed class WikiFacade
 
     private readonly TerrariaWorkshopStorage workshop;
     private WorkstationStorage? cachedWorkshop;
-    private (string? World,int Player,int X,int Y,bool All,int OpenChest) workshopKey;
+    private (string? World,int Player,int X,int Y,bool All,int OpenChest,bool Quotes) workshopKey;
     private long scannedAt;
     private CancellationTokenSource scanLifetime=new();
     private Task<WorkstationStorage>? pendingWorldScan;
-    private (string? World,int Player,int X,int Y,bool All,int OpenChest) pendingKey;
+    private (string? World,int Player,int X,int Y,bool All,int OpenChest,bool Quotes) pendingKey;
     private IReadOnlyDictionary<int,int>? lastPersonal,combinedMaterials;
     internal IReadOnlyDictionary<int,int> PlanningMaterials()
     {
         if(Main.gameMenu || Main.dedServ || Main.LocalPlayer is not {active:true} player)return todos.PersonalMaterials();
         bool all=ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations;
-        var key=(worldKey,player.whoAmI,(int)(player.Center.X/16),(int)(player.Center.Y/16),all,player.chest);
+        var key=(worldKey,player.whoAmI,(int)(player.Center.X/16),(int)(player.Center.Y/16),all,player.chest,ModContent.GetInstance<WikiClientConfig>().ShowConversionQuotes);
         long now=Environment.TickCount64;
         bool backgroundScan=all && Main.netMode==Terraria.ID.NetmodeID.SinglePlayer;
         if(pendingWorldScan is {IsCompleted:true} finished)
@@ -105,7 +105,8 @@ public sealed class WikiFacade
             }
             _=finished.Exception;pendingWorldScan=null;
         }
-        bool contextChanged=workshopKey.World!=worldKey || workshopKey.Player!=player.whoAmI || workshopKey.All!=all || workshopKey.OpenChest!=player.chest;
+        bool contextChanged=workshopKey.World!=worldKey || workshopKey.Player!=player.whoAmI || workshopKey.All!=all || workshopKey.OpenChest!=player.chest ||
+            workshopKey.Quotes!=key.ShowConversionQuotes;
         if(cachedWorkshop==null || contextChanged || now-scannedAt>=(backgroundScan?5000:1000) || (!all && now-scannedAt>=250 && workshopKey!=key))
         {
             if(backgroundScan)
@@ -120,7 +121,7 @@ public sealed class WikiFacade
         {
             var sum=new Dictionary<int,int>(personal);
             foreach(var (id,item) in cachedWorkshop.Items)sum[id]=(int)Math.Min(int.MaxValue,(long)sum.GetValueOrDefault(id)+item.Count);
-            combinedMaterials=new KnownMaterialCounts(sum,cachedWorkshop.Scope);lastPersonal=personal;
+            combinedMaterials=new KnownMaterialCounts(sum,cachedWorkshop.Scope){Breakdown=cachedWorkshop};lastPersonal=personal;
         }
         return combinedMaterials;
     }

@@ -34,6 +34,11 @@ Configs: {
 			Tooltip: "Размер закреплённых задач."
 		}
 
+		ShowConversionQuotes: {
+			Label: Show conversion table estimates
+			Tooltip: Show learned items and their cost. Never spends energy.
+		}
+
 		CombineWorldWorkstations: {
 			Label: "Объединить хранилища баз"
 			Tooltip: "В одиночной игре учитывать запасы у мастерских всех баз. По умолчанию только текущая."

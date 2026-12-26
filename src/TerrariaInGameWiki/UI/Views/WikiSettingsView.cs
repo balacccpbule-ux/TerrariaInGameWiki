@@ -120,7 +120,7 @@ internal sealed class WikiSettingsView:UIElement
             }
             list.Add(row);
         }
-        Text(L("本地均衡与低显存仅调整超时、历史和输出，不改变服务商或模型。","Local profiles adjust timeout, history and output only. Your provider and model stay the same."));
+        Text(L("本机连接使用均衡或低显存参数时，精简提示和旧对话，保留工具和当前问题。","Local profiles shorten prompts and older chats on loopback. Tools and your question stay intact."));
     }
     private readonly List<(AiRequestProfile Profile,AdventureButton Button)> profileButtons=[];
     private void MarkProfile(AiPlannerSettings s)
@@ -393,6 +393,12 @@ internal sealed class WikiSettingsView:UIElement
         string wiki=WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),quick=WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)),
             inspect=WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor));
         Option(L("百科快捷键","Key bindings"),"["+wiki+"] "+L("打开百科","Open wiki")+"     ["+quick+"] "+L("便携速查","Quick search")+"     ["+inspect+"] "+L("光标查词","Inspect"),null,()=>ModContent.GetInstance<WikiUISystem>().OpenHotkeyConfig(),L("修改键位","Edit keys"));
+        if(ModLoader.HasMod(ConversionTableBridge.ModName))
+            Option(L("转化桌兑换估算","Conversion estimates"),L("实物计入库存。可兑换数量单列，不自动花费能量。","Stored items count as stock. Estimates never spend energy."),config.ShowConversionQuotes,()=>{
+                var next=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(config);
+                next.ShowConversionQuotes=!config.ShowConversionQuotes;
+                notice=config.SaveChanges(next)==ConfigSaveResult.Success?"":L("保存失败","Could not save");
+            });
         void Adjust(bool canvas,int next)
         {
             var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(ModContent.GetInstance<WikiClientConfig>());

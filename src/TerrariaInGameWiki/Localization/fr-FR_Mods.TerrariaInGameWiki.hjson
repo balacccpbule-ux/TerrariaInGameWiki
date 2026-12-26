@@ -34,6 +34,11 @@ Configs: {
 			Tooltip: "Taille des tâches épinglées."
 		}
 
+		ShowConversionQuotes: {
+			Label: Show conversion table estimates
+			Tooltip: Show learned items and their cost. Never spends energy.
+		}
+
 		CombineWorldWorkstations: {
 			Label: "Regrouper les réserves des bases"
 			Tooltip: "En solo, inclut les stocks des ateliers de toutes les bases. Par défaut, seul l'atelier actuel compte."

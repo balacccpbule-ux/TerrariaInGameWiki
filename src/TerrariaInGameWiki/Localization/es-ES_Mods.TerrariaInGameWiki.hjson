@@ -34,6 +34,11 @@ Configs: {
 			Tooltip: "Ajusta el tamaño de las tareas fijadas."
 		}
 
+		ShowConversionQuotes: {
+			Label: Show conversion table estimates
+			Tooltip: Show learned items and their cost. Never spends energy.
+		}
+
 		CombineWorldWorkstations: {
 			Label: "Combinar almacenes de las bases"
 			Tooltip: "En solitario incluye los talleres de todas las bases. Por defecto solo el taller actual."

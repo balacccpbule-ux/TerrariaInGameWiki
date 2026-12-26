@@ -39,7 +39,9 @@ Open wiki|Wiki öffnen|Abrir wiki|Ouvrir le wiki|Apri wiki|Abrir wiki|Otwórz wi
 Full wiki|Wiki öffnen|Abrir wiki|Wiki complet|Wiki completa|Wiki completa|Pełna wiki|Вся вики
 Quick search|Schnellsuche|Búsqueda rápida|Recherche rapide|Ricerca rapida|Busca rápida|Szybkie szukanie|Быстрый поиск
 Inspect|Prüfen|Examinar|Examiner|Esamina|Examinar|Sprawdź|Осмотр
-Type to start searching|Zum Suchen tippen|Escribe para buscar|Saisis un terme à chercher|Scrivi per cercare|Digite para buscar|Wpisz, by wyszukać|Введите запрос
+Toggle wiki|Wiki an/aus|Abrir o cerrar wiki|Ouvrir/fermer le wiki|Apri/chiudi wiki|Abrir/fechar wiki|Włącz/wyłącz wiki|Открыть/закрыть вики
+Press again to close. Click to search.|Zum Schließen erneut drücken. Zum Suchen klicken.|Pulsa otra vez para cerrar. Haz clic para buscar.|Rappuie pour fermer. Clique pour chercher.|Ripremi per chiudere. Clicca per cercare.|Aperte de novo para fechar. Clique para buscar.|Naciśnij ponownie, aby zamknąć. Kliknij, aby szukać.|Ещё раз — закрыть. Щёлкни для поиска.
+Press again to close. Leave blank for tasks.|Erneut drücken zum Schließen. Leer für Aufgaben.|Pulsa otra vez para cerrar. Vacío muestra tareas.|Rappuie pour fermer. Laisse vide pour les tâches.|Ripremi per chiudere. Vuoto per le attività.|Aperte de novo para fechar. Vazio mostra tarefas.|Ponownie, by zamknąć. Puste pole pokaże zadania.|Ещё раз — закрыть. Пустая строка покажет задачи.
 Arrows select, Enter opens, Esc closes|Pfeile wählen, Enter öffnet, Esc schließt|Flechas, Enter para abrir, Esc para cerrar|Flèches, Entrée pour ouvrir, Échap pour fermer|Frecce, Invio per aprire, Esc per chiudere|Setas, Enter para abrir, Esc para fechar|Strzałki, Enter otwiera, Esc zamyka|Стрелки, Enter открыть, Esc закрыть
 Point to an item, NPC, buff or tile|Auf Item, NPC, Effekt oder Block zeigen|Señala un objeto, NPC, efecto o bloque|Pointe un objet, PNJ, effet ou bloc|Punta oggetti, PNG, effetti o blocchi|Aponte para item, NPC, efeito ou bloco|Wskaż przedmiot, NPC, efekt lub blok|Наведите на предмет, НИП, эффект или блок
 Filter by mod|Mod filtern|Filtrar por mod|Filtrer par mod|Filtra per mod|Filtrar por mod|Filtruj mody|Фильтр модов
@@ -146,6 +148,16 @@ Translated|Übersetzt|Traducido|Traduit|Tradotto|Traduzido|Tłumaczenie|Пере
 Fit|Einpassen|Ajustar|Ajuster|Adatta|Ajustar|Dopasuj|Вписать
 Missing only|Nur fehlende|Solo faltantes|Manquants|Solo mancanti|Só faltantes|Tylko braki|Не хватает
 Smart|Smart|Auto|Auto|Auto|Auto|Auto|Авто
+Just the next step. No spoilers.|Nur der nächste Schritt. Keine Spoiler.|Solo el siguiente paso. Sin spoilers.|Juste la suite, sans spoiler.|Solo il prossimo passo. Niente spoiler.|Só o próximo passo. Sem spoilers.|Tylko następny krok. Bez spoilerów.|Только следующий шаг. Без спойлеров.
+Which works better for me?|Was passt besser zu mir?|¿Qué me conviene más?|Que choisir pour mon perso ?|Quale mi conviene di più?|Qual é melhor para mim?|Co będzie dla mnie lepsze?|Что мне больше подходит?
+What do I need and where do I get it?|Was brauche ich und wo finde ich es?|¿Qué necesito y dónde lo consigo?|Que me faut-il et où le trouver ?|Cosa mi serve e dove lo trovo?|Do que preciso e onde encontro?|Czego potrzebuję i gdzie to zdobyć?|Что мне нужно и где это найти?
+Let AI choose how to answer|Die KI soll entscheiden|Que la IA elija cómo responder|Laisser l'IA choisir la réponse|Lascia scegliere all'IA|Deixe a IA escolher como responder|Niech AI wybierze sposób odpowiedzi|Пусть ИИ выберет, как ответить
+Keep it short. No spoilers.|Kurz und ohne Spoiler.|Breve y sin spoilers.|En bref, sans spoiler.|In breve, senza spoiler.|Resuma, sem spoilers.|Krótko i bez spoilerów.|Кратко, без спойлеров.
+Brief|Kurz|Breve|Bref|Breve|Breve|Krótko|Кратко
+Uses · 1 level|Nutzung · 1|Usos · 1|Usages · 1|Usi · 1|Usos · 1|Użycia · 1|Применение · 1
+Uses · 2 levels|Nutzung · 2|Usos · 2|Usages · 2|Usi · 2|Usos · 2|Użycia · 2|Применение · 2
+Table storage|Tischlager|Almacén de mesa|Stock de table|Scorta tavolo|Estoque da mesa|Magazyn stołu|Склад стола
+Table not synced|Tisch nicht synchron|Mesa sin sincronizar|Table non synchronisée|Tavolo non sincronizzato|Mesa não sincronizada|Brak synchronizacji stołu|Стол не синхронизирован
 Direct|1 Stufe|1 nivel|1 niveau|1 livello|1 nível|1 poziom|1 слой
 All levels|Alle Stufen|Todo|Tous niveaux|Tutti|Completo|Wszystkie|Все слои
 Size|Größe|Tamaño|Taille|Misura|Tamanho|Rozmiar|Размер

@@ -65,6 +65,8 @@ internal sealed class WikiPointerShield
     public bool ShouldGuardLayer(string? layerName, bool inGameMenu, bool hitNow) =>
         IsGuardedVanillaLayer(layerName) && !inGameMenu && (Active || hitNow);
 
+    // tML draws world NPC and item names after the cursor, separately from inventory tooltips.
+    internal static bool IsWorldTooltipLayer(string name)=>name is "Vanilla: Mouse Text" or "Vanilla: Mouse Over";
     public static bool IsGuardedVanillaLayer(string? layerName) => layerName is
         "Vanilla: Inventory" or
         "Vanilla: Hotbar" or

@@ -12,7 +12,7 @@ public sealed class ModOutfitTests
             "StarScouter","BoreanStrider","FallenBeholder","Lich","ForgottenOne","ThePrimordials"],
         [OutfitCatalog.Souls]=["EternityMode","TrojanSquirrel","CursedCoffin","DownedDevi","BanishedBaron",
             "Lifelight","DownedEridanus","DownedAbom","DownedMutant"],
-        [OutfitCatalog.SpiritId]=[],
+        [OutfitCatalog.SpiritId]=[],[OutfitCatalog.SplitId]=[],[OutfitCatalog.RedemptionId]=[],
         ["Terraria"]=[]
     };
     private static WorldProgressSnapshot World(int s)=>new((ProgressionStageId)s,s>2,new Dictionary<int,bool>{{4,true}},true);
@@ -64,10 +64,27 @@ public sealed class ModOutfitTests
         Assert.True(duplicates.Count==0,string.Join("\n",duplicates));
     }
 
+    [Fact] public void NewClassesRequireMatchingModAndFallbacksKeepOlderAlternatives()
+    {
+        Assert.Equal("Ritualist",OutfitCatalog.HeldRole("Redemption","RitualistClass"));
+        Assert.Equal("HeavyMelee",OutfitCatalog.HeldRole("Split","HeavyMeleeDamageClass"));
+        Assert.Null(OutfitCatalog.HeldRole("Other","RitualistClass"));
+        Assert.Throws<ArgumentException>(()=>Build("Split",0,"Ritualist"));
+        var calamity=Build(OutfitCatalog.Cal,1,"Melee");
+        Assert.Equal("CalamityMod/BladecrestOathsword",calamity.Groups[0].Options[0].Single());
+        Assert.Equal("CalamityMod/WulfrumScrewdriver",calamity.Groups[0].Options.Last().Single());
+        var thorium=Build(OutfitCatalog.ThoriumId,1,"Melee");
+        // Last tier's main hand is the new backup. It should not also occupy the main slot.
+        Assert.Equal("ThoriumMod/ThoriumBlade",thorium.Groups[1].Options[0].Single());
+        Assert.DoesNotContain("ThoriumMod/ThoriumBlade",thorium.Groups[0].Options.SelectMany(group=>group));
+        Assert.Equal("ThoriumMod/ThoriumBoomerang",thorium.Groups[1].Options.Last().Single());
+        var fargo=Build(OutfitCatalog.Souls,4,"Melee");
+        Assert.Equal("FargowiltasSouls/MoltenEnchant",fargo.Groups[5].Options.Last().Single());
+    }
     [Fact] public void SourceTabsRequireLoadedContentMods()
     {
-        string[] ids=[OutfitCatalog.Cal,OutfitCatalog.Souls,OutfitCatalog.ThoriumId,OutfitCatalog.SpiritId];
-        for(int mask=0;mask<16;mask++)
+        string[] ids=[OutfitCatalog.Cal,OutfitCatalog.Souls,OutfitCatalog.ThoriumId,OutfitCatalog.SpiritId,OutfitCatalog.SplitId,OutfitCatalog.RedemptionId];
+        for(int mask=0;mask<(1<<ids.Length);mask++)
         {
             var active=ids.Where((_,i)=>(mask & (1<<i))!=0).ToArray();
             Assert.Equal(active.Append("Terraria"),OutfitCatalog.LoadedSources(true,active.Contains).Select(x=>x.Id));

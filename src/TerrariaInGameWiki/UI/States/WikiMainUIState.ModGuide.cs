@@ -137,6 +137,51 @@ internal sealed partial class WikiMainUIState
         incoming=facade!.Terms.Preview(Platform.Get<IClipboard>().Value??"",mod);
         RebuildDetailView();
     });
+    private string? productRoot;
+    private int productPage;
+    private void AddMaterialTools(WikiEntry entry)
+    {
+        if(facade==null || entry.RuntimeData?.Item is not {} item)return;
+        var stock=facade.GuideStock(false);
+        string detail=stock.Describe(item.ItemId);
+        if(detail.Length>0)GuideText(detail,"#99E2D7");
+        if(stock.MagicHearts!=null || stock.Table!=null || stock.Scope!=ChestCoverage.Complete)
+            GuideText(stock.RangeLabel(ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations,Main.netMode==Terraria.ID.NetmodeID.MultiplayerClient),"#ADC7E9",.69f);
+        if(item.UsedIn.Count==0)return;
+        if(productRoot!=entry.Id){productRoot=entry.Id;productPage=0;}
+        var outputs=ProductTree.Outputs(facade.Repository,item);
+        int count=outputs.Length;
+        if(count==0)return;
+        int pages=(count+ProductTree.PageSize-1)/ProductTree.PageSize;
+        productPage=Math.Clamp(productPage,0,pages-1);
+        void Open(bool second)
+        {
+            var tree=ProductTree.Build(facade.Repository,entry,productPage,second,(facade.Planner as PlannerService)?.CardTier??2);
+            if(tree.Edges.Count==0){statusHint=T("没有可用成品","No available products");return;}
+            var board=facade.Planner.CreateBoardFromSubgraph(entry.Title+(second?T(" · 两级用途"," · Uses ×2"):T(" · 一级用途"," · Uses ×1"))+(pages>1?$" ({productPage+1}/{pages})":""),
+                tree.Nodes,tree.Edges,verticalLayout:true);
+            SwitchTab(MainTab.Planner);plannerView.FitAllNodes();
+            statusHint=T($"用途树 · {board.Nodes.Count} 个节点 · 双击成品继续查用途",$"Uses · {board.Nodes.Count} nodes · Inspect a product for more uses");
+        }
+        void Next()
+        {
+            productPage=(productPage+1)%pages;
+            float pos=detailScrollbar.ViewPosition;RebuildDetailView();detailScrollbar.ViewPosition=pos;
+        }
+        var one=(T("用途树 · 一级","Uses · 1 level"),(Action)(()=>Open(false)));
+        var two=(T("用途树 · 两级","Uses · 2 levels"),(Action)(()=>Open(true)));
+        if(pages>1)Commands(3,one,two,(T("换组 ","Next ")+$"{productPage+1}/{pages}",Next));
+        else Commands(2,one,two);
+        if(pages>1)
+        {
+            int offset=productPage*ProductTree.PageSize;
+            string preview=string.Join(" · ",outputs.Skip(offset).Take(3).Select(id=>facade.Repository.ResolveLink(new(ItemId:id))?.Title).Where(n=>n!=null));
+            if(preview.Length>0)GuideText($"{offset+1}–{Math.Min(count,offset+ProductTree.PageSize)}   {preview}"+
+                (count-offset>3?" …":""),"#BEDBF4",.72f);
+        }
+        GuideText(T($"材料 → 成品 · 共 {count} 种，分组新建画板，每个成品预览至多 4 种后续用途。",
+            $"Material → {count} products. New board per group, up to 4 further uses per product."),"#9BB8D9",.69f);
+    }
     private void DrawModHome(string mod)
     {
         var f=facade!;
@@ -147,6 +192,18 @@ internal sealed partial class WikiMainUIState
         GuideText(name,"#FFE199",1.14f);
         int recipes=all.Sum(e=>e.RuntimeData?.Item?.CraftedFrom.Count??0);
         GuideText(T($"本地已收录 {all.Length} 条  ·  {recipes} 个配方  ·  @{mod}",$"{all.Length} entries  ·  {recipes} recipes  ·  @{mod}"),"#85E4DF");
+        bool preset=OutfitCatalog.Sources.Any(x=>x.Id==mod);
+        int items=all.Count(x=>x.RuntimeData?.Item!=null);
+        int known=all.Count(x=>x.RuntimeData?.Item is {} i && ModDossier.HasSource(i));
+        string support=mod switch {
+            "MagicStorage"=>T("已适配魔法存储 · 只计可访问的实体库存，不计创造单元。","Magic Storage integration · Counts accessible physical items, excluding creative units."),
+            ConversionTableBridge.ModName=>T("已适配转化桌 · 实物计入库存，能量兑换另列估算。","Conversion Table integration · Stored items count. Energy estimates are separate."),
+            _ when preset=>T("有离线配装 · 打开时期推荐选择此来源","Offline loadouts · Select this source in Tier Guide"),
+            _=>T("通用数据检索 · 暂无专属配装预设","Local lookup · No dedicated loadout preset")
+        };
+        GuideText(support,preset || mod is "MagicStorage" or ConversionTableBridge.ModName?"#94E4B7":"#FFD18A");
+        GuideText(T($"可核实来源 {known}/{items} 件 · 配方、掉落、商店、开箱或微光。脚本事件可能未登记。",
+            $"Known sources for {known}/{items} items. Scripted events may not be registered."),"#B4D4F6");
         if(GuidePrompts(mod)){ReflowDetailList();return;}
         if(mod=="Terraria"){ModeAndPacks(mod);ReflowDetailList();return;}
         (string,Action) Group(string label,Func<WikiEntry,bool> test){
@@ -161,16 +218,19 @@ internal sealed partial class WikiMainUIState
             Group(T("制作站","Stations"),e=>e.RuntimeData?.Item?.Station==true),
             Group("Boss",e=>e.Kind==WikiEntryKind.Boss),Group("NPC",e=>e.Kind==WikiEntryKind.Npc),
             Group(T("增益","Buffs"),e=>e.Kind==WikiEntryKind.Buff),
-            Group(T("有配方","Craftable"),e=>e.RuntimeData?.Item?.CraftedFrom.Count>0),
-            Group(T("待翻译","Untranslated"),e=>terms.Missing(terms.Raw[e.Id]).Length>0));
+            Group(T("有配方","Has recipe"),e=>e.RuntimeData?.Item?.CraftedFrom.Count>0),
+            Group(T("待汉化","Needs Chinese translation"),e=>terms.Missing(terms.Raw[e.Id]).Length>0));
         GuideText(T("常用操作","Explore"),"#FFE396",.86f);
         Commands(2,(T("浏览合成路线","Browse recipes"),()=>GuideFilter(mod,all.Where(e=>e.RuntimeData?.Item?.CraftedFrom.Count>0).ToArray(),T("点开词条即可生成规划图","Open a recipe to plan"))),
             (T("查看掉落来源","Drops"),()=>GuideFilter(mod,all.Where(e=>e.RuntimeData?.Item?.DroppedBy.Count>0||e.RuntimeData?.Npc?.Drops.Count>0).ToArray(),T("掉落来源","Drops"))));
+        var unknown=all.Where(e=>e.RuntimeData?.Item is {} it && !ModDossier.HasSource(it)).ToArray();
+        if(unknown.Length>0)Commands(2,(T($"来源待查 {unknown.Length}",$"Unknown sources {unknown.Length}"),()=>GuideFilter(mod,unknown,T("未登记获取方式","Acquisition not registered"))),
+            (T("有后续用途","Crafting materials"),()=>GuideFilter(mod,all.Where(e=>e.RuntimeData?.Item?.UsedIn.Count>0).ToArray(),T("可继续合成","Crafting materials"))));
         var featured=all.Where(e=>e.RuntimeData?.Item?.CraftedFrom.Count>0).OrderByDescending(e=>e.RuntimeData!.Item!.UsedIn.Count).Take(3).ToList();
         foreach(var e in featured){
             var recipe=e.RuntimeData!.Item!.CraftedFrom[0];
             detailList.Add(new InlineFlowElement([new LinkInline(e.Title,new(EntryId:e.Id),e.PrimaryIcon),
-                new TextInline(T($"    {recipe.Ingredients.Count} 种原料  ·  {e.RuntimeData.Item.CraftedFrom.Count} 个配方",$"   {recipe.Ingredients.Count} ingredients · {e.RuntimeData.Item.CraftedFrom.Count} recipes"),HexColor:"#B7CEED")],NavigateTo,.78f));
+                new TextInline(T($"    {recipe.Ingredients.Count} 种原料  ·  {e.RuntimeData.Item.CraftedFrom.Count} 个配方",$"   Ingredients {recipe.Ingredients.Count} · Recipes {e.RuntimeData.Item.CraftedFrom.Count}"),HexColor:"#B7CEED")],NavigateTo,.78f));
         }
         if(WikiTranslateBarElement.Ready)
         {

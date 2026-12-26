@@ -2,6 +2,7 @@ namespace TerrariaInGameWiki;
 
 internal static class ModDossier
 {
+    internal static bool HasSource(ItemRuntimeInfo i)=>i.CraftedFrom.Count+i.DroppedBy.Count+i.SoldBy.Count+i.OpenedFrom.Count+i.ShimmerFrom.Count>0;
     internal static string Facts(WikiEntry e,IWikiRepository repo,IReadOnlyDictionary<int,int>? stock=null)
     {
         var t=WikiL10n.T;
@@ -28,6 +29,17 @@ internal static class ModDossier
                 summary+="\n"+t("配方示例  ","Recipe  ")+string.Join(" + ",ingredients)+(recipe.Ingredients.Count>4?" …":"");
                 if(recipe.Stations.Count>0)summary+="  ·  "+string.Join(" / ",recipe.Stations.Select(i=>repo.ResolveLink(new(TileId:i))?.Title??t("特殊制作站","Special station")));
             }
+            void Names(string label,IEnumerable<WikiLinkTarget> links)
+            {
+                var names=links.Select(x=>repo.ResolveLink(x)?.Title).OfType<string>().Distinct().Take(4).ToArray();
+                if(names.Length>0)summary+="\n"+label+" · "+string.Join(" / ",names);
+            }
+            Names(t("掉落自","Dropped by"),item.DroppedBy.Where(x=>x.Rate>0).Select(x=>new WikiLinkTarget(NpcId:x.NpcId)));
+            Names(t("出售者","Vendors"),item.SoldBy.Select(x=>new WikiLinkTarget(NpcId:x.NpcId)));
+            Names(t("开箱来源","Containers"),item.OpenedFrom.Select(x=>new WikiLinkTarget(ItemId:x.ContainerItemId)));
+            Names(t("微光原物","Shimmer inputs"),item.ShimmerFrom.Select(x=>new WikiLinkTarget(ItemId:x)));
+            Names(t("用途","Used for"),item.UsedIn.Select(x=>new WikiLinkTarget(ItemId:x.ResultId)));
+            if(!HasSource(item))summary+="\n"+t("可能来自世界生成、任务或脚本，未登记不代表无法获得。","Check world generation, quests or scripts. No registered source does not mean unobtainable.");
             return summary;
         }
         if(e.RuntimeData?.Npc is {} npc)return t($"生命 {npc.LifeMax}  ·  防御 {npc.Defense}  ·  已登记掉落 {npc.Drops.Count}  ·  特殊行为待确认",

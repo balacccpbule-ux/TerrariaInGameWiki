@@ -68,7 +68,7 @@ internal sealed partial class AdventureChatView
         var question=selected.Question(raw);
         if(string.IsNullOrWhiteSpace(question))return;
         if(selected.SafeTopic==4 && !string.IsNullOrWhiteSpace(entryReference()))question+=" "+entryReference();
-        if(!SendMessage(question,selected))return;
+        if(!SendMessage(question,selected.Resolve(question)))return;
         if(fromInput)input.SetText("");
         CloseQuestionMenu();revision=-1;
     }
@@ -91,7 +91,7 @@ internal sealed partial class AdventureChatView
     }
     private void AddQuestionBlock(AiQuestionOptions choices)
     {
-        var panel=new QuestionBlock(choices.SafeDepth);
+        var panel=new QuestionBlock(choices);
         var label=new InlineFlowElement([new TextInline((choices.SafeTopic<0?WikiUi.T("回答方式   ","Reply style   "):WikiUi.T("本轮选项   ","This turn   "))+Caption(choices),HexColor:"#FFD87C"),
             new TextInline("\n"+Detail(choices),HexColor:"#B5D9F3")],_=>{},.74f);
         float length=label.Reflow(Math.Max(40,width-58));
@@ -99,11 +99,13 @@ internal sealed partial class AdventureChatView
         panel.Height.Set(length+12,0);
         Add(panel);
     }
-    private sealed class QuestionBlock(int depth):UIElement
+    private sealed class QuestionBlock(AiQuestionOptions choices):UIElement
     {
         protected override void DrawSelf(SpriteBatch sb)
         {
             var r=GetDimensions().ToRectangle();
+            int depth=choices.SafeDepth;
+            if(IsMouseHovering && WikiUi.Chinese)WikiHover.Offer(this,null,choices.Description);
             sb.Draw(TextureAssets.MagicPixel.Value,new Rectangle(r.X+2,r.Y+5,2,r.Height-10),LevelColors[depth]);
             DrawOptionIcon(sb,LevelIcons[depth],r.X+23,r.Center.Y,26);
         }

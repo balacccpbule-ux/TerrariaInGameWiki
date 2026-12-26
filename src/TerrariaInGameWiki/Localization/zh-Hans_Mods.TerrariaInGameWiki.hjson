@@ -34,6 +34,11 @@ Configs: {
 			Tooltip: 调整边角待办面板的显示比例。
 		}
 
+		ShowConversionQuotes: {
+			Label: 显示转化桌兑换估算
+			Tooltip: 仅显示已学习物品的兑换价格与数量，不自动消费能量。
+		}
+
 		CombineWorldWorkstations: {
 			Label: 合成建议汇总各基地箱子
 			Tooltip: 单人模式下合并各基地制作站 60×60 格内的家园仓储。默认只统计当前工作区。容器附近须有连通住房墙，并有住宅或工坊设施。

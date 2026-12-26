@@ -34,6 +34,11 @@ Configs: {
 			Tooltip: "Tamanho das tarefas fixadas."
 		}
 
+		ShowConversionQuotes: {
+			Label: Show conversion table estimates
+			Tooltip: Show learned items and their cost. Never spends energy.
+		}
+
 		CombineWorldWorkstations: {
 			Label: "Combinar depósitos das bases"
 			Tooltip: "No modo solo inclui depósitos das oficinas de todas as bases. Por padrão só conta a oficina atual."

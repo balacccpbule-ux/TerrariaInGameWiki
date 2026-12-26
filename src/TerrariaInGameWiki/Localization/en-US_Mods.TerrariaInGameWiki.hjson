@@ -34,6 +34,11 @@ Configs: {
 			Tooltip: Adjust the size of the pinned task display.
 		}
 
+		ShowConversionQuotes: {
+			Label: Show conversion table estimates
+			Tooltip: Show learned items and their cost. Never spends energy.
+		}
+
 		CombineWorldWorkstations: {
 			Label: Combine storage across crafting bases
 			Tooltip: In single player, combine home storage within 60-by-60 tiles of stations across bases. By default use the current workshop. Storage needs connected housing walls and nearby residential or workshop facilities.

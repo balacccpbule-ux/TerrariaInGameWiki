@@ -56,7 +56,7 @@ internal sealed partial class AgentWorkspace
     }
 
     private bool VisibleMaterial(ChestMaterial item)=>!guard.Mentions(item.Name) && !guard.Mentions("item:"+item.Id) && !guard.Blocks(Item(item.Id));
-    private object MaterialTotals(ToolArgs args)
+    private object MaterialTotals(ToolArgs args,ExchangeBudget energy)
     {
         var item=Require(args.Id("entry"));
         if(item.Kind!=WikiEntryKind.Item || item.PrimaryIcon?.ResolvedId is not int id)throw new ArgumentException();
@@ -64,7 +64,13 @@ internal sealed partial class AgentWorkspace
         int stored=Workshop.Items.TryGetValue(id,out var stock) && VisibleMaterial(stock)?stock.Count:0;
         long owned=(long)carried+stored;
         bool partial=Workshop.Scope!=ChestCoverage.Complete;
+        var table=Workshop.Table;
+        int proposed=energy.Reserve(id,(int)Math.Max(0,required-owned));
         return new {entry=Reference(item),required,personal=carried,
+            backpack_included=Workshop.Backpack?.GetValueOrDefault(id),table_storage_included=Workshop.TablePhysical?.GetValueOrDefault(id),
+            exchange_not_owned=table==null?null:new {table.Synced,balance=table.Synced?(ulong?)table.Balance:null,learned=table.Synced?(bool?)table.Prices.ContainsKey(id):null,
+                unit_energy=table.Prices.TryGetValue(id,out var price)?(ulong?)price:null,planned_units=proposed,
+                estimated_cost=(ulong)proposed*price,remaining_energy=table.Synced?(ulong?)energy.Remaining:null},
             station_chests=Workshop.Scope==ChestCoverage.Unobserved?(int?)null:stored,
             known_owned=owned,mod_storage_included=Workshop.SourcesFor(id),owned=partial?(long?)null:owned,missing=partial && owned<required?(long?)null:Math.Max(0,required-owned),
             unconfirmed=Math.Max(0,required-owned),storage_scope=Workshop.Coverage};
@@ -104,7 +110,7 @@ internal sealed partial class AgentWorkspace
     {
         var area=Workshop;
         var items=area.Items.Values.Where(VisibleMaterial).OrderByDescending(i=>i.Count).ThenBy(i=>i.Id).ToArray();
-        return new {coverage=area.Coverage,storage_mods=area.ModStock.Keys,chest_count=area.ChestCount,
+        return new {coverage=area.Coverage,magic_hearts_read=area.MagicHearts,table_synced=area.Table?.Synced,table_energy=area.Table is {Synced:true} table?(ulong?)table.Balance:null,storage_mods=area.ModStock.Keys,chest_count=area.ChestCount,
             stations=area.Stations.Select(s=>s.Type).Distinct().Where(id=>!guard.Mentions(host.StationName(id)) && !guard.Blocks(host.Repo.ResolveLink(new(TileId:id))))
                 .Select(host.StationName).ToArray(),material_kinds=items.Length,
             materials=args.Page(items.Select(i=>new {title=i.Name,entry_id=Item(i.Id)?.Id,chest_count=i.Count,mod_storage_included=area.SourcesFor(i.Id),personal=Personal.GetValueOrDefault(i.Id)})),

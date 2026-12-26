@@ -237,7 +237,7 @@ public sealed partial class WikiUISystem : ModSystem
         if (isOpen)
             CloseWiki();
         else
-            OpenWiki(autoFocusSearch: true);
+            OpenWiki(autoFocusSearch: false);
     }
 
     private void ShowChatBoard(AiChatMode source,string id,string[] nodes)
@@ -468,7 +468,7 @@ public sealed partial class WikiUISystem : ModSystem
         if(!covered)return orig(layer);
         // Mouse Text picks up hover state from the world and from earlier mod layers.
         // The wiki renders its own hovered item and native tooltip after this layer.
-        if(layer.Name=="Vanilla: Mouse Text")return true;
+        if(WikiPointerShield.IsWorldTooltipLayer(layer.Name))return true;
         if(layer.Name.StartsWith("Vanilla:",StringComparison.Ordinal) &&
             !WikiPointerShield.IsGuardedVanillaLayer(layer.Name))return orig(layer);
 

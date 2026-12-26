@@ -131,8 +131,14 @@ internal sealed partial class PlannerCanvasView
         count=Math.Max(0,prepared.Added.Count-(board.Nodes.Count-checkedNodes));
         return checkedNodes==board.Nodes.Count;
     }
+    private static bool SameSources(IReadOnlyDictionary<int,int> a,IReadOnlyDictionary<int,int> b)
+    {
+        var x=(a as KnownMaterialCounts)?.Breakdown;
+        var y=(b as KnownMaterialCounts)?.Breakdown;
+        return ReferenceEquals(x,y) || x!=null && y!=null && x.SameOrigins(y);
+    }
     private static bool SameStock(IReadOnlyDictionary<int,int>? a,IReadOnlyDictionary<int,int> b)=>
-        ReferenceEquals(a,b) || a!=null && a.Count==b.Count && KnownMaterialCounts.Scope(a)==KnownMaterialCounts.Scope(b) &&
+        ReferenceEquals(a,b) || a!=null && SameSources(a,b) && a.Count==b.Count && KnownMaterialCounts.Scope(a)==KnownMaterialCounts.Scope(b) &&
         a.All(kv=>b.TryGetValue(kv.Key,out var value) && kv.Value==value);
 
     private Dictionary<string,NodeLiveStatus> LiveStatuses(PlannerBoard board)
@@ -148,6 +154,22 @@ internal sealed partial class PlannerCanvasView
             else if(changed || !SameStock(liveMaterials,inventory) ||
                 (!ReferenceEquals(liveProgress,progress) && board.Nodes.Any(n=>n.NpcId is >0)))
                 nodeStatuses=board.Nodes.ToDictionary(n=>n.Id,n=>EvaluateNodeLiveStatus(n,inventory));
+            if(inventory is KnownMaterialCounts {Breakdown:{} sources} && sources.Table is {Synced:true} table)
+            {
+                var budget=new ExchangeBudget(table);
+                foreach(var node in board.Nodes)
+                {
+                    int item=node.ItemId??0;
+                    if(!string.IsNullOrEmpty(node.ModItemFullName))
+                        item=Terraria.ModLoader.ModContent.TryFind<Terraria.ModLoader.ModItem>(node.ModItemFullName,out var current)?current.Type:0;
+                    if(item<=0)continue;
+                    var status=nodeStatuses[node.Id];
+                    if(status.OwnedEnough || status.Craftable || status.RequiredCount<=0)continue;
+                    int n=budget.Reserve(item,status.RequiredCount-status.OwnedCount);
+                    if(n>0)nodeStatuses[node.Id]=status with {LiveBadge=WikiUi.T($"已有 {status.OwnedCount}/{status.RequiredCount} · 可兑 {n}",
+                        $"Stock {status.OwnedCount}/{status.RequiredCount} · Buy {n}"),BadgeColor=Color.Orange};
+                }
+            }
             liveBoard=board;liveMaterials=inventory;liveProgress=progress;
         }
         return nodeStatuses;
@@ -197,6 +219,9 @@ internal sealed partial class PlannerCanvasView
                 }
             }
 
+            if(enough && inventory is KnownMaterialCounts {Breakdown:{} breakdown} &&
+                breakdown.ModStock.GetValueOrDefault("MagicStorage")?.GetValueOrDefault(id)>0)
+                return new(true,true,false,false,owned,req,WikiUi.T($"含魔法存储 {owned}/{req}",$"Incl. MS {owned}/{req}"),Color.Plum);
             if (enough)
                 return new(true, true, false, false, owned, req, req > 1 ? WikiUi.T($"✓ 已有 {owned}/{req}", $"✓ {owned}/{req}") : WikiUi.T($"✓ 已有 {owned}", $"✓ Owned {owned}"), new Color(118, 242, 156));
             if (craftable)

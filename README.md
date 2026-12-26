@@ -15,10 +15,20 @@ This **tModLoader 1.4.4** mod combines an in-game wiki, a crafting planner, a ta
    将文件放入 tModLoader 的 **Mods** 文件夹，启用并重载模组。
 2. Press **K → Config → General → UI language**. Reopen the Wiki to refresh the interface. AI is optional and can translate missing labels and 20 additional languages using your own provider.
    按 **K → 配置 → 常用 → 界面语言**，切换后重新打开百科。内置语言无需 AI。自行配置的 AI 可补译缺失文字，另支持 20 种目标语言。
-3. Enter `@ModName` and press Enter to browse a mod. Choose an item and click **Build tree**. **Smart** folds ingredients you have, **Direct** shows one level and **All levels** expands the whole tree.
-   输入 `@模组名` 后回车即可浏览模组。打开物品后生成合成树，可切换智能列树、只看一级或全部列出。
+3. Click the search box, enter `@ModName` and press Enter to browse a mod. Choose an item and click **Build tree**. **Smart** folds ingredients you have, **Direct** shows one level and **All levels** expands the whole tree.
+   点击搜索框，输入 `@模组名` 后回车即可浏览模组。打开物品后生成合成树，可切换智能列树、只看一级或全部列出。
 
 ---
+
+## v1.1.4 · 用途树、库存与配装 / Crafting Uses, Storage & Loadouts
+
+- **K / L** — Press again to close the Wiki or Quick Search. Click the search box to type. 再按一次关闭百科或便携速查，点搜索框开始输入。
+- **Uses / 用途树** — Open a material to see what it can make, up to two levels deep. 从材料出发，在新画板上查看一到两级成品。
+- **Storage / 库存** — Check accessible Magic Storage items and see conversion estimates separately. 魔法存储按实物统计，转化桌 Pro Max 的能量估算不计入已拥有的材料。
+- **Tier Guide / 时期推荐** — Try Heavy Melee in Split or Ritualist in Mod of Redemption. 支持裂痕重近战和救赎仪式师，安装对应模组后显示。
+- **Full AI / 完整 AI** — Select Smart under Reply style to let AI choose how to answer. 选择「智能」自动切换提示、比较、攻略和简答。AI 仍可关闭。
+
+[Full notes / 完整更新说明](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/tag/v1.1.4)
 
 ## Key Features / 核心功能
 

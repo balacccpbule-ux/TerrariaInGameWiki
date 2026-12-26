@@ -166,7 +166,10 @@ internal sealed partial class AgentWorkspace
                 return a.Page(hits.Select(Reference));}
             case "get_backpack_contents":return BackpackForModel();
             case "get_workstation_storage":return WorkshopReport(a);
-            case "check_inventory_items":return new {coverage=Workshop.Coverage,items=a.Array("items",true).Select(j=>MaterialTotals(new ToolArgs(j))).ToArray()};
+            case "check_inventory_items":
+                var budget=new ExchangeBudget(Workshop.Table);
+                return new {coverage=Workshop.Coverage,magic_hearts_read=Workshop.MagicHearts,
+                    items=a.Array("items",true).Select(j=>MaterialTotals(new ToolArgs(j),budget)).ToArray()};
             case "get_world_context":return new {world=guard.Context(context),recommendations=host.Todos.Recommendations()
                 .Select(r=>host.Repo.GetById(r.EntryId)).OfType<WikiEntry>().Where(e=>!guard.Blocks(e)).Select(Reference).ToArray()};
             case "get_planner_state":{

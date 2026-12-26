@@ -25,6 +25,8 @@ public sealed record AiPlannerSettings
     private int? timeoutSeconds;
     [JsonInclude] internal bool TimeoutConfigured { get; init; }
     internal bool IsLocal => Uri.TryCreate(EndpointUrl,UriKind.Absolute,out var endpoint) && AiProviderImporter.IsLoopback(endpoint);
+    internal bool CompactLocal => IsLocal && ContextWindowMessages<=24 && MaxOutputTokens<=2048;
+    internal int LocalHistoryCharacters => MaxOutputTokens<=1024?1800:4200;
     internal int DefaultTimeout => IsLocal ? LocalTimeout : CloudTimeout;
     public float Temperature
     {

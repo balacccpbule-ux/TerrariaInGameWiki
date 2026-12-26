@@ -513,8 +513,8 @@ internal sealed partial class AdventureChatView : UIElement
         }
         if(rows.Count==0)
         {
-            Line(Full?WikiUi.T("直接输入你的问题。点输入栏上方的「回答方式」，可调整回答的详细程度。","Enter a question. Use Reply style above the input to adjust the level of detail."):
-                WikiUi.T("直接输入问题，或从输入栏上方的「提问选项」选择快捷问题。","Ask a question or choose a shortcut under Question options."));
+            Line(Full?WikiUi.T("想要提示还是攻略？点「回答方式」","Want a hint or a walkthrough? Choose Reply style."):
+                WikiUi.T("直接问，或点「提问选项」挑个问题","Ask away or pick a question in Question options."));
             if(OfflineGuide!=null)Buttons((WikiUi.T("离线时期推荐","Offline guide"),OfflineGuide),(WikiUi.T("配置向导","Set up AI"),openConfig));
         }
         list.AddRange(rows);list.Recalculate();

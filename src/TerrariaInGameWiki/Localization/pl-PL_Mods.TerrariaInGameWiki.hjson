@@ -34,6 +34,11 @@ Configs: {
 			Tooltip: "Rozmiar przypiętych zadań."
 		}
 
+		ShowConversionQuotes: {
+			Label: Show conversion table estimates
+			Tooltip: Show learned items and their cost. Never spends energy.
+		}
+
 		CombineWorldWorkstations: {
 			Label: "Połącz magazyny baz"
 			Tooltip: "W trybie solo łączy zapasy przy warsztatach wszystkich baz. Domyślnie tylko obecny warsztat."

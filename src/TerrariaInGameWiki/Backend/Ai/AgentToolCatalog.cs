@@ -81,4 +81,24 @@ internal static class AgentToolCatalog
     internal static readonly object[] Definitions=All.Select(Definition).ToArray();
     internal static readonly Spec Web=S("search_web","联网搜索","检索公开资料，用于最新信息或玩家要求联网核对。只发送公开游戏关键词。","query");
     internal static readonly object[] WithWeb=[..Definitions,Definition(Web)];
+    // Only omit redundant scalar labels. Retain constraints, valid choices, tool permissions and IDs.
+    private static object Compact(object definition)
+    {
+        var root=System.Text.Json.JsonSerializer.SerializeToNode(definition)!;
+        void Trim(System.Text.Json.Nodes.JsonNode node)
+        {
+            if(node is not System.Text.Json.Nodes.JsonObject obj)return;
+            if(obj["description"] is {} hint && hint.ToString().Length<=7 && !hint.ToString().Contains('/'))
+                obj.Remove("description");
+            if(obj["properties"] is System.Text.Json.Nodes.JsonObject fields)
+                foreach(var field in fields)if(field.Value!=null)Trim(field.Value);
+            if(obj["items"] is {} items)Trim(items);
+        }
+        Trim(root["function"]!["parameters"]!);
+        return root;
+    }
+    private static readonly Lazy<object[]> Local=new(()=>Definitions.Select(Compact).ToArray());
+    private static readonly Lazy<object[]> LocalWeb=new(()=>[..Local.Value,Compact(WithWeb[^1])]);
+    internal static object[] For(AiPlannerSettings settings,bool web)=>settings.CompactLocal
+        ?(web?LocalWeb.Value:Local.Value):(web?WithWeb:Definitions);
 }

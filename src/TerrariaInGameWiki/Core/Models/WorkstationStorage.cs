@@ -19,6 +19,7 @@ internal enum ChestCoverage { Complete, Unobserved, OpenOnly }
 internal sealed class KnownMaterialCounts(Dictionary<int,int> counts,ChestCoverage coverage)
     : System.Collections.ObjectModel.ReadOnlyDictionary<int,int>(counts)
 {
+    internal WorkstationStorage? Breakdown {get;init;}
     internal ChestCoverage Coverage {get;}=coverage;
     internal static ChestCoverage Scope(IReadOnlyDictionary<int,int> stock)=>
         stock is KnownMaterialCounts known?known.Coverage:ChestCoverage.Complete;
@@ -26,7 +27,7 @@ internal sealed class KnownMaterialCounts(Dictionary<int,int> counts,ChestCovera
         ChestCoverage.Unobserved=>"箱存未知",ChestCoverage.OpenOnly=>"其他箱存未知",_=>""};
 }
 
-internal sealed record WorkstationStorage(string Coverage,IReadOnlyList<WorkshopStation> Stations,int ChestCount,
+internal sealed partial record WorkstationStorage(string Coverage,IReadOnlyList<WorkshopStation> Stations,int ChestCount,
     IReadOnlyDictionary<int,ChestMaterial> Items)
 {
     internal IReadOnlyDictionary<string,Dictionary<int,int>> ModStock {get;init;}=new Dictionary<string,Dictionary<int,int>>();

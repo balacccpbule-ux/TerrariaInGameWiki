@@ -10,21 +10,22 @@ namespace TerrariaInGameWiki.UI;
 internal sealed partial class AdventureChatView
 {
     private static string Level(int i)=>i switch {
-        1=>WikiUi.T("帮我比较","Compare"),2=>WikiUi.T("展开攻略","Walkthrough"),_=>WikiUi.T("给点方向","Hint")};
+        3=>WikiUi.T("智能","Smart"),1=>WikiUi.T("帮我比较","Compare"),2=>WikiUi.T("展开攻略","Walkthrough"),_=>WikiUi.T("给点方向","Hint")};
     private static string Topic(int i)=>i switch {
         0=>WikiUi.T("接下来做什么？","What next?"),1=>WikiUi.T("这身先换哪件？","Which upgrade?"),
         2=>WikiUi.T("家里能做什么？","Craft at home?"),3=>WikiUi.T("下个 Boss 怎么准备？","Next boss?"),
         4=>WikiUi.T("这件值得留吗？","Keep this?"),_=>WikiUi.T("安排今天的计划","Plan my day")};
     private static string Caption(AiQuestionOptions o)=>
-        (o.SafeTopic<0?"":Topic(o.SafeTopic)+"  ·  ")+Level(o.SafeDepth);
-    private static string Detail(AiQuestionOptions o)=>WikiUi.Chinese?o.Description:LevelHint(o.SafeDepth);
+        (o.Automatic?Level(3)+" → ":"")+(o.SafeTopic<0?"":Topic(o.SafeTopic)+"  ·  ")+(o.FactOnly?WikiUi.T("简答","Brief"):Level(o.SafeDepth));
+    private static string Detail(AiQuestionOptions o)=>o.FactOnly?WikiUi.T("只说重点，别剧透","Keep it short. No spoilers."):LevelHint(o.SafeDepth);
     private static string LevelHint(int index)=>index switch {
-        1=>WikiUi.T("对比两种方案，说明取舍","Compare two options and their tradeoffs"),
-        2=>WikiUi.T("列出来源、缺口和具体步骤","List sources, missing items and steps"),
-        _=>WikiUi.T("只提示下一步，保留探索感","Give a hint without spoiling the discovery")};
+        3=>WikiUi.T("让 AI 选怎么答","Let AI choose how to answer"),
+        1=>WikiUi.T("哪个更适合我？","Which works better for me?"),
+        2=>WikiUi.T("缺什么？去哪找？怎么做？","What do I need and where do I get it?"),
+        _=>WikiUi.T("只说下一步，别剧透","Just the next step. No spoilers.")};
 
-    private static readonly int[] LevelIcons=[ItemID.Compass,ItemID.Binoculars,ItemID.SpellTome];
-    private static readonly Color[] LevelColors=[new(113,225,198),new(125,201,255),new(201,171,255)];
+    private static readonly int[] LevelIcons=[ItemID.Compass,ItemID.Binoculars,ItemID.SpellTome,ItemID.MagicMirror];
+    private static readonly Color[] LevelColors=[new(113,225,198),new(125,201,255),new(201,171,255),new(255,208,115)];
     private static readonly int[] TopicIcons=[ItemID.Feather,ItemID.TreasureMap,ItemID.GoldHelmet,ItemID.Chest,
         ItemID.SuspiciousLookingEye,ItemID.MagicMirror,ItemID.GoldWatch];
     private static readonly Color MutedInk=new(183,201,230);
@@ -93,7 +94,7 @@ internal sealed partial class AdventureChatView
             float scale=Math.Min(.74f,(r.Width-51)/Math.Max(1,VanillaWikiTheme.MeasureText(label,1).X));
             int tx=x-9-(int)VanillaWikiTheme.MeasureText(label,scale).X;
             Ink(sb,label,tx,y-8,IsMouseHovering?WikiChrome.Gold:on?LevelColors[0]:MutedInk,scale);
-            if(IsMouseHovering)WikiHover.Offer(this,null,on?WikiUi.T("已开启。以后按发送会直接使用默认选项。","Send now uses your defaults."):WikiUi.T("关闭时，每次发送前都可以重新选择。","Choose options before each message."));
+            if(IsMouseHovering)WikiHover.Offer(this,null,on?WikiUi.T("按默认选项直接发送","Send with my saved choices"):WikiUi.T("每次发送前再选","Let me choose before sending"));
         }
     }
 
@@ -125,7 +126,8 @@ internal sealed partial class AdventureChatView
             int heading=once && span>=230?62:38;
             int topic=owner.Full?0:span<200?24:compact?30:36;
             int footer=once?53:7;
-            int desired=heading+(topicList?7*35:topic+3*58)+footer;
+            int levels=owner.Full?4:3;
+            int desired=heading+(topicList?7*35:topic+levels*58)+footer;
             panelHeight=Math.Min(span,desired);
             var r=Box(new Rectangle(0,0,w,span));
             int left=r.X+9,inner=r.Width-18,y=r.Y+heading;
@@ -154,14 +156,14 @@ internal sealed partial class AdventureChatView
                 y+=topic;
             }
             int available=r.Bottom-footer-y;
-            for(int i=0;i<3;i++)
+            for(int i=0;i<levels;i++)
             {
                 int n=i;
                 AdventureLayout.Place(this,new DepthRow(i,()=>n==current.SafeDepth,()=>{
                     current=current with {Depth=n};
                     if(once)return;
                     SaveSelection();owner.CloseQuestionMenu();owner.input.Focus();
-                }),left,y+i*available/3,inner,(i+1)*available/3-i*available/3);
+                }),left,y+i*available/levels,inner,(i+1)*available/levels-i*available/levels);
             }
             if(!once)return;
             int line=r.Bottom-44;
@@ -199,19 +201,20 @@ internal sealed partial class AdventureChatView
             var r=Box(bounds);
             sb.Draw(px,new Rectangle(r.X+3,r.Y+4,r.Width,r.Height),Color.Black*.35f);
             VanillaWikiTheme.DrawVanillaBox(sb,r,new Color(23,35,67),new Color(76,104,160),null,1);
-            string title=topicList?WikiUi.T("选择快捷问题","Choose a shortcut"):once?WikiUi.T("本次回答","This answer"):WikiUi.T("回答方式","Reply style");
+            string title=topicList?WikiUi.T("选择快捷问题","Choose a shortcut"):once?WikiUi.T("本次回答","This answer"):
+                owner.Full?WikiUi.T("回答方式","Reply style"):WikiUi.T("提问选项","Question options");
             Ink(sb,title,r.X+17,r.Y+10,WikiChrome.Gold,.86f);
             if(!topicList)
             {
-                string hint=once?WikiUi.T("仅对本次生效","Just this once"):WikiUi.T("点选后自动保存","Selection saves automatically");
-                if(once && remember)hint=WikiUi.T("将设为默认","Save as default");
+                string hint=once?WikiUi.T("仅这一次","Just this once"):WikiUi.T("自动保存","Auto-save");
+                if(once && remember)hint=WikiUi.T("设为默认","Save as default");
                 int hx=r.Right-17-(int)VanillaWikiTheme.MeasureText(hint,.66f).X;
                 Ink(sb,hint,hx,r.Y+13,remember&&once?LevelColors[0]:MutedInk,.66f);
             }
             bool previewVisible=once && h>=230;
             if(previewVisible)
             {
-                string preview=string.IsNullOrWhiteSpace(owner.waiting)?WikiUi.T("请选择快捷问题，或返回输入正文","Pick a shortcut or go back and type"):owner.waiting.ReplaceLineEndings(" ");
+                string preview=string.IsNullOrWhiteSpace(owner.waiting)?WikiUi.T("选个问题，或返回自己写","Pick a question or write your own"):owner.waiting.ReplaceLineEndings(" ");
                 Ink(sb,VanillaWikiTheme.FitSearchText(preview,r.Width-34,.74f),r.X+17,r.Y+35,MutedInk,.74f);
             }
             sb.Draw(px,new Rectangle(r.X+13,r.Y+(previewVisible?59:36),r.Width-26,1),WikiChrome.Steel*.6f);
@@ -241,8 +244,13 @@ internal sealed partial class AdventureChatView
             int x=r.X+54;
             bool tall=r.Height>=45;
             Ink(sb,Level(index),x,y-(tall?19:9),active?WikiChrome.Gold:LevelColors[index],.82f);
-            if(tall)Ink(sb,LevelHint(index),x,y+3,MutedInk,.68f);
-            else if(r.Width>=332)Ink(sb,LevelHint(index),x+82,y-7,MutedInk,.63f);
+            string hint=LevelHint(index);
+            int hx=tall?x:x+Math.Max(82,(int)VanillaWikiTheme.MeasureText(Level(index),.82f).X+12);
+            float scale=tall?.68f:.63f;
+            int room=r.Right-hx-36;
+            bool fits=room>=VanillaWikiTheme.MeasureText(hint,scale).X;
+            if(fits)Ink(sb,hint,hx,tall?y+3:y-7,MutedInk,scale);
+            else if(IsMouseHovering)WikiHover.Offer(this,null,hint);
             if(active)Tick(sb,r.Right-24,y);
         }
     }

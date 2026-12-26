@@ -3,16 +3,20 @@ namespace TerrariaInGameWiki;
 internal static partial class OutfitCatalog
 {
     internal const string Cal="CalamityMod", ThoriumId="ThoriumMod", Souls="FargowiltasSouls", SpiritId="SpiritMod";
+    internal const string SplitId="Split", RedemptionId="Redemption";
     internal static readonly (string Id,string Title)[] Sources=[
-        (Cal,"灾厄"),(Souls,"法狗之魂"),(ThoriumId,"瑟银"),(SpiritId,"魂灵"),("Terraria","原版")];
+        (Cal,"灾厄"),(Souls,"法狗之魂"),(ThoriumId,"瑟银"),(SpiritId,"魂灵"),(SplitId,"裂痕"),(RedemptionId,"救赎"),("Terraria","原版")];
     internal static readonly (string Mod,string Role,string Label)[] ExtraRoles=[
-        (Cal,"Rogue","盗贼"),(ThoriumId,"Bard","吟游诗人"),(ThoriumId,"Healer","治疗师"),(ThoriumId,"Thrower","投手")];
+        (Cal,"Rogue","盗贼"),(ThoriumId,"Bard","吟游诗人"),(ThoriumId,"Healer","治疗师"),(ThoriumId,"Thrower","投手"),
+        (SplitId,"HeavyMelee","重近战"),(RedemptionId,"Ritualist","仪式师")];
     internal static (string Id,string Title)[] LoadedSources(bool allowMods,Func<string,bool> loaded)=>
         Sources.Where(x=>x.Id=="Terraria" || allowMods && loaded(x.Id)).ToArray();
 
     internal static bool SpecialRole(string role)=>ExtraRoles.Any(x=>x.Role==role);
     internal static string? HeldRole(string? mod,string damage)
     {
+        if(mod==SplitId && damage.StartsWith("HeavyMelee",StringComparison.Ordinal))return "HeavyMelee";
+        if(mod==RedemptionId && damage.StartsWith("Ritualist",StringComparison.Ordinal))return "Ritualist";
         if(mod==ThoriumId)
         {
             if(damage.StartsWith("Healer",StringComparison.Ordinal))return "Healer";
@@ -27,10 +31,28 @@ internal static partial class OutfitCatalog
     {
         if(SpecialRole(role) && !ExtraRoles.Any(x=>x.Mod==source && x.Role==role))
             throw new ArgumentException("职业与方案不匹配",nameof(role));
-        return source switch {
+        var current=Build(world,downed);
+        // A just-unlocked tier may still require rare drops. Keep previous class gear
+        // as the final alternative, without inferring earlier mod boss victories.
+        if(source is Cal or ThoriumId or Souls && (int)world.CurrentStage>0 && current.Groups.Length==8)
+        {
+            int before=(int)world.CurrentStage-1;
+            var earlier=Build(world with {CurrentStage=(ProgressionStageId)before,Hardmode=before>=3},key=>key=="EternityMode" && downed(key));
+            foreach(int i in new[]{MainHand,Reserve,2,Focus})
+            {
+                var group=current.Groups[i];
+                var prior=earlier.Groups[i].Options.FirstOrDefault(row=>row.All(k=>k.StartsWith(source+"/",StringComparison.Ordinal)));
+                if(prior==null || group.Options.Any(row=>row.SequenceEqual(prior)) ||
+                    current.Groups.Where((_,j)=>j!=i).Any(g=>g.Options[0].Intersect(prior).Any()))continue;
+                current.Groups[i]=group with {Options=[..group.Options,prior]};
+            }
+        }
+        return current;
+        OutfitPreset Build(WorldProgressSnapshot world,Func<string,bool> downed)=>source switch {
             Cal=>Calamity(world,role,downed,expert),
             ThoriumId=>Thorium(world,role,downed,expert),
             Souls=>Fargo(world,role,downed,expert),
+            SplitId or RedemptionId=>Expansion(source,world,role,expert),
             SpiritId=>Spirit(world,role,expert),
             "Terraria"=>Standard(world,role,false,downed,expert),
             _=>throw new ArgumentOutOfRangeException(nameof(source))

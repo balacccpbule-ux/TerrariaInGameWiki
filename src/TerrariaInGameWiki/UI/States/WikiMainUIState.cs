@@ -32,6 +32,7 @@ internal sealed partial class WikiMainUIState : UIState
     private WikiFacade? facade;
     private WikiEntry? currentEntry;
     private MainTab activeTab = MainTab.Wiki;
+    private string? hintBeforeChat;
     private FilterMode filterMode = FilterMode.All;
     private string? selectedSourceMod;
     private string? pickerQuery,pickerSource;
@@ -475,6 +476,18 @@ internal sealed partial class WikiMainUIState : UIState
         if(activeTab==MainTab.Settings)configPage.Leave();
         if(activeTab==MainTab.Planner){plannerView.CancelKeywordPlacement();plannerView.ClearChatReturn();}
         BlurSearch();
+        if(tab is MainTab.Ai or MainTab.QuickAi)
+        {
+            if(activeTab is not (MainTab.Ai or MainTab.QuickAi))hintBeforeChat=statusHint;
+            statusHint=tab==MainTab.Ai
+                ?WikiUi.T("试试问「打下个 Boss，我还缺什么？」","Try asking “What do I need for the next boss?”")
+                :WikiUi.T("试试问「铁锭能做什么？」","Try asking “What can I make with iron bars?”");
+        }
+        else if(hintBeforeChat!=null)
+        {
+            statusHint=hintBeforeChat;
+            hintBeforeChat=null;
+        }
         activeTab = tab;
         if(tab==MainTab.Progression)statusHint=WikiUi.T("悬停查看材料与来源，右键查看百科。","Hover for materials and sources. Right-click to open the wiki.");
         if(tab==MainTab.Todo)statusHint=WikiUi.T("置顶需要追踪的任务，开启边角待办即可在游戏中查看。","Pin a task and turn on the HUD to see its materials while playing.");
@@ -615,7 +628,7 @@ internal sealed partial class WikiMainUIState : UIState
     }
 
     private static long FullAiWait=>AiVisitPlayer.Current?.WaitSeconds(AiVisitPlayer.Now)??0;
-    public void OnOpened(bool autoFocusSearch = true)
+    public void OnOpened(bool autoFocusSearch = false)
     {
         if(ShowsChat && (FullAiWait>0 || !AdventureChat.Settings.AiEnabled))SwitchTab(MainTab.Wiki);
         if (!windowPositioned)
@@ -1313,6 +1326,7 @@ internal sealed partial class WikiMainUIState : UIState
         if (currentSectionCards.Count >= 3)
             detailList.Add(new SectionTocBar(currentSectionCards, JumpToSection));
 
+        AddMaterialTools(displayEntry);
         foreach (UIElement card in RuntimeDataCardBuilder.BuildCards(displayEntry, NavigateTo, ReflowDetailList, HandlePickToTrail, SlotContext.Encyclopedia))
             detailList.Add(card);
 

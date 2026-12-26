@@ -170,10 +170,10 @@ internal sealed class QuickSearchUIState : UIState
     {
         back.Clear();RestorePosition();
         todoScrollOffset = 0;
-        ShowSearchMode();
+        // Leave the hotkey available until the player clicks the input.
+        ShowSearchMode(focus:false);
         searchInput.SetText("", notify: false);
         RefreshHits();
-        Main.clrInput();searchInput.Focus();
     }
     private void RestorePosition()
     {
@@ -231,7 +231,8 @@ internal sealed class QuickSearchUIState : UIState
         rootBox.Append(manageTodoBtn);SyncAiButton();
         rootBox.Append(closeBtn);
         ApplyGeometry();
-        if(focus){Main.clrInput();searchInput.Focus();}
+        if(focus)searchInput.Focus();
+        else searchInput.Blur();
     }
 
     private void ShowEntryMode(WikiEntry entry)
@@ -486,7 +487,7 @@ internal sealed class QuickSearchUIState : UIState
             }
         }
 
-        if(ShowsAi && !AdventureChat.Settings.AiEnabled)ShowSearchMode();
+        if(ShowsAi && !AdventureChat.Settings.AiEnabled)ShowSearchMode(focus:false);
         SyncAiButton();base.Update(gameTime);
 
         Rectangle box = rootBox.GetDimensions().ToRectangle();

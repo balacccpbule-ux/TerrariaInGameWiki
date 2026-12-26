@@ -34,6 +34,11 @@ Configs: {
 			Tooltip: "Dimensione delle attività fissate."
 		}
 
+		ShowConversionQuotes: {
+			Label: Show conversion table estimates
+			Tooltip: Show learned items and their cost. Never spends energy.
+		}
+
 		CombineWorldWorkstations: {
 			Label: "Unisci depositi delle basi"
 			Tooltip: "In singolo include i depositi presso tutte le basi. Di norma solo il laboratorio attuale."

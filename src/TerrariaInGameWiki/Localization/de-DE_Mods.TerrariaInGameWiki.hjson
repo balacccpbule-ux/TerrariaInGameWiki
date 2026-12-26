@@ -34,6 +34,11 @@ Configs: {
 			Tooltip: "Größe angehefteter Aufgaben."
 		}
 
+		ShowConversionQuotes: {
+			Label: Show conversion table estimates
+			Tooltip: Show learned items and their cost. Never spends energy.
+		}
+
 		CombineWorldWorkstations: {
 			Label: "Lager mehrerer Basen verbinden"
 			Tooltip: "Im Einzelspieler Lager an Werkstätten aller Basen zählen. Standard ist die aktuelle Werkstatt."
