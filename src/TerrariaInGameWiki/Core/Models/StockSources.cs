@@ -30,6 +30,7 @@ internal sealed partial record WorkstationStorage
 {
     internal ExchangeStock? Table {get;init;}
     internal IReadOnlyDictionary<int,int>? Backpack {get;init;}
+    internal CarriedStock? Carried {get;init;}
     internal IReadOnlyDictionary<int,int>? TablePhysical {get;init;}
     internal int? MagicHearts {get;init;}
     internal bool SameOrigins(WorkstationStorage other)
@@ -39,6 +40,7 @@ internal sealed partial record WorkstationStorage
             a.All(kv=>b.TryGetValue(kv.Key,out var n) && n.Equals(kv.Value));
         return MagicHearts==other.MagicHearts && Table?.Balance==other.Table?.Balance && Table?.Synced==other.Table?.Synced &&
             Equal(Table?.Prices,other.Table?.Prices) && Equal(Backpack,other.Backpack) && Equal(TablePhysical,other.TablePhysical) &&
+            (Carried?.SameBags(other.Carried)??other.Carried==null) &&
             ModStock.Count==other.ModStock.Count && ModStock.All(k=>Equal(k.Value,other.ModStock.GetValueOrDefault(k.Key)));
     }
     internal string Describe(int id,bool showCoverage=true)
@@ -46,7 +48,15 @@ internal sealed partial record WorkstationStorage
         List<string> parts=[];
         void Add(string zh,string en,int count){if(count>0)parts.Add(WikiUi.T(zh,en)+" ×"+count);}
         int pack=Backpack?.GetValueOrDefault(id)??0,table=TablePhysical?.GetValueOrDefault(id)??0;
-        Add("背包","Bag",pack);
+        if(Carried?.Sources(id) is {} bags){
+            Add("主背包","Inventory",Carried.InventoryOnly(id));
+            foreach(var (mod,qty) in bags){
+                string extra=qty.Unknown>0?WikiUi.T("（供料未知）"," (availability unknown)"):
+                    qty.Offered<qty.Owned?WikiUi.T($"（参与合成 {qty.Offered}）",$" ({qty.Offered} for crafting)"):"";
+                parts.Add(CarriedStock.Label(mod)+" ×"+qty.Owned+extra);
+            }
+        }
+        else Add("背包","Bag",pack);
         Add("随身仓","Personal",Math.Max(0,(PersonalAtCapture?.GetValueOrDefault(id)??0)-pack-table));
         Add("转化桌实物","Table storage",table);
         var sources=SourcesFor(id);

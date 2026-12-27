@@ -14,15 +14,17 @@ namespace TerrariaInGameWiki;
 /// 1) ModTileEntity containers (e.g. MagicStorage TEStorageHeart, StorageDrawers, modded vaults/chests)
 /// 2) ModPlayer portable bags/banks (e.g. ImproveGame BigBag, PortableStorage, VacuumBags)
 /// Uses per-Type cached reflection and ReferenceEqualityComparer item deduplication
-/// so items are never double-counted and frame overhead stays negligible.
+/// to avoid counting a stack twice when two views expose the same Item.
 /// </summary>
-internal static class UniversalModStorageScanner
+internal static partial class UniversalModStorageScanner
 {
     private sealed class TypeAccessor
     {
         public MethodInfo? GetItemsMethod;
         public MemberInfo[] ItemContainerMembers = [];
         public MethodInfo? AggregatedUnits;
+        public bool HasCraftHook;
+        public bool BagLike;
     }
 
     private static readonly Dictionary<Type, TypeAccessor> AccessorCache = [];
@@ -98,6 +100,11 @@ internal static class UniversalModStorageScanner
         }
 
         acc.ItemContainerMembers = [.. members];
+        if(typeof(ModPlayer).IsAssignableFrom(type)){
+            acc.HasCraftHook=type.GetMethods(flags).Any(m=>m.Name==nameof(ModPlayer.AddMaterialsForCrafting) &&
+                m.GetBaseDefinition().DeclaringType==typeof(ModPlayer) && m.DeclaringType!=typeof(ModPlayer));
+            acc.BagLike=IsPortableName(type.Name)||members.Any(m=>IsPortableName(m.Name));
+        }
         AccessorCache[type] = acc;
         return acc;
     }
@@ -152,22 +159,6 @@ internal static class UniversalModStorageScanner
         {
             return false;
         }
-    }
-
-    internal static HashSet<Item> PersonalReferences(Player player,Action<Item>? portable=null,Action<Item>? table=null)
-    {
-        var seen=new HashSet<Item>(ReferenceEqualityComparer.Instance);
-        foreach(var item in player.inventory.Take(58))
-            if(item is {IsAir:false})seen.Add(item);
-        foreach(var bank in new[]{player.bank,player.bank2,player.bank3,player.bank4})
-            if(bank?.item!=null)foreach(var item in bank.item)if(item is {IsAir:false})seen.Add(item);
-        foreach(var mp in player.ModPlayers)
-        {
-            if(mp?.Mod==null || mp.Mod.Name is "TerrariaInGameWiki" or "MagicStorage")continue;
-            if(mp.Mod.Name==ConversionTableBridge.ModName){ConversionTableBridge.Physical(mp,seen,portable,table);continue;}
-            ExtractItemsFromObject(mp,GetAccessor(mp.GetType()),seen,portable??(static _=>{}));
-        }
-        return seen;
     }
 
     // Only the active, accessible network can be considered on a multiplayer client.

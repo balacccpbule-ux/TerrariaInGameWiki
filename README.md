@@ -7,6 +7,7 @@ This **tModLoader 1.4.4** mod combines an in-game wiki, a crafting planner, a ta
 
 - [Download the latest .tmod / 下载最新版模组](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/latest/download/TerrariaInGameWiki.tmod) · [Release notes / 更新说明](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/latest)
 - [Steam Workshop / 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3855070249)
+- [Discord Community / 交流社区](https://discord.gg/j28vwXtYUY)
 - Discussion & Feedback QQ Group / 模组讨论与反馈 QQ 群 `1134858263`
 
 ### Quick start / 快速上手
@@ -19,6 +20,15 @@ This **tModLoader 1.4.4** mod combines an in-game wiki, a crafting planner, a ta
    点击搜索框，输入 `@模组名` 后回车即可浏览模组。打开物品后生成合成树，可切换智能列树、只看一级或全部列出。
 
 ---
+
+## v1.1.6 · 扩展背包与离线中文指引 / Modded backpacks and offline Chinese guides
+
+- **Backpacks / 扩展背包** — Quality of Terraria's Big Bag and Myriad Satchel are now included across the wiki, crafting trees, planner, tasks and AI bag queries. Expand an item's stock breakdown to see counts per bag. 「更好的体验」大背包和「万象行囊」已接入百科、合成树、规划板、待办和 AI 背包查询，可展开查看各背包数量。
+- **Carried vs. crafting / 持有与可合成区分** — Carried and directly craftable counts are shown separately; the wiki only reads items and never moves or consumes them. 已拥有和可直接参与合成的数量分开显示，仅读取不移动或消耗物品。
+- **Compatibility / 通用兼容与去重** — Added support for more common modded bag layouts and crafting hooks, counting shared stacks once. 兼容更多常见背包结构与合成接口，修复同一堆物品重复统计问题。
+- **Offline CN guides / 离线中文指引** — Added offline Simplified Chinese names, aliases, tips and linked mod homepages for Calamity, Thorium, Fargo's Souls and Fargo's Mutant (no AI or internet required). 灾厄、瑟银新增离线常用中文名、别名与说明，灾厄、法狗之魂、法狗突变体和瑟银首页新增离线指引。
+
+[Full notes / 完整更新说明](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/tag/v1.1.6)
 
 ## v1.1.5 · 合成路线、检索与快速 AI / Crafting, Search & Quick AI
 
@@ -79,7 +89,7 @@ You can rebind any hotkey visually inside the Wiki's **`⚙ Config`** tab or tMo
 
 ## Building & Testing / 构建与测试
 
-### Run Unit Tests (591 tests, no tModLoader required)
+### Run Unit Tests (805 tests, no tModLoader required)
 ```bash
 dotnet test tests/TerrariaInGameWiki.Tests/TerrariaInGameWiki.Tests.csproj -c Release
 ```

@@ -5,10 +5,10 @@ namespace TerrariaInGameWiki;
 
 internal static class TerrariaAiContext
 {
-    private static AiSummonStatus[] Summons(Player player,WikiFacade wiki)
+    private static AiSummonStatus[] Summons(Player player,WikiFacade wiki,Item[] carried)
     {
         var result=new List<AiSummonStatus>();
-        foreach(var group in player.inventory.Take(58).Where(i=>!i.IsAir).GroupBy(i=>i.type))
+        foreach(var group in carried.GroupBy(i=>i.type))
         {
             var item=group.First();var (bossId,night,mechanical)=item.type switch{
                 Terraria.ID.ItemID.SuspiciousLookingEye=>(Terraria.ID.NPCID.EyeofCthulhu,true,false),
@@ -26,6 +26,7 @@ internal static class TerrariaAiContext
                 $"{boss}已在场，当前不能重复召唤。":night && Main.IsItDay()?
                 $"现在是白天，{name}要等夜晚才能召唤{boss}；白天使用不会消耗它。":
                 $"现在是{period}，按原版召唤条件，可以用{name}召唤{boss}。";
+            if(!player.inventory.Take(58).Any(i=>i.type==item.type && !i.IsAir))current="召唤物在扩展背包中，先取到物品栏。"+current;
             result.Add(new(name,boss,(night?"仅夜晚":"昼夜均可")+"；同类 Boss 在场时不可重复召唤；打过后仍可用召唤物再战。",current){Dodge=bossId switch{Terraria.ID.NPCID.EyeofCthulhu=>AiDodgePattern.EyeCharge,Terraria.ID.NPCID.KingSlime=>AiDodgePattern.SlimeTeleport,_=>AiDodgePattern.None},BackpackCount=group.Sum(i=>(long)i.stack)});
         }
         return result.ToArray();
@@ -39,7 +40,8 @@ internal static class TerrariaAiContext
         var stage=StageCatalog.Stages[progress.CurrentStage].Heading;
         var difficulty=Main.GameMode switch {1=>"专家",2=>"大师",3=>"旅行",_=>"经典"};
         var evil=WorldGen.crimson?"猩红":"腐化";
-        var weapons=player.inventory.Where(i=>!i.IsAir && RuntimeDataProvider.Classify(i)==WikiItemCategory.Weapon)
+        var carried=UniversalModStorageScanner.CapturePersonal(player).Stacks.Select(s=>s.Item).ToArray();
+        var weapons=carried.Where(i=>RuntimeDataProvider.Classify(i)==WikiItemCategory.Weapon)
             .DistinctBy(i=>i.type).OrderByDescending(i=>player.GetWeaponDamage(i)).Take(6).ToArray();
         var roles=new (DamageClass Damage,string Label)[] {(DamageClass.Melee,"近战"),(DamageClass.Ranged,"远程"),
             (DamageClass.Magic,"魔法"),(DamageClass.Summon,"召唤")};
@@ -62,7 +64,7 @@ internal static class TerrariaAiContext
             InferredClass=role,MaxLife=player.statLifeMax2,MaxMana=player.statManaMax2,
             DefeatedBosses=progress.DefeatedBosses.Where(p=>p.Value).Select(p=>wiki.Repository.ResolveLink(new(NpcId:p.Key))?.Title
                 ?? Terraria.Lang.GetNPCNameValue(p.Key)).ToArray(),
-            HousedNpcs=housed.ToArray(),WorldPeriod=Main.IsItDay()?"白天":"夜晚",CarriedSummons=Summons(player,wiki),
+            HousedNpcs=housed.ToArray(),WorldPeriod=Main.IsItDay()?"白天":"夜晚",CarriedSummons=Summons(player,wiki,carried),
             HeldItem=player.HeldItem.IsAir?"":ItemName(player.HeldItem),
             EquippedArmor=player.armor.Take(3).Where(i=>!i.IsAir).Select(ItemName).ToArray(),
             EquippedAccessories=accessories.Where(i=>!i.IsAir).Select(ItemName).ToArray(),

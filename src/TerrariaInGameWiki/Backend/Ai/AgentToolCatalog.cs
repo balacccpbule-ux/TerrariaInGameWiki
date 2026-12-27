@@ -41,7 +41,7 @@ internal static class AgentToolCatalog
         S("search_recipes","检索模组与原版配方","按关键词、模组名或材料名模糊搜索游戏内实时合成配方（忽略括号空格差异），直接返回成品、原料与制作站。","","query mod offset limit"),
         S("search_wiki","检索词条","搜中文、英文或拼音，先检索再引用真实数据。","","query kind category mod offset limit"),
         S("get_entry_details","查询实时配方","查询本地属性、合成来源和上位去向、制作站和条件、微光及掉落；各节可分页。","entry","section offset limit"),
-        S("get_backpack_contents","读取背包清单","列出玩家当前背包实际持有的物品和堆叠数量，无需预先指定物品名。"),
+        S("get_backpack_contents","读取背包清单","查询主背包和扩展背包，按来源区分实有量与合成供料量。来源已含在总量中。"),
         S("get_workstation_storage","读取工作站周围箱子","读取有权限的魔法存储（MagicStorage）、已识别模组容器与工作站附近家园箱存、制作站和材料已足的配方；物品用 offset / limit 翻页。","","offset limit"),
         S("check_inventory_items","盘点背包材料","核对背包、随身仓、魔法存储及工作区箱中的指定材料，分别返回个人、箱存、合计与缺口。","items"),
         S("get_world_context","核对存档进度","读取真实阶段、职业、装备与本阶段推荐。"),

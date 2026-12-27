@@ -87,6 +87,7 @@ internal sealed partial class WikiMainUIState
     private void TickGuide()
     {
         if(facade==null||detailList==null)return;
+        RefreshCarriedStock();
         if(facade.TranslatingMod){
             watchedModTranslation=true;
             var run=facade.FieldTranslator;
@@ -139,12 +140,51 @@ internal sealed partial class WikiMainUIState
     });
     private string? productRoot;
     private int productPage;
+    private long checkBagsAt;
+    private WorkstationStorage? detailStock;
+    private CollapsibleSectionCard? bagSection;
+    private bool preserveBagFold;
+    private void RefreshCarriedStock()
+    {
+        if(activeTab!=MainTab.Wiki || guideMod!=null || editorId!=null || confirmation!=null || incoming!=null ||
+            currentEntry?.RuntimeData?.Item is not {} item || detailStock==null ||
+            Environment.TickCount64<checkBagsAt)return;
+        checkBagsAt=Environment.TickCount64+500;
+        var stock=facade!.GuideStock(false);
+        if(ReferenceEquals(stock,detailStock))return;
+        int id=item.ItemId;
+        var old=detailStock;
+        detailStock=stock;
+        if(stock.Carried?.HasExtra(id)!=true && old.Carried?.HasExtra(id)!=true)return;
+        if(stock.Describe(id)==old.Describe(id) && stock.Carried?.Available(id)==old.Carried?.Available(id))return;
+        float scroll=detailScrollbar.ViewPosition;
+        preserveBagFold=bagSection?.Collapsed==true;
+        try{RebuildDetailView(currentSectionCards.Select(card=>card.Collapsed).ToArray());}
+        finally{preserveBagFold=false;}
+        detailScrollbar.ViewPosition=scroll;
+    }
     private void AddMaterialTools(WikiEntry entry)
     {
+        bagSection=null;
+        detailStock=null;
         if(facade==null || entry.RuntimeData?.Item is not {} item)return;
         var stock=facade.GuideStock(false);
+        if(stock.Carried?.HasExtra(item.ItemId)==true || ModLoader.HasMod(CarriedStock.BigBag) || ModLoader.HasMod(CarriedStock.Satchel))
+            detailStock=stock;
         string detail=stock.Describe(item.ItemId);
-        if(detail.Length>0)GuideText(detail,"#99E2D7");
+        if(stock.Carried is {} carried && carried.HasExtra(item.ItemId)){
+            int qty=carried.Totals.GetValueOrDefault(item.ItemId);
+            var available=carried.Available(item.ItemId);
+            string label=available is int n?T($"随身 {qty}  ·  可直接供料 {n}",$"Carried {qty}  ·  Available for crafting {n}"):
+                T($"随身 {qty}  ·  部分供料状态未知",$"Carried {qty}  ·  Crafting availability incomplete");
+            var content=new List<UIElement>{new InlineFlowElement([new TextInline(detail,HexColor:"#99E2D7")],NavigateTo,.78f)};
+            if(available<qty)
+                content.Add(new InlineFlowElement([new TextInline(T("部分材料需要先取出、取消收藏或开启「参与合成」。",
+                    "Some materials need to be withdrawn, unfavorited or enabled for crafting."),HexColor:"#FFE199")],NavigateTo,.74f));
+            bagSection=new CollapsibleSectionCard(label,preserveBagFold,content,ReflowDetailList);
+            detailList.Add(bagSection);
+        }
+        else if(detail.Length>0)GuideText(detail,"#99E2D7");
         if(stock.MagicHearts!=null || stock.Table!=null || stock.Scope!=ChestCoverage.Complete)
             GuideText(stock.RangeLabel(ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations,Main.netMode==Terraria.ID.NetmodeID.MultiplayerClient),"#ADC7E9",.69f);
         if(item.UsedIn.Count==0)return;
@@ -196,16 +236,25 @@ internal sealed partial class WikiMainUIState
         int items=all.Count(x=>x.RuntimeData?.Item!=null);
         int known=all.Count(x=>x.RuntimeData?.Item is {} i && ModDossier.HasSource(i));
         string support=mod switch {
+            CarriedStock.BigBag=>T("大背包已接入库存。想直接用里面的材料，请打开「参与合成」。","Big Bag is included. Enable crafting in its settings to use its contents directly."),
+            CarriedStock.Satchel=>T("行囊已接入库存。收藏的材料仍计入持有量，取消收藏后才能直接供料。","Satchel items count as owned. Unfavorite materials to use them directly."),
             "MagicStorage"=>T("已适配魔法存储 · 只计可访问的实体库存，不计创造单元。","Magic Storage integration · Counts accessible physical items, excluding creative units."),
             ConversionTableBridge.ModName=>T("已适配转化桌 · 实物计入库存，能量兑换另列估算。","Conversion Table integration · Stored items count. Energy estimates are separate."),
             _ when preset=>T("有离线配装 · 打开时期推荐选择此来源","Offline loadouts · Select this source in Tier Guide"),
             _=>T("通用数据检索 · 暂无专属配装预设","Local lookup · No dedicated loadout preset")
         };
-        GuideText(support,preset || mod is "MagicStorage" or ConversionTableBridge.ModName?"#94E4B7":"#FFD18A");
+        GuideText(support,preset || mod is "MagicStorage" or ConversionTableBridge.ModName or CarriedStock.BigBag or CarriedStock.Satchel?"#94E4B7":"#FFD18A");
         GuideText(T($"可核实来源 {known}/{items} 件 · 配方、掉落、商店、开箱或微光。脚本事件可能未登记。",
             $"Known sources for {known}/{items} items. Scripted events may not be registered."),"#B4D4F6");
         if(GuidePrompts(mod)){ReflowDetailList();return;}
         if(mod=="Terraria"){ModeAndPacks(mod);ReflowDetailList();return;}
+        if(WikiL10n.IsChinese && terms.Mode!=ModNameMode.Original && OfflineModGuide.Start(mod) is {} intro){
+            var pages=all.Where(e=>OfflineModGuide.Find(e) is {Text.Length:>0}).ToArray();
+            if(pages.Length>0){
+                AddOfflineGuide(intro.Title,intro.Text,intro.Links);
+                Commands(1,($"浏览中文指引  ·  {pages.Length} 条",()=>GuideFilter(mod,pages,"离线中文指引")));
+            }
+        }
         (string,Action) Group(string label,Func<WikiEntry,bool> test){
             var set=all.Where(test).ToArray();
             return ($"{label}  {set.Length}",()=>GuideFilter(mod,set,label));
@@ -313,6 +362,20 @@ internal sealed partial class WikiMainUIState
             "Aliases may overlap across mods. Clear both fields and save to reset. In-game names outside this Wiki are unchanged."));
         ReflowDetailList();
     }
+    private void AddOfflineGuide(string heading,string hint,string[] links)
+    {
+        var content=new List<UIElement>{
+            new InlineFlowElement([new TextInline(hint,HexColor:"#DFEDFF")],NavigateTo,.81f)
+        };
+        var nearby=new List<WikiInline>();
+        foreach(string id in links){
+            if(facade?.Repository.GetById(id) is not {} target)continue;
+            if(nearby.Count>0)nearby.Add(new TextInline("     "));
+            nearby.Add(new LinkInline(target.Title,new(EntryId:id),target.PrimaryIcon));
+        }
+        if(nearby.Count>0)content.Add(new InlineFlowElement(nearby,NavigateTo,.78f));
+        detailList.Add(new CollapsibleSectionCard(heading,false,content,ReflowDetailList));
+    }
     private void AddModTools(WikiEntry e)
     {
         if(facade==null||!facade.Terms.Raw.TryGetValue(e.Id,out var raw))return;
@@ -326,11 +389,13 @@ internal sealed partial class WikiMainUIState
             }),(T("修正译名","Edit terms"),()=>OpenTerms(e)),(T("问向导","Ask AI"),()=>Research(e.SourceMod,3,e)));
         if(facade.Terms.Mode!=ModNameMode.Original && e.Names is {} n && WikiL10n.IsChinese){
             var notes=new List<string>();
-            if(n.Chinese.Length>0 && n.Original!=n.Chinese)notes.Add(n.Origin+"  ·  "+n.Original+"  /  "+n.Chinese);
+            if(n.Chinese.Length>0 && n.Original!=n.Chinese && n.Origin!="内置中文")notes.Add(n.Origin+"  ·  "+n.Original+"  /  "+n.Chinese);
             if(facade.Terms.HasTranslation(raw))notes.Add(WikiUi.T("说明含 AI 参考译文","Includes AI translations"));
             else if(facade.Terms.Shared(e.Id)?.Text?.Count>0)notes.Add(WikiUi.T("说明含社区译文","Includes community translations"));
             if(notes.Count!=0)GuideText(string.Join("     ·     ",notes),"#9EDDEB",.75f);
         }
+        if(WikiL10n.IsChinese && facade.Terms.Mode!=ModNameMode.Original && OfflineModGuide.Guide(raw) is {} guide)
+            AddOfflineGuide("离线指引",guide.Text,guide.Links);
         if(e.RuntimeData!=null&&e.Sections.Count==0){
             string facts=ModDossier.Facts(e,facade.Repository,facade.PlanningMaterials());
             detailList.Add(new CollapsibleSectionCard(T("本地档案  ·  游戏数据","Local dossier · Game data"),false,

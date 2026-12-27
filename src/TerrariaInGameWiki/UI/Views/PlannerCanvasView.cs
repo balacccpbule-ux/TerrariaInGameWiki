@@ -2063,6 +2063,10 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         DrawFloatingToolDock(spriteBatch, canvas, Main.MouseScreen.ToPoint());
         DrawBranchLegend(spriteBatch,highlightChain);
 
+        string bagHint="";
+        if(hoveredNode?.ItemId is int bagItem && liveMaterials is KnownMaterialCounts {Breakdown:{} area}
+            && area.Carried?.HasExtra(bagItem)==true)
+            bagHint="\n"+area.Describe(bagItem,false);
         if(hoveredNode!=null && ShowPins && cachedBoard!=null)
         {
             var state=(filteredStatuses??filteredWith??nodeStatuses).GetValueOrDefault(hoveredNode.Id);
@@ -2071,7 +2075,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             if(state.IsEntity && state.RequiredCount>0 && state.Shortfall>0)
                 details=WikiUi.Format("已分配 {0}/{1}   ·   还缺 {2}","Stock {0}/{1}   ·   Missing {2}",state.OwnedCount,state.RequiredCount,state.Shortfall);
             WikiHover.Offer(this,hoveredNode.Icon,hoveredNode.Title+
-                (details.Length>0?"\n"+details:"")+
+                (details.Length>0?"\n"+details:"")+bagHint+
                 (pin!=null?WikiUi.T("\n点击定位 · 右键查看操作","\nClick to zoom · Right-click for actions"):
                     WikiUi.T("\n滚轮缩放 · 右键查看操作","\nScroll to zoom · Right-click for actions")),details:true);
         }
@@ -2088,7 +2092,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             string tip = $"{hoveredNode.Title} [{stLabel}] ({(int)Math.Round(GetSafeNodeScale(hoveredNode) * 100f)}%)\n"+WikiUi.T("双击浮窗热编辑 | 选中悬停滚轮调大小 | 右键菜单/拖拽多选 | Delete 删除","Double-click to edit · Scroll to resize · Right-click for actions · Delete to remove");
             if (!string.IsNullOrWhiteSpace(hoveredNode.Note))
                 tip += "\n"+WikiUi.T("备注：","Note: ")+hoveredNode.Note;
-            WikiHover.Offer(this,hoveredNode.Icon, tip);
+            WikiHover.Offer(this,hoveredNode.Icon,tip+bagHint,details:bagHint.Length>0);
         }
     }
 

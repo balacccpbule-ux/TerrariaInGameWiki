@@ -1,0 +1,137 @@
+namespace TerrariaInGameWiki;
+
+internal static partial class OfflineModGuide
+{
+    private static void RegisterCalamity()
+    {
+        Home(Calamity,"灾厄 · 从地表到沙漠","先找钨钢机械凑装备。准备挑战荒漠灾虫时，去地下沙漠找风暴蚁狮，再查吊坠的合成材料。",
+            "WulfrumMetalScrap,DesertMedallion,!DesertScourgeHead");
+        Register(Calamity,"""
+        AquaticScourgeBag|宝藏袋（渊海灾虫）
+        AstrumAureusBag|宝藏袋（白金星舰）
+        AstrumDeusBag|宝藏袋（星神游龙）
+        BrimstoneElementalBag|宝藏袋（硫磺火元素）
+        CalamitasCloneBag|宝藏袋（灾厄之影）
+        CeaselessVoidBag|宝藏袋（无尽虚空）
+        CrabulonBag|宝藏袋（菌生蟹）
+        CryogenBag|宝藏袋（极地之灵）
+        DesertScourgeBag|宝藏袋（荒漠灾虫）
+        DevourerofGodsBag|宝藏袋（神明吞噬者）
+        DragonfollyBag|宝藏袋（痴愚金龙）
+        HiveMindBag|宝藏袋（腐巢意志）
+        LeviathanBag|宝藏袋（利维坦和阿娜希塔）
+        OldDukeBag|宝藏袋（硫海遗爵）
+        PerforatorBag|宝藏袋（血肉宿主）
+        PlaguebringerGoliathBag|宝藏袋（瘟疫使者歌莉娅）
+        PolterghastBag|宝藏袋（噬魂幽花）
+        ProvidenceBag|宝藏袋（亵渎天神）
+        RavagerBag|宝藏袋（毁灭魔像）
+        SignusBag|宝藏袋（西格纳斯）
+        SlimeGodBag|宝藏袋（史莱姆之神）
+        StormWeaverBag|宝藏袋（风暴编织者）
+        WulfrumMetalScrap|钨钢金属废料|开局在地表找钨钢机械。做钨钢套还需要能源核心，别把拆平台当成唯一来源。|钨钢,钨钢废料,钨钢碎片|EnergyCore,WulfrumHat,!WulfrumDrone
+        EnergyCore|能源核心|做钨钢装备缺核心时，留意钨钢增幅器和附近带电的机械。看掉落条件再刷。|能量核心|!WulfrumAmplifier,WulfrumJacket
+        !WulfrumAmplifier|钨钢增幅器|周围的钨钢机械可能被强化。需要能源核心时，可以先把附近的机械引过来。||EnergyCore,WulfrumMetalScrap
+        !WulfrumRover|钨钢漫步者
+        !WulfrumDrone|钨钢无人机|地表可遇到的钨钢机械。收集废料时留意空中目标。||WulfrumMetalScrap
+        !WulfrumHovercraft|钨钢悬浮坦克
+        !WulfrumGyrator|钨钢回转器
+        WulfrumHat|钨钢工程帽|钨钢套的头部。做齐三件前先核对能源核心数量，尤其适合想试召唤路线的玩家。|钨钢头盔,钨钢套|WulfrumJacket,WulfrumOveralls,EnergyCore
+        WulfrumJacket|钨钢夹克|与工程帽、工装裤搭配。用合成树检查还缺多少废料和核心。|钨钢套|WulfrumHat,WulfrumOveralls
+        WulfrumOveralls|钨钢工装裤|钨钢套的腿部，和另外两件共用材料。|钨钢套|WulfrumHat,WulfrumJacket
+        WulfrumBattery|钨钢电池
+        WulfrumFusionCannon|试作型钨钢聚变炮
+        WulfrumAcrobaticsPack|钨钢杂技背包
+        WulfrumRod|钨钢钓竿
+        WulfrumPlatform|钨钢平台
+        WulfrumPlating|钨钢镀砖
+        !Stormlion|风暴蚁狮|在地下沙漠找。准备挑战荒漠灾虫时，记得带走掉落的风暴之颚。|风暴狮|StormlionMandible,DesertMedallion
+        StormlionMandible|风暴之颚|到地下沙漠击败风暴蚁狮。制作荒漠吊坠时，还要另备普通蚁狮上颚。|风暴蚁狮上颚,风暴颚|!Stormlion,DesertMedallion
+        DesertMedallion|荒漠吊坠|在沙漠使用，召唤荒漠灾虫。吊坠可以重复用，离开沙漠会让它狂暴。|沙漠吊坠,沙漠勋章,荒漠灾虫召唤物|!DesertScourgeHead,StormlionMandible
+        !DesertScourgeHead|荒漠灾虫|在沙漠用荒漠吊坠开战。先铺一层长平台，等头部钻出地面时横向躲开，穿透攻击可同时命中多节。|沙漠灾虫,沙虫,荒漠蠕虫|DesertMedallion,PearlShard,SeaRemains
+        !DesertScourgeBody,!DesertScourgeTail|荒漠灾虫|这是虫体的一节。召唤方法和开荒建议见头部词条。||!DesertScourgeHead
+        !DesertNuisanceHead|黄沙恶虫
+        !Cnidrion|卧龙海马
+        !GiantClam|巨像蛤|探索沙漠下方的沉沦之海时，留意水底的大贝壳。动手前先准备水下呼吸和退路。|大蛤蜊|SeaPrism,Navystone
+        PearlShard|珍珠碎片|准备做胜潮套时，先把珍珠碎片和海边捡到的材料合成海洋残渣。||SeaRemains,!DesertScourgeHead
+        SeaRemains|海洋残渣|制作胜潮套的中间材料。到海边一起收集珊瑚、海星和贝壳。|胜潮锭|PearlShard,VictideBreastplate
+        SeaPrism|海棱晶|在沉沦之海寻找。下水前先备好照明和呼吸手段。||!GiantClam,Navystone
+        Navystone|沉沦渊石
+        DecapoditaSprout|节肢动物芽孢|在地下发光蘑菇群落使用，召唤菌生蟹。先清出足够的跳跃空间。|蘑菇蟹召唤物|!Crabulon
+        !Crabulon|菌生蟹|在地下发光蘑菇群落使用节肢动物芽孢。场地过窄时先挖开顶部，方便躲避跳砸。|蘑菇蟹|DecapoditaSprout
+        Teratoma|畸形肿瘤|在腐化之地使用。腐巢意志离开腐化环境后会消失，平台不要铺到群落外。||!HiveMind
+        !HiveMind|腐巢意志|腐化路线首领。用畸形肿瘤召唤，战斗中留在腐化之地。|腐巢|Teratoma,AerialiteOre
+        BloodyWormFood|血蠕虫诱饵|在猩红之地使用。血肉宿主离开猩红环境后会消失。|血肉宿主召唤物|!PerforatorHive
+        !PerforatorHive|血肉宿主|猩红路线首领。召唤前留出横向移动空间，蠕虫出现后注意脚下。|血肉宿主本体|BloodyWormFood,AerialiteOre
+        OverloadedSludge|过载淤泥|可重复使用的史莱姆之神召唤物。需要纯净凝胶时，先检查这条路线。|史神召唤物|!SlimeGodCore,PurifiedGel
+        !SlimeGodCore|史莱姆之神|用过载淤泥召唤。把平台间距留得能上下穿行，击败后可用纯净凝胶制作斯塔提斯套。|史神,史莱姆神|OverloadedSludge,PurifiedGel,StatigelArmor
+        PurifiedGel|纯净凝胶|来自史莱姆之神。要做斯塔提斯套，还要留一些枯萎凝胶。||!SlimeGodCore,StatigelArmor
+        BlightedGel|枯萎凝胶
+        CryoKey|极寒之匙|到雪原使用，挑战极地之灵。提前清理冰面上方的障碍，给横向走位留空间。|冰钥匙,冰块召唤物|!Cryogen
+        !Cryogen|极地之灵|在雪原使用极寒之匙。优先准备抗寒和机动装备，注意护盾与本体的区别。|冰块,冰灵|CryoKey,CryonicBar
+        Seafood|海鲜饵料|在硫磺海使用可召唤渊海灾虫。离开硫磺海会让它狂暴。||!AquaticScourgeHead
+        !AquaticScourgeHead|渊海灾虫|在硫磺海使用海鲜饵料。先解决硫磺海的环境伤害，再考虑沿海面铺平台。|海虫|Seafood,CausticTear
+        !AquaticScourgeBody,!AquaticScourgeBodyAlt,!AquaticScourgeTail|渊海灾虫
+        CausticTear|腐蚀之泪|在硫磺海引发酸雨事件。想挑战渊海灾虫时要用海鲜饵料。|酸雨召唤物|Seafood
+        CharredIdol|焦炭玩偶|在硫磺火崖召唤硫磺火元素，离开该群落会令其狂暴。||!BrimstoneElemental
+        !BrimstoneElemental|硫磺火元素|召唤物是焦炭玩偶。先在硫磺火崖准备一条不落入熔岩的移动路线。|硫火元素|CharredIdol
+        EyeofDesolation|荒芜之眼|召唤灾厄之影。复仇模式会以玩家所在位置为下缘生成方形战场，先确认上方空间。|灾厄之影召唤物|!CalamitasClone
+        !CalamitasClone|灾厄之影|使用荒芜之眼挑战。与后期在祭坛挑战的至尊女巫是两场不同的战斗。|灾厄克隆体,灾影|EyeofDesolation,AshesofCalamity
+        NaiadsWarhorn|那伊阿得斯战号|在海洋使用可召唤阿娜希塔。场地尽量沿海面布置。||!Anahita,!Leviathan
+        !Anahita|阿娜希塔|海洋遭遇战。开战前沿海面铺平台，给之后的利维坦留出冲刺空间。|塞壬|NaiadsWarhorn,!Leviathan
+        !Leviathan|利维坦|与阿娜希塔处于同一场海洋战斗。面对冲撞时留出垂直躲避空间。|大海怪|!Anahita,NaiadsWarhorn
+        AstralChunk|星辉碎块|在星辉瘟疫区召唤白金星舰。挑战星神游龙要另找星辉信标。||!AstrumAureus,AstralBeaconItem
+        !AstrumAureus|白金星舰|在星辉瘟疫区使用星辉碎块。与需要星辉信标的星神游龙分开准备。|星舰|AstralChunk
+        Abombination|瘟疫起动装置|在丛林召唤瘟疫使者歌莉娅。离开丛林会令其狂暴。|瘟疫启动装置|!PlaguebringerGoliath
+        !PlaguebringerGoliath|瘟疫使者歌莉娅|在丛林使用瘟疫起动装置，清理挡路的树木并留好躲避冲刺的空间。|瘟疫蜂后,瘟疫使者|Abombination
+        DeathWhistle|唤死笛哨|可以重复使用，召唤毁灭魔像。||!RavagerBody
+        !RavagerBody|毁灭魔像|用唤死笛哨召唤。留好上下两层通道，方便躲开落地攻击。|魔像|DeathWhistle
+        AstralBeaconItem|星辉信标|挑战星神游龙的交互装置。带上泰坦之心或可重复用的星核再来。||TitanHeart,Starcore,!AstrumDeusHead
+        TitanHeart|泰坦之心|可带到星辉信标处用于挑战星神游龙。||AstralBeaconItem
+        Starcore|星核|在星辉信标处使用，召唤星神游龙。可重复使用。||AstralBeaconItem,!AstrumDeusHead
+        !AstrumDeusHead|星神游龙|从星辉信标开始准备，先查泰坦之心或星核的来源。|星神,星龙|AstralBeaconItem,Starcore
+        !AstrumDeusBody,!AstrumDeusTail|星神游龙
+        ProfanedShard|亵渎碎片|在神圣之地或地狱召唤亵渎守卫。要挑战天神本体，接着查亵渎晶核。||!ProfanedGuardianCommander,ProfanedCore
+        !ProfanedGuardianCommander|统御守卫|亵渎守卫战的首领之一。先观察三名守卫的分工，优先处理支援单位。|亵渎守卫|ProfanedShard,ProfanedCore
+        !ProfanedGuardianDefender|神石守卫
+        !ProfanedGuardianHealer|圣晶守卫
+        ProfanedCore|亵渎晶核|在神圣之地或地狱使用，召唤亵渎天神。记得先查看守卫的掉落。||!Providence,ProfanedShard
+        !Providence|亵渎天神，普罗维登斯|先挑战亵渎守卫，获取晶核后在神圣之地或地狱使用。|亵渎天神,普罗维登斯,普神|ProfanedCore,DivineGeode
+        ExoticPheromones|奇异信息素|在丛林召唤痴愚金龙。离开丛林会狂暴。||!Dragonfolly
+        !Dragonfolly|痴愚金龙|使用奇异信息素挑战。需要制作犽戎召唤物时，检查这里的羽毛掉落。|金龙|ExoticPheromones,YharonEgg
+        !StormWeaverHead|风暴编织者|神明吞噬者的仆从之一。准备宇宙之虫时核对装甲外壳的数量。|风编|ArmoredShell,CosmicWorm
+        !StormWeaverBody,!StormWeaverTail|风暴编织者
+        !CeaselessVoid|无尽虚空|准备宇宙之虫时，检查暗离子体的来源。|虚空|DarkPlasma,CosmicWorm
+        !Signus|西格纳斯|准备宇宙之虫时，检查扭曲虚空的来源。|神之使徒|TwistingNether,CosmicWorm
+        CosmicWorm|宇宙之虫|召唤神明吞噬者。可以收集三种仆从材料，也可以查夜明锭和天界碎片那条配方，按库存选。|神吞召唤物|!DevourerofGodsHead,ArmoredShell,DarkPlasma
+        !DevourerofGodsHead|神明吞噬者|先选一条材料凑得齐的配方制作宇宙之虫。战斗时盯紧头部，击败后留好宇宙锭。|神吞,DOG|CosmicWorm,CosmiliteBar
+        !DevourerofGodsBody,!DevourerofGodsTail|神明吞噬者
+        NecroplasmicBeacon|死灵魂炬|在地牢召唤噬魂幽花。拉到地表会消失。||!Polterghast
+        !Polterghast|噬魂幽花|在地牢使用死灵魂炬，整理场地时不要把路线拉到地表。|幽花|NecroplasmicBeacon
+        BloodwormItem|血蠕虫|在硫磺海把它当鱼饵使用，可以钓出硫海遗爵。||!OldDuke
+        !OldDuke|硫海遗爵|使用血蠕虫在硫磺海垂钓。注意不要游出群落触发狂暴。|老猪鲨|BloodwormItem
+        YharonEgg|圣佑烬昭龙蛋|召唤犽戎。交战时留在火墙之间，越界会使它狂暴。|龙蛋|!Yharon,LifeAlloy
+        !Yharon|重生之龙，犽戎|用龙蛋召唤。提前确认两侧火墙的位置，战后保留龙魂碎片用于冶炼。|犽戎,丛林龙,亚龙|YharonEgg,AuricBar
+        !Draedon|嘉登|想挑战星流巨械，先查看密码破译器基站和解密计算机。||CodebreakerBase,DecryptionComputer
+        !AresBody|XF-09 阿瑞斯|星流巨械中的多臂机体。先辨认当前开火的武器，再选择躲避方向。|星流巨械,战神|!Draedon,ExoPrism
+        !AresGaussNuke|阿瑞斯·高斯核弹发射井
+        !AresLaserCannon|阿瑞斯·镭射加农炮
+        !AresPlasmaFlamethrower|阿瑞斯·离子加农炮
+        !AresTeslaCannon|阿瑞斯·特斯拉加农炮
+        !Apollo|XS-03 阿波罗|星流巨械的双子机体之一。对照阿尔忒弥斯的攻击方位，避免被两侧夹击。|星流双子|!Artemis,!Draedon
+        !Artemis|XS-01 阿尔忒弥斯|星流巨械的双子机体之一。注意另一台机体的位置。|星流双子|!Apollo,!Draedon
+        !ThanatosHead|XM-05 塔纳托斯|星流巨械中的长体机体。留意发光的体节，先躲头部再找输出机会。|星流巨械,星流蠕虫|!Draedon,ExoPrism
+        !ThanatosBody1,!ThanatosBody2,!ThanatosTail|XM-05 塔纳托斯
+        !SupremeCalamitas|至尊女巫，灾厄|先查看诅咒祭坛和祭魂瓮。荒芜之眼对应的是灾厄之影。|至尊灾厄,灾厄女巫,女巫本体|AltarOfTheAccursedItem,CeremonialUrn,AshesofAnnihilation
+        CeremonialUrn|祭魂瓮|带到诅咒祭坛使用，适合再次挑战至尊女巫。||AltarOfTheAccursedItem,!SupremeCalamitas
+        AltarOfTheAccursedItem|诅咒祭坛|挑战至尊女巫的交互装置。交互前检查背包中的祭品。||AshesofCalamity,CeremonialUrn
+        !PrimordialWyrmHead|始源妖龙|深渊遭遇战。先检查水下机动、照明和呼吸能力，避免在深渊随意使用传送道具。|幻海妖龙|AbyssalDivingSuit
+        !PrimordialWyrmBody,!PrimordialWyrmBodyAlt,!PrimordialWyrmTail|始源妖龙
+        !BrainIllusion|大脑幻象
+        !FalseBrain|假脑
+        !THELORDE|领主（彩蛋）|特殊彩蛋实体。查看本地登记的数据时，不要将它当成常规流程的必打目标。|THE LORDE
+        Terminus|终末石|按住鼠标左键可开启或结束 Boss Rush。使用前先安排好补给。|终焉石,老板连战,首领连战
+        """);
+        CalamityMaterials();
+    }
+}

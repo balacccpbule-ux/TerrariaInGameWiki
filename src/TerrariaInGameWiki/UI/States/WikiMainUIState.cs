@@ -364,7 +364,8 @@ internal sealed partial class WikiMainUIState : UIState
         searchList.SetScrollbar(searchScrollbar);
         wikiContainer.Append(searchScrollbar);
 
-        detailList = new SmoothScrollList();
+        // A long mod homepage must keep its authored section order, even above 16 rows.
+        detailList = new SmoothScrollList { ManualSortMethod = static _ => { } };
         detailList.Left.Set(SidebarWidth + 12f, 0f);
         detailList.Top.Set(8f, 0f);
         detailList.ListPadding = 8f;
@@ -1954,11 +1955,14 @@ internal sealed partial class WikiMainUIState : UIState
             badgeInline=VanillaWikiTheme.MeasureText(entry.Title,1.06f).X+left+badgeWidth+34<=availableWidth;
             titles=AdventureLayout.Wrap(entry.Title,availableWidth-left-14-(badgeInline?badgeWidth+16:0),1.06f);
             var metadata = new List<string>();
-            if (!string.IsNullOrWhiteSpace(entry.EnglishTitle) && entry.EnglishTitle!=entry.Title) metadata.Add(entry.EnglishTitle);
+            bool guided=WikiL10n.IsChinese && entry.Names!=null && OfflineModGuide.Supports(entry.SourceMod);
+            if (guided && entry.Names is {Origin:"内置中文"} builtin) metadata.Add(builtin.Original+"  ·  内置中文");
+            else if (!string.IsNullOrWhiteSpace(entry.EnglishTitle) && entry.EnglishTitle!=entry.Title) metadata.Add(entry.EnglishTitle);
             metadata.Add(VanillaWikiTheme.GetKindLabel(entry.Kind));
             if (!string.IsNullOrEmpty(entry.SourceMod) && entry.SourceMod!="Terraria")
                 metadata.Add(entry.SourceMod);
             var aliases=entry.Aliases.Where(s=>s!=entry.Title &&
+                (!guided || s!=entry.Names?.Original && !s.StartsWith(entry.SourceMod+"/",StringComparison.Ordinal)) &&
                 (WikiL10n.IsChinese || !LocalArticle.Han(s) && !s.StartsWith(entry.SourceMod+"/",StringComparison.Ordinal)
                  && !(entry.Source.Origin==WikiOrigin.Offline && s.Length<=5 && s.All(char.IsAsciiLetterLower)))).Take(3).ToArray();
             if (aliases.Length>0)

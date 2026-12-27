@@ -173,7 +173,7 @@ public sealed partial class AiPlannerService
             {
                 var checker=reply.Work??new AgentWorkspace(Agent,parser,context,visibility);
                 checker.BackpackScopeOnly=sessions.MemoryOnly && AgentWorkspace.BackpackScope(content) && !AgentWorkspace.WantsRecipe(content);
-                await checker.CaptureFactInputs(answer.AssistantText.Contains("背包") || answer.AssistantText.Contains("物品栏"),token).ConfigureAwait(false);
+                await checker.CaptureFactInputs(answer.AssistantText.Contains("背包") || answer.AssistantText.Contains("物品栏") || answer.AssistantText.Contains("行囊"),token).ConfigureAwait(false);
                 reply=reply with {Work=checker};
             }
             answer=answer with {AssistantText=reply.Verdict??richText.VerifyAttribution(answer.AssistantText,content,context,reply.Work,

@@ -16,11 +16,11 @@ internal sealed partial class AgentWorkspace
         else await host.Dispatcher.Run(()=>Personal,token).ConfigureAwait(false);
     }
 
-    internal (long Count,string Source,bool Partial)? CountForClaim(WikiEntry item,bool chest,bool bag,bool magic=false)
+    internal (long Count,string Source,bool Partial)? CountForClaim(WikiEntry item,bool chest,bool bag,bool magic=false,string? source=null)
     {
         if(item.PrimaryIcon?.ResolvedId is not int id)return null;
         if(BackpackScopeOnly && chest)return null;
-        if((bag || BackpackScopeOnly) && !chest)return backpack==null?null:(backpack.Where(i=>i.ItemId==id).Sum(i=>(long)i.Stack),"背包",false);
+        if((bag || BackpackScopeOnly) && !chest)return backpack==null?null:(backpack.Where(i=>i.ItemId==id && (source==null || i.Source==source)).Sum(i=>(long)i.Stack),source==null?"背包":CarriedStock.Label(source),false);
         if(personal==null || workshop==null)return null;
         if(magic)
         {
@@ -67,7 +67,9 @@ internal sealed partial class AgentWorkspace
         var table=Workshop.Table;
         int proposed=energy.Reserve(id,(int)Math.Max(0,required-owned));
         return new {entry=Reference(item),required,personal=carried,
-            backpack_included=Workshop.Backpack?.GetValueOrDefault(id),table_storage_included=Workshop.TablePhysical?.GetValueOrDefault(id),
+            backpack_included=Workshop.Backpack?.GetValueOrDefault(id),
+            portable_bags_included=Workshop.Carried?.Sources(id),backpack_offered_for_crafting=Workshop.Carried?.Available(id),
+            table_storage_included=Workshop.TablePhysical?.GetValueOrDefault(id),
             exchange_not_owned=table==null?null:new {table.Synced,balance=table.Synced?(ulong?)table.Balance:null,learned=table.Synced?(bool?)table.Prices.ContainsKey(id):null,
                 unit_energy=table.Prices.TryGetValue(id,out var price)?(ulong?)price:null,planned_units=proposed,
                 estimated_cost=(ulong)proposed*price,remaining_energy=table.Synced?(ulong?)energy.Remaining:null},

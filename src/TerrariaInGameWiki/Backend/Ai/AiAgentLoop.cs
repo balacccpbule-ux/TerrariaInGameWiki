@@ -38,7 +38,7 @@ public sealed partial class AiPlannerService
             if(targets.Length>0)return await Agent.Dispatcher.Run(()=>{
                 if(!sessions.IsCurrent(turn))throw new OperationCanceledException();
                 var local=new AgentWorkspace(Agent,parser,context,guard);
-                string facts=local.DescribeBackpackCounts(targets,counted.Contains("只说数量"));
+                string facts=local.DescribeBackpackCounts(targets,counted.Contains("只说数量"),counted);
                 return new AgentReply(new(facts),local,Verdict:facts);
             },token).ConfigureAwait(false);
         }
