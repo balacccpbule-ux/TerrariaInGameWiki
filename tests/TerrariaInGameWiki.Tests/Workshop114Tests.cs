@@ -75,6 +75,23 @@ public partial class TodoPlannerTests
     }
 
     [Fact]
+    public void MultiplayerMagicStorageDistinguishesNearbyTerminalAndUnknown()
+    {
+        var near=WorkstationStorage.Unavailable with {MagicHearts=2,Scope=ChestCoverage.OpenOnly};
+        var active=near with {MagicHearts=1,MagicTerminal=true};
+        var denied=active with {MagicHearts=0};
+        var missing=denied with {MagicTerminal=false};
+        Assert.Contains("60×60",near.RangeLabel(true,true));
+        Assert.Equal(near.RangeLabel(true,true),near.RangeLabel(false,true));
+        Assert.DoesNotContain("60×60",active.RangeLabel(false,true));
+        Assert.NotEqual(missing.RangeLabel(false,true),denied.RangeLabel(false,true));
+        Assert.NotEqual(missing.RangeLabel(false,true),WorkstationStorage.Unavailable.RangeLabel(false,true));
+        Assert.False(denied.SameOrigins(missing));
+        Assert.DoesNotContain("×0",missing.Describe(123));
+        Assert.NotEmpty(denied.Describe(123));
+    }
+
+    [Fact]
     public void UsesPageHasDistinctOutputsNoCyclesAndOneSharedDestination()
     {
         var all=Enumerable.Range(1,20).Select(n=>Item(n,"Item "+n)).ToArray();

@@ -20,6 +20,7 @@ internal sealed class CarriedStock
     internal static string Label(string source)=>source switch{
         BigBag=>WikiUi.T("大背包","Big Bag"),
         Satchel=>WikiUi.T("万象行囊","Myriad Satchel"),
+        "AfireSatchel"=>WikiUi.T("随身行囊","Field Satchel"),
         MainBag=>WikiUi.T("背包","Inventory"),
         _=>source
     };

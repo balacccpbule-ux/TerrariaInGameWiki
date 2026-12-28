@@ -9,9 +9,9 @@ using Terraria.UI;
 
 namespace TerrariaInGameWiki.UI;
 
-internal sealed class WikiSettingsView:UIElement
+internal sealed partial class WikiSettingsView:UIElement
 {
-    private enum Section { General, Connection, Persona, Limits, Translation }
+    private enum Section { General, Connection, Persona, Limits, Translation, Buttons }
     private Section section;
     private readonly List<AdventureButton> tabs=[];
     // UIList's default sort can reorder rows whose CompareTo returns zero.
@@ -49,6 +49,7 @@ internal sealed class WikiSettingsView:UIElement
     }
     internal void Open(){choosingLanguage=confirmTranslation=false;section=Section.General;scroll.ViewPosition=0;locked=true;rebuild=true;notice="";}
     internal void OpenConnection() => Select(Section.Connection);
+    internal void OpenButtons() => Select(Section.Buttons);
     private void Select(Section page)
     {
         if(page==section)return;
@@ -265,6 +266,7 @@ internal sealed class WikiSettingsView:UIElement
                 Section.Connection=>L("AI 连接","AI connection"),
                 Section.Persona=>L("向导角色","Personas"),
                 Section.Limits=>L("使用限制","Usage limits"),
+                Section.Buttons=>L("按钮","Buttons"),
                 _=>L("词条翻译","Translation")
             };
             tabs[i].Left.Set(13+i*stride,0);
@@ -278,6 +280,7 @@ internal sealed class WikiSettingsView:UIElement
             case Section.Persona: Personas(Settings);break;
             case Section.Limits: Limits();break;
             case Section.Translation: Translation(Settings);break;
+            case Section.Buttons: ButtonSettings();break;
         }
         Recalculate();list.Recalculate();scroll.ViewPosition=position;
     }
@@ -388,6 +391,7 @@ internal sealed class WikiSettingsView:UIElement
 
     private void General(AiPlannerSettings s)
     {
+        LiteSwitch();
         LanguageControls(s);
         var config=ModContent.GetInstance<WikiClientConfig>();
         string wiki=WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),quick=WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)),

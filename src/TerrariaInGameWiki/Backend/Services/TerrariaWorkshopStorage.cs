@@ -62,10 +62,10 @@ internal sealed class TerrariaWorkshopStorage
         }
     }
 
-    internal WorkstationStorage Capture(bool combineBases)
+    internal WorkstationStorage Capture(bool combineBases,UniversalModStorageScanner.MagicWatch? watch=null)
     {
         var result=WorkstationStorage.Unavailable;
-        foreach(var _ in Scan(combineBases,s=>result=s)){}
+        foreach(var _ in Scan(combineBases,s=>result=s,watch)){}
         return result;
     }
     internal async System.Threading.Tasks.Task<WorkstationStorage> CaptureAsync(bool combineBases,AgentDispatcher dispatcher,System.Threading.CancellationToken token)
@@ -83,14 +83,14 @@ internal sealed class TerrariaWorkshopStorage
         },token,nextFrame:true).ConfigureAwait(false)){}
         return result;
     }
-    private IEnumerable<int> Scan(bool combineBases,Action<WorkstationStorage> complete)
+    private IEnumerable<int> Scan(bool combineBases,Action<WorkstationStorage> complete,UniversalModStorageScanner.MagicWatch? watch=null)
     {
         if(Main.gameMenu || Main.dedServ || Main.LocalPlayer is not {active:true} player){complete(WorkstationStorage.Unavailable);yield break;}
         var playerTile=new FurnitureBounds((int)(player.Center.X/16),(int)(player.Center.Y/16),1,1);
         bool multiplayer=Main.netMode==NetmodeID.MultiplayerClient;
         bool worldwide=combineBases && !multiplayer;
         var chests=Chests(player,multiplayer,playerTile,worldwide).ToArray();
-        var open=UniversalModStorageScanner.OpenHeart(player);
+        var open=multiplayer?null:UniversalModStorageScanner.CurrentMagicView(player).Heart;
         var stores=UniversalModStorageScanner.WorldStores(playerTile,worldwide,open).ToArray();
         var targets=worldwide?chests.Select(c=>c.Bounds).Concat(stores.Select(s=>s.Bounds)).Append(playerTile):[playerTile];
         var chunks=new Dictionary<(int,int),WorkshopStation[]>();
@@ -146,14 +146,17 @@ internal sealed class TerrariaWorkshopStorage
                 inventories.Add(new(chest.Bounds,chest.Container.item.Where(i=>i is {IsAir:false} && seen.Add(i))
                     .Select(i=>new ChestMaterial(i.type,WikiFacade.Instance?.Repository.ResolveLink(new(ItemId:i.type))?.Title??i.Name,i.stack)),TileLoader.GetTile(Main.tile[chest.Container.x,chest.Container.y].TileType)?.Mod.Name));
         }
-        inventories.AddRange(UniversalModStorageScanner.WorldContents(acceptedModStores,seen,()=>incomplete=true));
-        string coverage=multiplayer?"多人：仅当前打开且已同步的合格箱子或有权访问的魔法存储，其他仓储未知":
+        var view=multiplayer ? watch?.View??UniversalModStorageScanner.CurrentMagicView(player) : default;
+        var currentStores=multiplayer?UniversalModStorageScanner.ClientMagicStores(player,view):acceptedModStores;
+        inventories.AddRange(UniversalModStorageScanner.WorldContents(currentStores,seen,()=>incomplete=true,watch));
+        string coverage=multiplayer?"多人：已打开的合格箱子，以及当前终端或未打开时玩家周围 60×60 格内的魔法存储。仅统计已同步且有权访问的实物，其余未知":
             worldwide?"单人：跨基地工作区与可访问的储存核心，制作时可能需要搬运":
             "单人：工作站周围家园箱、附近 60×60 格或已打开的可访问储存核心，个人储物单列";
         if(incomplete && !multiplayer)coverage+="。部分仓储无权访问或未能读取，总量未知";
         var snapshot=WorkstationStorage.Collect(coverage,stationsFound,inventories,_=>true);
         complete(snapshot with { PersonalAtCapture=stock.Owned,Backpack=stock.Bags.Totals,Carried=stock.Bags,TablePhysical=stock.Table,
             Table=ConversionTableBridge.Capture(player),
+            MagicTerminal=view.Viewing,
             MagicHearts=ModLoader.HasMod("MagicStorage")?inventories.Count(x=>x.Source=="MagicStorage"):null,
             Scope=!incomplete?ChestCoverage.Complete:snapshot.ChestCount>0?ChestCoverage.OpenOnly:ChestCoverage.Unobserved });
     }

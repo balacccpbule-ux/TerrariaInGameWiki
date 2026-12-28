@@ -6,6 +6,7 @@ namespace TerrariaInGameWiki;
 public sealed class WikiClientConfig : ModConfig
 {
     public override ConfigScope Mode => ConfigScope.ClientSide;
+    [DefaultValue(false)] public bool LightweightMode {get;set;}
     [DefaultValue(true)] public bool AutoPauseInSingleplayer { get; set; } = true;
     [DefaultValue(true)] public bool EnableOnlineFallback { get; set; } = true;
     [DefaultValue(true)] public bool ShowConversionQuotes { get; set; } = true;

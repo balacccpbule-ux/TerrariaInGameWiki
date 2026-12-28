@@ -2,6 +2,11 @@
 *.cs text eol=lf
 src/TerrariaInGameWiki/Backend/Ai/AiPromptCatalog.cs text eol=crlf
 src/TerrariaInGameWiki/Backend/Ai/AiPromptCatalog.Lore.cs text eol=crlf
+src/TerrariaInGameWiki/Backend/Ai/AiPlannerConversations.cs text eol=crlf
+src/TerrariaInGameWiki/Backend/Storage/OfflineModGuide.Calamity.cs text eol=crlf
+src/TerrariaInGameWiki/Backend/Storage/OfflineModGuide.Classic.cs text eol=crlf
+src/TerrariaInGameWiki/Backend/Storage/OfflineModGuide.Fargo.cs text eol=crlf
+src/TerrariaInGameWiki/Backend/Storage/OfflineModGuide.Thorium.cs text eol=crlf
 
 # Match the resources embedded in the release package.
 *.hjson text eol=lf

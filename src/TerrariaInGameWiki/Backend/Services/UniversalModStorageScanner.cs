@@ -23,6 +23,7 @@ internal static partial class UniversalModStorageScanner
         public MethodInfo? GetItemsMethod;
         public MemberInfo[] ItemContainerMembers = [];
         public MethodInfo? AggregatedUnits;
+        public MethodInfo? LocalAccess;
         public bool HasCraftHook;
         public bool BagLike;
     }
@@ -65,6 +66,7 @@ internal static partial class UniversalModStorageScanner
             return cached;
 
         var acc=new TypeAccessor();
+        acc.LocalAccess=type.GetMethod("CanLocalClientAccess",Type.EmptyTypes);
         if(type.FullName=="MagicStorage.Components.TEStorageHeart")
             acc.AggregatedUnits=type.GetMethod("GetStorageUnits",Type.EmptyTypes);
 
@@ -161,10 +163,12 @@ internal static partial class UniversalModStorageScanner
         }
     }
 
-    // Only the active, accessible network can be considered on a multiplayer client.
-    // Never query the server, change the current access point or cache a player's access.
-    internal static ModTileEntity? OpenHeart(Player player)
+    // A denied or still-loading terminal must not silently select another network.
+    // Never open a terminal or issue a request on the player's behalf.
+    internal readonly record struct MagicView(bool Viewing,ModTileEntity? Heart);
+    internal static MagicView CurrentMagicView(Player player)
     {
+        if(!ModLoader.HasMod("MagicStorage"))return default;
         foreach(var mp in player.ModPlayers)
         {
             if(mp?.GetType().FullName!="MagicStorage.StoragePlayer")continue;
@@ -172,17 +176,20 @@ internal static partial class UniversalModStorageScanner
             {
                 if(mp.GetType().GetMethod("CanAccessCurrentNetwork",Type.EmptyTypes)?.Invoke(mp,null) is true &&
                     mp.GetType().GetMethod("GetStorageHeart",Type.EmptyTypes)?.Invoke(mp,null) is ModTileEntity heart &&
-                    Allowed(heart))return heart;
+                    Allowed(heart))return new(true,heart);
+                if(mp.GetType().GetMethod("ViewingStorage",Type.EmptyTypes)?.Invoke(mp,null) is Point16 pos &&
+                    pos.X<0 && pos.Y<0)return default;
+                return new(true,null);
             }
-            catch(Exception){return null;}
+            catch(Exception){return new(true,null);}
         }
-        return null;
+        return new(true,null);
     }
     private static bool Allowed(ModTileEntity entity)
     {
         try
         {
-            var method=entity.GetType().GetMethod("CanLocalClientAccess",Type.EmptyTypes);
+            var method=GetAccessor(entity.GetType()).LocalAccess;
             if(method==null)return entity.Mod?.Name!="MagicStorage";
             return method.Invoke(entity,null) is true;
         }
@@ -196,6 +203,62 @@ internal static partial class UniversalModStorageScanner
     }
 
     internal sealed record WorldStore(int Id,ModTileEntity Entity,FurnitureBounds Bounds,bool IsIntegratedHub,bool PlayerPlaced);
+    private static bool Synced(ModTileEntity entity) =>
+        TileEntity.ByID.TryGetValue(entity.ID,out var byId) && ReferenceEquals(byId,entity) &&
+        TileEntity.ByPosition.TryGetValue(entity.Position,out var byPos) && ReferenceEquals(byPos,entity);
+
+    // Validate the sources of an inventory snapshot once per game tick, not once per
+    // recipe node. Inventory quantities keep their normal polling interval. Changes
+    // in reach, permissions or the terminal invalidate the snapshot independently.
+    internal sealed class MagicWatch(MagicView view)
+    {
+        private readonly List<(ModTileEntity Entity,bool Accessible,FurnitureBounds? Local)> sources=[];
+        private ulong? checkedTick;
+        internal MagicView View=>view;
+        internal bool Observe(ModTileEntity entity,FurnitureBounds? bounds)
+        {
+            bool allowed=Allowed(entity);
+            sources.Add((entity,allowed,view.Viewing?null:bounds));
+            return allowed;
+        }
+        internal bool Current(Player player)
+        {
+            if(checkedTick==Main.GameUpdateCount)return true;
+            if(CurrentMagicView(player)!=view)return false;
+            var center=player.Center.ToTileCoordinates();
+            var area=new FurnitureBounds(center.X,center.Y,1,1);
+            foreach(var (entity,accessible,local) in sources)
+                if(!Synced(entity) || (local is {} b && !area.Covers(b)) || Allowed(entity)!=accessible)return false;
+            checkedTick=Main.GameUpdateCount;
+            return true;
+        }
+    }
+
+    // Called on the game thread at quantity capture, after any asynchronous station scan.
+    // Closed storage still receives unit updates. Only consider the player's 60x60 area
+    // and recheck Magic Storage's own access rules for both the heart and each unit.
+    internal static IEnumerable<WorldStore> ClientMagicStores(Player player,MagicView view)
+    {
+        if(Main.netMode!=Terraria.ID.NetmodeID.MultiplayerClient || !ModLoader.HasMod("MagicStorage"))yield break;
+        if(view.Viewing)
+        {
+            if(view.Heart is {} h && Synced(h))yield return new(h.ID,h,new(h.Position.X,h.Position.Y,2,2),true,false);
+            yield break;
+        }
+        var center=player.Center.ToTileCoordinates();
+        var area=new FurnitureBounds(center.X,center.Y,1,1);
+        foreach(var te in TileEntity.ByID.Values)
+        {
+            var pos=te.Position;
+            var bounds=new FurnitureBounds(pos.X,pos.Y,2,2);
+            if(!area.Covers(bounds) || te is not ModTileEntity heart ||
+                heart.GetType().FullName!="MagicStorage.Components.TEStorageHeart" ||
+                !Synced(heart) || !WorldGen.InWorld(pos.X,pos.Y,0))continue;
+            var tile=Main.tile[pos.X,pos.Y];
+            if(!tile.HasTile || tile.IsActuated || TileLoader.GetTile(tile.TileType)?.FullName!="MagicStorage/StorageHeart")continue;
+            yield return new(heart.ID,heart,bounds,true,false);
+        }
+    }
     internal static IEnumerable<WorldStore> WorldStores(FurnitureBounds playerTile,bool worldwide,ModTileEntity? open)
     {
         if(open!=null)yield return new(open.ID,open,new(open.Position.X,open.Position.Y,2,2),true,false);
@@ -218,7 +281,7 @@ internal static partial class UniversalModStorageScanner
         }
     }
 
-    internal static IEnumerable<WorkshopChest> WorldContents(IEnumerable<WorldStore> sources,HashSet<Item> seen,Action incomplete)
+    internal static IEnumerable<WorkshopChest> WorldContents(IEnumerable<WorldStore> sources,HashSet<Item> seen,Action incomplete,MagicWatch? watch=null)
     {
         var hubs=new HashSet<ModTileEntity>(ReferenceEqualityComparer.Instance);
         var covered=new HashSet<ModTileEntity>(ReferenceEqualityComparer.Instance);
@@ -227,8 +290,9 @@ internal static partial class UniversalModStorageScanner
             var entity=store.Entity;
             if(!hubs.Add(entity))continue;
             if(!TileEntity.ByID.TryGetValue(store.Id,out var live) || !ReferenceEquals(live,entity) ||
-                (Main.netMode!=Terraria.ID.NetmodeID.SinglePlayer && !ReferenceEquals(OpenHeart(Main.LocalPlayer),entity)) ||
-                !Allowed(entity)){incomplete();continue;}
+                (Main.netMode!=Terraria.ID.NetmodeID.SinglePlayer &&
+                    (!store.IsIntegratedHub || entity.Mod?.Name!="MagicStorage" || !Synced(entity))) ||
+                !(watch?.Observe(entity,store.Bounds)??Allowed(entity))){incomplete();continue;}
             var acc=GetAccessor(entity.GetType());
             var items=new List<ChestMaterial>();
             void Add(Item item)=>items.Add(new(item.type,WikiFacade.Instance?.Repository.ResolveLink(new(ItemId:item.type))?.Title??item.Name,item.stack));
@@ -239,16 +303,20 @@ internal static partial class UniversalModStorageScanner
                 try
                 {
                     if(acc.AggregatedUnits?.Invoke(entity,null) is not IEnumerable units){incomplete();continue;}
+                    bool readable=false;
                     foreach(var unit in units.OfType<ModTileEntity>())
                     {
                         if(!covered.Add(unit))continue;
                         if(unit.GetType().FullName!="MagicStorage.Components.TEStorageUnit" ||
                             !TileEntity.ByID.TryGetValue(unit.ID,out var current) || !ReferenceEquals(unit,current) ||
-                            !Allowed(unit) || !ExtractItemsFromObject(unit,GetAccessor(unit.GetType()),seen,Add))
+                            (Main.netMode==Terraria.ID.NetmodeID.MultiplayerClient && !Synced(unit)) ||
+                            !(watch?.Observe(unit,null)??Allowed(unit)) || !ExtractItemsFromObject(unit,GetAccessor(unit.GetType()),seen,Add))
                             incomplete();
+                        else readable=true;
                     }
+                    if(Main.netMode==Terraria.ID.NetmodeID.MultiplayerClient && !readable){incomplete();continue;}
                 }
-                catch(Exception){incomplete();}
+                catch(Exception){incomplete();if(items.Count==0)continue;}
             }
             else if(!ExtractItemsFromObject(entity,acc,seen,Add))incomplete();
             if(items.Count>0 || store.IsIntegratedHub)yield return new(store.Bounds,items,entity.Mod?.Name);

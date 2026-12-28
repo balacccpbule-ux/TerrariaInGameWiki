@@ -9,7 +9,7 @@ internal static partial class OfflineModGuide
     internal sealed record Intro(string Title,string Text,string[] Links);
     private static readonly Dictionary<string,Note> Notes=new(StringComparer.Ordinal);
     private static readonly Dictionary<string,Intro> Starts=new(StringComparer.Ordinal);
-    internal static bool Supports(string mod)=>mod is Calamity or Souls or Mutant or Thorium;
+    internal static bool Supports(string mod)=>mod is Calamity or Classic or Souls or Mutant or Thorium;
     internal static Intro? Start(string mod)=>Starts.GetValueOrDefault(mod);
     internal static Note? Find(WikiEntry e)=>Supports(e.SourceMod) &&
         e.Id.StartsWith((e.Kind switch {WikiEntryKind.Item=>"item:", WikiEntryKind.Npc or WikiEntryKind.Boss=>"npc:",_=>"?"})+e.SourceMod+"/",StringComparison.Ordinal)
@@ -20,6 +20,7 @@ internal static partial class OfflineModGuide
     static OfflineModGuide()
     {
         RegisterCalamity();
+        RegisterClassic();
         RegisterThorium();
         RegisterFargo();
     }
@@ -86,7 +87,16 @@ internal static partial class OfflineModGuide
     // extra qualifier should remain readable in the original language.
     internal static string? Field(string mod,string text)
     {
-        if(mod is not (Calamity or Thorium))return null;
+        if(mod is not (Calamity or Classic or Thorium))return null;
+        if(mod==Classic){
+            string? match=text.Trim().TrimEnd('.') switch {
+                "Fires different homing projectiles based on what biome you're in"=>"根据所在生物群落发射不同的追踪弹。",
+                "Upon hitting an enemy you are granted a buff based on what biome you're in"=>"命中敌人时，根据所在生物群落获得增益。",
+                "Projectiles also change based on moon events"=>"月亮事件也会改变发射的弹体。",
+                _=>null
+            };
+            if(match!=null)return match;
+        }
         return text.Trim() switch {
             "rogue damage"=>"盗贼伤害","true melee damage"=>"真近战伤害","average damage"=>"平均伤害",
             "all-class damage"=>"全职业伤害","melee/ranged damage"=>"近战 / 远程伤害",

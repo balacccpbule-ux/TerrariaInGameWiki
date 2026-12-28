@@ -77,7 +77,8 @@ internal sealed partial class WikiMainUIState
         public WelcomeShortcutsGrid(string currentStageHeading,int pinnedTodoCount,int plannerNodeCount,
             Action onOpenStage,Action onOpenClassSetups,Action onOpenPlanner,Action onOpenTodo)
         {
-            cards = [
+            var options=new List<ShortcutCard>();
+            if(WikiButtonsUI.Has(WikiButton.Progression))options.AddRange([
                 new(WikiUi.T("时期推荐与配装","Stage & loadouts"),
                     WikiUi.Format("当前进度 · {0}","Current stage · {0}",currentStageHeading),
                     WikiUi.T("根据库存比较可用装备","Compare upgrades with your inventory"),
@@ -85,22 +86,24 @@ internal sealed partial class WikiMainUIState
                 new(WikiUi.T("职业装备表","Class setups"),
                     WikiUi.T("9 个时期 · 5 种职业","9 stages · 5 classes"),
                     WikiUi.T("悬停看属性，点击查配方","Hover for stats or click for recipes"),
-                    ItemID.HermesBoots,new(129,221,255),onOpenClassSetups),
+                    ItemID.HermesBoots,new(129,221,255),onOpenClassSetups)]);
+            if(WikiButtonsUI.Has(WikiButton.Planner))options.Add(
                 new(WikiUi.T("合成规划板","Planning board"),
                     WikiUi.Format("当前画板 · {0} 个节点","Current board · {0} nodes",plannerNodeCount),
                     WikiUi.T("展开合成树，追踪缺少的材料","Map recipes and find missing materials"),
-                    ItemID.GPS,new(200,174,255),onOpenPlanner),
+                    ItemID.GPS,new(200,174,255),onOpenPlanner));
+            if(WikiButtonsUI.Has(WikiButton.Todo))options.Add(
                 new(WikiUi.T("待办任务","Tasks"),
                     WikiUi.Format("屏幕追踪 · {0} 项未完成","Tracking · {0} still to do",pinnedTodoCount),
                     WikiUi.T("查看目标、进度和材料清单","Review goals, progress and materials"),
-                    ItemID.GoldWatch,new(118,236,187),onOpenTodo)
-            ];
+                    ItemID.GoldWatch,new(118,236,187),onOpenTodo));
+            cards=options.ToArray();
             foreach(var card in cards) Append(card);
         }
 
         public float Reflow(float availableWidth)
         {
-            int cols=availableWidth>=480?2:1;
+            int cols=availableWidth>=480 && cards.Length>1?2:1;
             const int gap=10;
             float cardWidth=(availableWidth-gap*(cols-1))/cols;
             float cardHeight=cards.Max(c=>c.Measure(cardWidth,cols==1 || cardWidth<266));
@@ -108,10 +111,10 @@ internal sealed partial class WikiMainUIState
             {
                 cards[i].Left.Set(i%cols*(cardWidth+gap),0);
                 cards[i].Top.Set(i/cols*(cardHeight+gap),0);
-                cards[i].Width.Set(cardWidth,0);
+                cards[i].Width.Set(i==cards.Length-1 && i%cols==0?availableWidth:cardWidth,0);
                 cards[i].Height.Set(cardHeight,0);
             }
-            float total=cards.Length/cols*(cardHeight+gap)-gap;
+            float total=((cards.Length+cols-1)/cols)*(cardHeight+gap)-gap;
             Width.Set(availableWidth,0);
             Height.Set(total,0);
             return total;

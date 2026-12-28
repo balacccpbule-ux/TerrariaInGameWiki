@@ -33,12 +33,14 @@ internal sealed partial record WorkstationStorage
     internal CarriedStock? Carried {get;init;}
     internal IReadOnlyDictionary<int,int>? TablePhysical {get;init;}
     internal int? MagicHearts {get;init;}
+    internal bool MagicTerminal {get;init;}
     internal bool SameOrigins(WorkstationStorage other)
     {
         static bool Equal<T>(IReadOnlyDictionary<int,T>? a,IReadOnlyDictionary<int,T>? b) where T:struct =>
             ReferenceEquals(a,b) || a!=null && b!=null && a.Count==b.Count &&
             a.All(kv=>b.TryGetValue(kv.Key,out var n) && n.Equals(kv.Value));
-        return MagicHearts==other.MagicHearts && Table?.Balance==other.Table?.Balance && Table?.Synced==other.Table?.Synced &&
+        return MagicHearts==other.MagicHearts && MagicTerminal==other.MagicTerminal &&
+            Table?.Balance==other.Table?.Balance && Table?.Synced==other.Table?.Synced &&
             Equal(Table?.Prices,other.Table?.Prices) && Equal(Backpack,other.Backpack) && Equal(TablePhysical,other.TablePhysical) &&
             (Carried?.SameBags(other.Carried)??other.Carried==null) &&
             ModStock.Count==other.ModStock.Count && ModStock.All(k=>Equal(k.Value,other.ModStock.GetValueOrDefault(k.Key)));
@@ -68,6 +70,14 @@ internal sealed partial record WorkstationStorage
     }
     internal string RangeLabel(bool all,bool multi)
     {
+        if(multi && MagicHearts is int count)
+        {
+            if(count==0)return MagicTerminal?
+                WikiUi.T("联机 · 当前终端未同步或无权访问","Multiplayer · This terminal is not synced or access is restricted."):
+                WikiUi.T("联机 · 请靠近魔法存储核心或打开有权限的终端","Multiplayer · Move closer to a Magic Storage heart or open an accessible terminal.");
+            return MagicTerminal?WikiUi.T("联机 · 魔法存储仅计当前终端已同步的物品","Multiplayer · Magic Storage counts synced items from the open terminal only."):
+                WikiUi.T($"联机 · 附近 60×60 格内已同步的魔法存储核心 ×{count}",$"Multiplayer · Synced Magic Storage hearts within 60×60 tiles: {count}");
+        }
         string range=multi?WikiUi.T("联机 · 仅已同步且有权访问","Multiplayer · synced and accessible only"):
             all?WikiUi.T("跨基地工作区","All workshops"):WikiUi.T("当前工作区 · 玩家或工作站周围 60×60 格，含已打开的核心","Current workshop · nearby 60×60 or open heart");
         if(MagicHearts is int hearts)range+=hearts==0?WikiUi.T(" · 未读到魔法存储核心"," · No Magic Storage heart read"):

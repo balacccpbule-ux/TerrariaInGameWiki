@@ -18,8 +18,30 @@ This **tModLoader 1.4.4** mod combines an in-game wiki, a crafting planner, a ta
    按 **K → 配置 → 常用 → 界面语言**，切换后重新打开百科。内置语言无需 AI。自行配置的 AI 可补译缺失文字，另支持 20 种目标语言。
 3. Click the search box, enter `@ModName` and press Enter to browse a mod. Choose an item and click **Build tree**. **Smart** folds ingredients you have, **Direct** shows one level and **All levels** expands the whole tree.
    点击搜索框，输入 `@模组名` 后回车即可浏览模组。打开物品后生成合成树，可切换智能列树、只看一级或全部列出。
+4. For a simpler layout, go to **Config → General → Lite mode**. Choose individual controls in **Config → Buttons**, or right-click **Wiki Tips** in your inventory.
+   想精简界面，可以在 **配置 → 常用** 开启轻便模式，在 **配置 → 按钮** 逐项选择。右键背包里的「百科 Tips」也能直达按钮设置。
 
 ---
+
+## v1.2.1 · 轻便模式、离线模组百科与随身手册 / Lite mode, offline mod entries and field guide
+
+- **Choose your layout / 自定义布局**
+
+  The regular layout shows all available controls. Lite mode keeps search, the planner and crafting trees in easy reach. Customize 22 controls and reset either layout independently.
+
+  常规布局默认显示所有可用入口。轻便模式保留百科检索、规划板和合成树。共 22 个开关，两套布局分别保存、单独重置。
+- **Look up mods offline / 离线查模组**
+
+  Entries without a Wiki article now summarize in-game data, including recipes, drops, sources and uses. With Calamity Mod Classic installed, try `@1457 Ark of the Cosmos`.
+
+  缺少 Wiki 正文时，百科会按本局数据整理属性、制作材料、来源和用途。安装经典灾厄后可搜 `@旧灾厄 鸿蒙方舟`，常用物品和生物已有内置中文名。
+- **Plan your next step / 规划下一步**
+
+  Compare recipes, locate materials, pin a goal and keep notes for each world. Optional AI tips use entry data after confirmation and are cached locally.
+
+  可以比较配方缺料、定位库存、固定目标，以及按世界保存笔记。可选的 AI 解读会在确认后发送词条资料，结果缓存在本地。
+
+[Full notes and download / 完整更新说明与下载](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/tag/v1.2.1)
 
 ## v1.1.6 · 扩展背包与离线中文指引 / Modded backpacks and offline Chinese guides
 
@@ -89,7 +111,7 @@ You can rebind any hotkey visually inside the Wiki's **`⚙ Config`** tab or tMo
 
 ## Building & Testing / 构建与测试
 
-### Run Unit Tests (805 tests, no tModLoader required)
+### Run Unit Tests (822 tests, no tModLoader required)
 ```bash
 dotnet test tests/TerrariaInGameWiki.Tests/TerrariaInGameWiki.Tests.csproj -c Release
 ```

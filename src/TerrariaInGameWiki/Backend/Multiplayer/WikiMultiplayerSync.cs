@@ -5,9 +5,9 @@ using Terraria.ModLoader;
 
 namespace TerrariaInGameWiki;
 
-internal static class WikiMultiplayerSync
+internal static partial class WikiMultiplayerSync
 {
-    private enum Kind:byte { Hello=1,Ready,Board,Todo,Delivered }
+    private enum Kind:byte { Hello=1,Ready,Board,Todo,Delivered,Duty,ShareFirst }
     private const byte Protocol=1;
     private static readonly HashSet<int> peers=[];
     private static readonly Dictionary<(Kind,string),string> baselines=[];
@@ -15,8 +15,8 @@ internal static class WikiMultiplayerSync
 
     internal static bool CanOfferShare=>Main.netMode==NetmodeID.MultiplayerClient && ready &&
         ModContent.GetInstance<TerrariaInGameWiki>().IsNetSynced;
-    internal static void Reset(){ready=false;peers.Clear();baselines.Clear();}
-    internal static void Disconnect(int player)=>peers.Remove(player);
+    internal static void Reset(){ready=false;peers.Clear();baselines.Clear();ClearJobs();}
+    internal static void Disconnect(int player){peers.Remove(player);MaintainJobs(ModContent.GetInstance<TerrariaInGameWiki>(),player);}
     private static ModPacket Packet(Mod mod,Kind kind)
     {
         var p=mod.GetPacket();p.Write(Protocol);p.Write((byte)kind);return p;
@@ -82,6 +82,8 @@ internal static class WikiMultiplayerSync
                     return;
                 }
             }
+            if(kind==Kind.Duty){HandleJob(mod,reader,whoAmI,server);return;}
+            if(!server && kind==Kind.ShareFirst){Main.NewText(WikiL10n.T("请先分享当前画板，再认领节点。","Share this board before taking a task."));return;}
             if(kind is not (Kind.Board or Kind.Todo))return;
             int sender=server?whoAmI:reader.ReadByte();
             if((uint)sender>=Main.maxPlayers || !Main.player[sender].active)return;
@@ -93,6 +95,8 @@ internal static class WikiMultiplayerSync
             if(kind==Kind.Board)board=SharedDocument.Read<PlannerBoard>(bytes);else todo=SharedDocument.Read<TodoTask>(bytes);
             if(server)
             {
+                int team=Main.player[sender].team;
+                if(board!=null)ledger.Register(team,board.Id,board.Nodes.Select(n=>n.Id));
                 byte sent=0;
                 foreach(int recipient in peers)
                 {
@@ -100,6 +104,8 @@ internal static class WikiMultiplayerSync
                     var relay=Packet(mod,kind);relay.Write((byte)sender);WriteDocument(relay,baseline,bytes);
                     relay.Send(recipient);sent++;
                 }
+                if(board!=null)foreach(var job in ledger.Snapshot().Where(j=>j.Team==team && j.Board==board.Id))
+                    PushJob(mod,team,board.Id,job.Node);
                 var ack=Packet(mod,Kind.Delivered);ack.Write(sent);ack.Send(sender);return;
             }
             if(WikiFacade.Instance is not {} facade)return;
@@ -127,6 +133,7 @@ internal sealed class WikiSharePlayer:ModPlayer
 
 internal sealed class WikiShareLifetime:ModSystem
 {
+    public override void PostUpdatePlayers(){if(Main.netMode==NetmodeID.Server && Main.GameUpdateCount%30==0)WikiMultiplayerSync.MaintainJobs(Mod);}
     public override void OnWorldLoad()=>WikiMultiplayerSync.Reset();
     public override void OnWorldUnload()=>WikiMultiplayerSync.Reset();
     public override void Unload()=>WikiMultiplayerSync.Reset();

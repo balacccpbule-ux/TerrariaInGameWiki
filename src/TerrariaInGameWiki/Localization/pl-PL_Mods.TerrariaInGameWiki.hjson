@@ -16,6 +16,11 @@ Configs: {
 	WikiClientConfig: {
 		DisplayName: "Ustawienia wiki"
 
+		LightweightMode: {
+			Label: "Tryb uproszczony"
+			Tooltip: "Użyj prostszego układu. Oba układy można zmieniać w wiki w sekcji Ustawienia → Przyciski."
+		}
+
 		ShowTodoHud: {
 			Label: "Pokaż przypięte zadania"
 			Tooltip: "Pokazuje zadania i liczbę przedmiotów w rogu ekranu."

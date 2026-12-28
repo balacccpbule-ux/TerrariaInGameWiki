@@ -10,7 +10,15 @@ public sealed partial class WikiUISystem
     private RecipeBuild? recipeBuild;
     private bool expandingBranch;
 
-    internal void ExpandRecipeNode(string id)=>StartRecipeBuild(0,"",1,null,id);
+    internal void ExpandRecipeNode(string id)
+    {
+        string key="";
+        if(boundFacade is {} f && f.Planner.CurrentBoard.Nodes.Find(n=>n.Id==id) is {SelectedRecipe:null,ItemId:int itemId} node &&
+            f.Repository.ResolveLink(node.LinkTarget??new(ItemId:itemId))?.RuntimeData?.Item is { CraftedFrom.Count:>1 } item &&
+            FieldWorkshop.Check(item,f,Math.Max(node.Count,1),f.Field.Book.Value.Priority).FirstOrDefault() is {} best)
+            key=RecipeRoute.Key(best.Recipe);
+        StartRecipeBuild(0,key,1,null,id);
+    }
 
     internal void PlaceRecipe(WikiRecipe route,float x,float y)
         =>StartRecipeBuild(route.ResultId,RecipeRoute.Key(route),1,null,null,(x,y));

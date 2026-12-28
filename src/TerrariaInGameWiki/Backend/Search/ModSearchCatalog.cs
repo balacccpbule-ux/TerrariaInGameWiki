@@ -58,6 +58,10 @@ internal sealed class ModSearchCatalog
             {
                 case "Terraria": labels.AddRange(["原版", "泰拉瑞亚", "Vanilla"]); break;
                 case "CalamityMod": labels.AddRange(["灾厄", "灾厄Mod"]); break;
+                case "CalRD":
+                    labels.AddRange(["旧灾厄","老灾厄","旧版灾厄","灾厄经典版","经典灾厄","灾厄1457","1457","1.4.5.7","1.4.5.007","Calamity Classic"]);
+                    if(!counts.ContainsKey("CalamityMod"))labels.Add("灾厄");
+                    break;
                 case "ThoriumMod": labels.Add("瑟银"); break;
                 case "MagicStorage": labels.Add("魔法存储"); break;
                 case "AlchemistNPCLite": labels.AddRange(["炼金术士", "炼金术士轻量版"]); break;

@@ -312,6 +312,22 @@ internal static class RuntimeDataCardBuilder
 
 internal sealed class RecipeRowElement : UIElement, IReflowableElement
 {
+    private long supplyCheck;
+    private bool needsPickup;
+    private bool stationMissing;
+    private bool gameListsRecipe;
+    private void CheckSupply(){
+        if(Environment.TickCount64<supplyCheck)return;
+        supplyCheck=Environment.TickCount64+500;
+        gameListsRecipe=Main.playerInventory && Array.IndexOf(Main.availableRecipe,recipe.Index,0,Main.numAvailableRecipes)>=0;
+        stationMissing=recipe.Stations.Any(s=>s<0 || s>=Main.LocalPlayer.adjTile.Length || !Main.LocalPlayer.adjTile[s]);
+        needsPickup=false;
+        if(TerrariaInventory.Counts is not KnownMaterialCounts {Breakdown.Carried:{} bag})return;
+        var feed=new Dictionary<int,int>();
+        foreach(var g in recipe.Ingredients)
+            foreach(int id in g.Alternatives.Prepend(g.ItemId))feed[id]=bag.Available(id)??bag.InventoryOnly(id);
+        needsPickup=!RecipeMaterials.Covers(recipe.Ingredients,feed);
+    }
     private readonly WikiRecipe recipe;
     private readonly AdventureButton planButton, todoButton;
     private readonly bool selected;
@@ -510,7 +526,10 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
     {
         Rectangle rect = GetDimensions().ToRectangle();
         bool craftable = HasAllIngredients();
-        Color border = craftable ? new Color(96, 224, 142) * 0.85f : VanillaWikiTheme.WindowBorder;
+        if(craftable)CheckSupply();
+        bool caution=!gameListsRecipe && (stationMissing||needsPickup||recipe.Conditions.Count>0);
+        Color ok=caution?Color.Khaki:new Color(128,244,162);
+        Color border = craftable ? ok * 0.85f : VanillaWikiTheme.WindowBorder;
         VanillaWikiTheme.DrawVanillaBox(spriteBatch, rect, VanillaWikiTheme.CardAltBg, border);
         if (selected)
             VanillaWikiTheme.DrawBorderedText(spriteBatch,WikiUi.T("当前规划所选配方","Selected recipe"),new Vector2(rect.X+8,rect.Y+5),VanillaWikiTheme.AccentGold,0.72f);
@@ -524,10 +543,12 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
         {
             spriteBatch.Draw(Terraria.GameContent.TextureAssets.MagicPixel.Value,
                 new Rectangle(rect.X + 2, rect.Y + 3, 3, Math.Max(1, rect.Height - 6)),
-                new Color(108, 236, 146));
-            string tag = WikiUi.T("✓ 材料齐", "✓ Ready");
+                ok);
+            string tag = gameListsRecipe?WikiUi.T("✓ 可制作","✓ Can craft"):
+                needsPickup?WikiUi.T("核对供料","Check supply"):stationMissing?WikiUi.T("需制作站","Need station"):
+                recipe.Conditions.Count>0?WikiUi.T("核对条件","Conditions"):WikiUi.T("✓ 材料齐", "✓ Inputs ready");
             Vector2 sz = VanillaWikiTheme.MeasureText(tag, 0.66f);
-            VanillaWikiTheme.DrawBorderedText(spriteBatch, tag, new Vector2(rect.Right - sz.X - 8, rect.Y + 4), new Color(128, 244, 162), 0.66f);
+            VanillaWikiTheme.DrawBorderedText(spriteBatch, tag, new Vector2(rect.Right - sz.X - 8, rect.Y + 4), ok, 0.66f);
         }
         VanillaWikiTheme.DrawBorderedText(spriteBatch, "←", new Vector2(rect.X + arrowX + 4, rect.Y + resultSlot.Top.Pixels + 7), VanillaWikiTheme.AccentGold, 0.9f);
         if (hasStations && stationSlots.Count > 0)

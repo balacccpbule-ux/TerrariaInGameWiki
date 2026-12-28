@@ -816,11 +816,11 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             new WikiLinkTarget(EntryId: rootEntry.Id), targetItemId, null, 1, ""));
         keys.Add(rootKey);
 
-        var route=RecipeRoute.Default(rootEntry.RuntimeData?.Item);
+        var route=facade.Field.Best(rootEntry.RuntimeData?.Item,facade);
         int nextIdx = 1;
 
         // Preview direct inputs only. The selected root is the drop anchor.
-        foreach (var (matId,needCount) in GoalEntities.Materials(rootEntry,1))
+        foreach (var (matId,needCount,_,_) in RecipeRoute.Materials(rootEntry,1,route==null?null:RecipeRoute.Key(route)))
         {
             if(matId==targetItemId)continue;
             if (facade.Repository.ResolveLink(new WikiLinkTarget(ItemId: matId)) is not { } matEntry)
@@ -1978,6 +1978,10 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                 {
                     statusTxt = node.Status == PlannerNodeStatus.InProgress ? WikiUi.T("● 进行中","● Active") : WikiUi.T("○ 未开始","○ To do");
                     stCol = node.Status == PlannerNodeStatus.InProgress ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextMuted;
+                }
+                if(facade!=null && WikiMultiplayerSync.Assignment(facade.Planner.CurrentBoard.Id,node.Id) is {} duty){
+                    statusTxt=(duty.Done?"✓ ":"● ")+Main.player[duty.Player].name+" · "+statusTxt;
+                    stCol=duty.Done?Color.Aquamarine:Color.Gold;
                 }
                 float statusRight=disclosure.IsEmpty?nr.Right:disclosure.Left+3;
                 VanillaWikiTheme.DrawBorderedText(spriteBatch, Truncate(statusTxt, statusRight - tx - 7, textScale * 0.84f), new Vector2(tx, nr.Y + nr.Height * 0.52f), stCol, textScale * 0.84f);

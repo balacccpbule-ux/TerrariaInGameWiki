@@ -16,6 +16,11 @@ Configs: {
 	WikiClientConfig: {
 		DisplayName: "Wiki-Einstellungen"
 
+		LightweightMode: {
+			Label: "Kompaktmodus"
+			Tooltip: "Wechsle zur kompakten Ansicht. Beide Layouts lassen sich im Wiki unter Einstellungen → Schaltflächen anpassen."
+		}
+
 		ShowTodoHud: {
 			Label: "Angeheftete Aufgaben anzeigen"
 			Tooltip: "Zeigt Aufgaben und Mengen beim Spielen in einer Ecke."

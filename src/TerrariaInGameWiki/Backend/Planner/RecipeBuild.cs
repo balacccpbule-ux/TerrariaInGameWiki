@@ -82,7 +82,7 @@ public sealed partial class PlannerService
             else
             {
                 int first=draft.Board.Nodes.Count;
-                var result=draft.ToggleNodeRecipeTree(anchor,build:job);
+                var result=draft.ToggleNodeRecipeTree(anchor,build:job,preferred:string.IsNullOrEmpty(key)?null:key);
                 if(!result.Expanded)throw new InvalidOperationException(result.Message);
                 added=draft.Board.Nodes.Skip(first).ToArray();
             }

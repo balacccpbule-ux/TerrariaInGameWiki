@@ -36,7 +36,7 @@ internal static partial class OfflineModGuide
     internal static string Name(WikiEntry e)
     {
         if(Find(e) is {} note)return note.Name;
-        if(e.Kind!=WikiEntryKind.Item || e.SourceMod is not (Calamity or Thorium) ||
+        if(e.Kind!=WikiEntryKind.Item || e.SourceMod is not (Calamity or Classic or Thorium) ||
             !e.Id.StartsWith("item:"+e.SourceMod+"/",StringComparison.Ordinal))return "";
         var sets=e.SourceMod==Thorium?ThoriumSets:CalamitySets;
         string title=e.Title;

@@ -16,6 +16,11 @@ Configs: {
 	WikiClientConfig: {
 		DisplayName: 百科设置
 
+		LightweightMode: {
+			Label: "轻便模式"
+			Tooltip: "切换精简布局。打开百科，在「配置 → 按钮」分别调整两套布局。"
+		}
+
 		ShowTodoHud: {
 			Label: 常驻显示边角待办
 			Tooltip: 待办默认整合在便携百科。开启后，游玩时屏幕边角也会显示置顶任务与持有量。

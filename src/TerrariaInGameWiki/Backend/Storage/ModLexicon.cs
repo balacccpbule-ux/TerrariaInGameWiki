@@ -32,11 +32,14 @@ internal sealed class ModLexicon
     };
     private volatile LexiconData data=new();
     internal readonly Dictionary<string,WikiEntry> Raw;
+    private readonly Dictionary<int,WikiEntry> placers=new();
     internal ModNameMode Mode=>data.Mode;
     internal string? Warning {get;private set;}
     internal ModLexicon(string directory,IEnumerable<WikiEntry> source)
     {
         Raw=source.ToDictionary(x=>x.Id,StringComparer.OrdinalIgnoreCase);
+        foreach(var entry in Raw.Values)
+            if(entry.RuntimeData?.Item is {} item && entry.RuntimeData.Tile==null)placers.TryAdd(item.ItemId,entry);
         file=Path.Combine(directory,"ModTerms.json");
         if(!File.Exists(file))return;
         try {
@@ -149,6 +152,16 @@ internal sealed class ModLexicon
     }
     internal WikiEntry Apply(WikiEntry e)
     {
+        // Map labels may be missing in this language. Use only a real placing item;
+        // multiple styles must not rename a whole tile family after the first variant.
+        if(e.SourceMod!="Terraria" && e.RuntimeData?.Tile is {PlacedBy:[var id]} tile &&
+            e.Title.EndsWith(" #"+tile.TileId,StringComparison.Ordinal) && placers.TryGetValue(id,out var place) &&
+            place.SourceMod==e.SourceMod)
+        {
+            var label=Apply(place).Title;
+            if(!string.IsNullOrWhiteSpace(label) && !LocalizedLabels.LooksLikeKey(label))
+                e=e with {Title=label,Aliases=[..e.Aliases,e.Title]};
+        }
         var p=Personal(e.Id);var s=Shared(e.Id);
         var m=Translations(e);
         var key=e.SourceMod=="Terraria" && e.PrimaryIcon is {VanillaId:int vanilla} icon &&

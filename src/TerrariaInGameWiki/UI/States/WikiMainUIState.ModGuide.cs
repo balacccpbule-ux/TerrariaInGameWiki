@@ -48,6 +48,7 @@ internal sealed partial class WikiMainUIState
     private void BlurTerms(){termName?.Blur();termAliases?.Blur();}
     private void LeaveGuide()
     {
+        CloseSheet();
         BlurTerms();termName=termAliases=null;
         guideMod=editorId=guideMessage=null;confirmation=null;incoming=null;removingPack=false;
     }
@@ -87,7 +88,10 @@ internal sealed partial class WikiMainUIState
     private void TickGuide()
     {
         if(facade==null||detailList==null)return;
-        RefreshCarriedStock();
+        if(facade.Insights.Poll()!=null && currentEntry!=null && guideMod==null && sheet==Sheet.None)
+            RefreshInsight();
+        if(sheet!=Sheet.None){TickSheet();return;}
+        RefreshDetailStock();
         if(facade.TranslatingMod){
             watchedModTranslation=true;
             var run=facade.FieldTranslator;
@@ -144,7 +148,7 @@ internal sealed partial class WikiMainUIState
     private WorkstationStorage? detailStock;
     private CollapsibleSectionCard? bagSection;
     private bool preserveBagFold;
-    private void RefreshCarriedStock()
+    private void RefreshDetailStock()
     {
         if(activeTab!=MainTab.Wiki || guideMod!=null || editorId!=null || confirmation!=null || incoming!=null ||
             currentEntry?.RuntimeData?.Item is not {} item || detailStock==null ||
@@ -155,8 +159,10 @@ internal sealed partial class WikiMainUIState
         int id=item.ItemId;
         var old=detailStock;
         detailStock=stock;
-        if(stock.Carried?.HasExtra(id)!=true && old.Carried?.HasExtra(id)!=true)return;
-        if(stock.Describe(id)==old.Describe(id) && stock.Carried?.Available(id)==old.Carried?.Available(id))return;
+        if(stock.MagicHearts==null && old.MagicHearts==null &&
+            stock.Carried?.HasExtra(id)!=true && old.Carried?.HasExtra(id)!=true)return;
+        if(stock.MagicHearts==old.MagicHearts && stock.MagicTerminal==old.MagicTerminal && stock.Scope==old.Scope &&
+            stock.Describe(id)==old.Describe(id) && stock.Carried?.Available(id)==old.Carried?.Available(id))return;
         float scroll=detailScrollbar.ViewPosition;
         preserveBagFold=bagSection?.Collapsed==true;
         try{RebuildDetailView(currentSectionCards.Select(card=>card.Collapsed).ToArray());}
@@ -168,8 +174,15 @@ internal sealed partial class WikiMainUIState
         bagSection=null;
         detailStock=null;
         if(facade==null || entry.RuntimeData?.Item is not {} item)return;
-        var stock=facade.GuideStock(false);
-        if(stock.Carried?.HasExtra(item.ItemId)==true || ModLoader.HasMod(CarriedStock.BigBag) || ModLoader.HasMod(CarriedStock.Satchel))
+        FieldShortcuts(entry);
+        if(WikiButtonsUI.Has(WikiButton.StockDetails))AddStockDetails(item);
+        if(item.UsedIn.Count!=0 && WikiButtonsUI.Has(WikiButton.UsesTree))AddProductTrees(entry,item);
+    }
+    private void AddStockDetails(ItemRuntimeInfo item)
+    {
+        var stock=facade!.GuideStock(false);
+        if(stock.MagicHearts!=null || ModLoader.HasMod("MagicStorage") || stock.Carried?.HasExtra(item.ItemId)==true ||
+            ModLoader.HasMod(CarriedStock.BigBag) || ModLoader.HasMod(CarriedStock.Satchel))
             detailStock=stock;
         string detail=stock.Describe(item.ItemId);
         if(stock.Carried is {} carried && carried.HasExtra(item.ItemId)){
@@ -187,7 +200,10 @@ internal sealed partial class WikiMainUIState
         else if(detail.Length>0)GuideText(detail,"#99E2D7");
         if(stock.MagicHearts!=null || stock.Table!=null || stock.Scope!=ChestCoverage.Complete)
             GuideText(stock.RangeLabel(ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations,Main.netMode==Terraria.ID.NetmodeID.MultiplayerClient),"#ADC7E9",.69f);
-        if(item.UsedIn.Count==0)return;
+    }
+    private void AddProductTrees(WikiEntry entry,ItemRuntimeInfo item)
+    {
+        if(facade==null)return;
         if(productRoot!=entry.Id){productRoot=entry.Id;productPage=0;}
         var outputs=ProductTree.Outputs(facade.Repository,item);
         int count=outputs.Length;
@@ -248,6 +264,14 @@ internal sealed partial class WikiMainUIState
             $"Known sources for {known}/{items} items. Scripted events may not be registered."),"#B4D4F6");
         if(GuidePrompts(mod)){ReflowDetailList();return;}
         if(mod=="Terraria"){ModeAndPacks(mod);ReflowDetailList();return;}
+        if(mod==OfflineModGuide.Classic){
+            GuideText(T("历史参考 · 灾厄 1.4.5.007（1.4.5.7），1.4 系列的最后一次修补。移植版数值以本局为准。",
+                "History · 1.4.5.007 (1.4.5.7), the last 1.4 patch. The port can differ."),"#9EDDEB");
+            Commands(1,(T("复制旧版更新记录链接","Copy historical patch notes link"),()=>GuardGuide(()=>{
+                Platform.Get<IClipboard>().Value="https://calamitymod.wiki.gg/wiki/1.4.5.007";
+                statusHint=T("已复制 1.4.5.007 更新记录链接。","Copied the 1.4.5.007 patch notes link.");
+            })));
+        }
         if(WikiL10n.IsChinese && terms.Mode!=ModNameMode.Original && OfflineModGuide.Start(mod) is {} intro){
             var pages=all.Where(e=>OfflineModGuide.Find(e) is {Text.Length:>0}).ToArray();
             if(pages.Length>0){
@@ -270,7 +294,8 @@ internal sealed partial class WikiMainUIState
             Group(T("有配方","Has recipe"),e=>e.RuntimeData?.Item?.CraftedFrom.Count>0),
             Group(T("待汉化","Needs Chinese translation"),e=>terms.Missing(terms.Raw[e.Id]).Length>0));
         GuideText(T("常用操作","Explore"),"#FFE396",.86f);
-        Commands(2,(T("浏览合成路线","Browse recipes"),()=>GuideFilter(mod,all.Where(e=>e.RuntimeData?.Item?.CraftedFrom.Count>0).ToArray(),T("点开词条即可生成规划图","Open a recipe to plan"))),
+        Commands(2,(T("浏览合成路线","Browse recipes"),()=>GuideFilter(mod,all.Where(e=>e.RuntimeData?.Item?.CraftedFrom.Count>0).ToArray(),
+            WikiButtonsUI.Has(WikiButton.BuildTree)?T("点开词条即可生成规划图","Open a recipe to plan"):T("浏览合成路线","Browse recipes"))),
             (T("查看掉落来源","Drops"),()=>GuideFilter(mod,all.Where(e=>e.RuntimeData?.Item?.DroppedBy.Count>0||e.RuntimeData?.Npc?.Drops.Count>0).ToArray(),T("掉落来源","Drops"))));
         var unknown=all.Where(e=>e.RuntimeData?.Item is {} it && !ModDossier.HasSource(it)).ToArray();
         if(unknown.Length>0)Commands(2,(T($"来源待查 {unknown.Length}",$"Unknown sources {unknown.Length}"),()=>GuideFilter(mod,unknown,T("未登记获取方式","Acquisition not registered"))),
@@ -381,12 +406,17 @@ internal sealed partial class WikiMainUIState
         if(facade==null||!facade.Terms.Raw.TryGetValue(e.Id,out var raw))return;
         if(e.SourceMod=="Terraria")return;
         if(GuidePrompts(e.SourceMod))return;
-        if(!WikiTranslateBarElement.Ready)
-            Commands(3,(T("模组首页","Mod home"),()=>ShowModHome(e.SourceMod)),(ModeLabel()+" ↻",NextMode),(T("修正译名","Edit terms"),()=>OpenTerms(e)));
-        else Commands(4,(T("模组首页","Mod home"),()=>ShowModHome(e.SourceMod)),
-            (facade.Terms.Missing(raw).Length>0?T("翻译说明","Translate"):ModeLabel()+" ↻",()=>{
-                if(facade.Terms.Missing(raw).Length>0)ConfirmTranslation([e]);else NextMode();
-            }),(T("修正译名","Edit terms"),()=>OpenTerms(e)),(T("问向导","Ask AI"),()=>Research(e.SourceMod,3,e)));
+        var actions=new List<(string,Action)>();
+        if(WikiButtonsUI.Has(WikiButton.ModHome))actions.Add((T("模组首页","Mod home"),()=>ShowModHome(e.SourceMod)));
+        if(WikiButtonsUI.Has(WikiButton.TermsMode)){
+            if(WikiTranslateBarElement.Ready && facade.Terms.Missing(raw).Length>0)
+                actions.Add((T("翻译说明","Translate"),()=>ConfirmTranslation([e])));
+            else actions.Add((ModeLabel()+" ↻",NextMode));
+        }
+        if(WikiButtonsUI.Has(WikiButton.EditTerms))actions.Add((T("修正译名","Edit terms"),()=>OpenTerms(e)));
+        if(WikiButtonsUI.Has(WikiButton.AskGuide) && WikiTranslateBarElement.Ready)
+            actions.Add((T("问向导","Ask AI"),()=>Research(e.SourceMod,3,e)));
+        if(actions.Count>0)Commands(actions.Count,actions.ToArray());
         if(facade.Terms.Mode!=ModNameMode.Original && e.Names is {} n && WikiL10n.IsChinese){
             var notes=new List<string>();
             if(n.Chinese.Length>0 && n.Original!=n.Chinese && n.Origin!="内置中文")notes.Add(n.Origin+"  ·  "+n.Original+"  /  "+n.Chinese);
@@ -394,11 +424,12 @@ internal sealed partial class WikiMainUIState
             else if(facade.Terms.Shared(e.Id)?.Text?.Count>0)notes.Add(WikiUi.T("说明含社区译文","Includes community translations"));
             if(notes.Count!=0)GuideText(string.Join("     ·     ",notes),"#9EDDEB",.75f);
         }
+        if(e.RuntimeData!=null && WikiButtonsUI.Has(WikiButton.Insight))AddInsight(e);
         if(WikiL10n.IsChinese && facade.Terms.Mode!=ModNameMode.Original && OfflineModGuide.Guide(raw) is {} guide)
             AddOfflineGuide("离线指引",guide.Text,guide.Links);
-        if(e.RuntimeData!=null&&e.Sections.Count==0){
+        if(e.RuntimeData!=null && e.Sections.Count==0 && WikiButtonsUI.Has(WikiButton.StockDetails)){
             string facts=ModDossier.Facts(e,facade.Repository,facade.PlanningMaterials());
-            detailList.Add(new CollapsibleSectionCard(T("本地档案  ·  游戏数据","Local dossier · Game data"),false,
+            detailList.Add(new CollapsibleSectionCard(T("本地档案  ·  游戏数据","Local dossier · Game data"),true,
                 [new InlineFlowElement([new TextInline(facts,HexColor:"#BBEADA")],NavigateTo,.75f)],ReflowDetailList));
         }
     }

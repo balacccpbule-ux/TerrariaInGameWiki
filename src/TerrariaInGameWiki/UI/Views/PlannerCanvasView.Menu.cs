@@ -89,6 +89,18 @@ internal sealed partial class PlannerCanvasView
         string state=done?L("已完成","Done"):owned?L("已备齐","Owned"):
             node.Status==PlannerNodeStatus.InProgress?L("进行中","Active"):L("未开始","Pending");
         BeginMenu(pos,node.Title,state,node.Icon,anchor:node);
+        if(WikiButtonsUI.Has(WikiButton.TeamTasks) && WikiMultiplayerSync.CanOfferShare && Main.LocalPlayer.team>0){
+            string id=planner.CurrentBoard.Id;
+            var duty=WikiMultiplayerSync.Assignment(id,node.Id);
+            void Request(TeamAction action)=>WikiMultiplayerSync.RequestJob(id,node.Id,action);
+            if(duty==null)Add(Glyph.Todo,L("认领任务","Take task"),()=>Request(TeamAction.Take),L("同队","Team"));
+            else if(duty.Value.Player==Main.myPlayer){
+                bool finished=duty.Value.Done;
+                Add(Glyph.Done,finished?L("重新开工","Resume task"):L("报告完成","Report done"),
+                    ()=>Request(finished?TeamAction.Reopen:TeamAction.Finish),L("同队","Team"));
+                Add(Glyph.Undo,L("放弃认领","Release task"),()=>Request(TeamAction.Release));
+            }
+        }
         bool expanded=TreeExpanded(node.Id);
         if(folds.HasInputs(node.Id) || planner is PlannerService ps && ps.HasRecipe(node))
             Add(expanded?Glyph.Fold:Glyph.Expand,expanded?L("收起材料","Fold materials"):L("展开材料","Expand materials"),

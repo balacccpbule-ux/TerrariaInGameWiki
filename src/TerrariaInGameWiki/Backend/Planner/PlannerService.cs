@@ -590,7 +590,7 @@ public sealed partial class PlannerService : IPlannerService
         return node.LinkTarget is {} link?repo.ResolveLink(link):null;
     }
 
-    internal (bool Expanded,int ChangedCount,string Message) ToggleNodeRecipeTree(string nodeId,int maxDepth=int.MaxValue,int maxNodes=int.MaxValue,RecipeBuild? build=null)
+    internal (bool Expanded,int ChangedCount,string Message) ToggleNodeRecipeTree(string nodeId,int maxDepth=int.MaxValue,int maxNodes=int.MaxValue,RecipeBuild? build=null,string? preferred=null)
     {
         var board=Board;
         var root=board.Nodes.Find(n=>n.Id==nodeId);
@@ -610,7 +610,7 @@ public sealed partial class PlannerService : IPlannerService
         if(entry?.RuntimeData?.Item is not {CraftedFrom.Count:>0} itemInfo)
             return (false,0,WikiL10n.T($"「{root.Title}」没有可展开的合成配方。",$"\"{root.Title}\" has no crafting recipe to expand."));
 
-        var selected=root.SelectedRecipe==null?RecipeRoute.Default(itemInfo):RecipeRoute.Find(itemInfo,root.SelectedRecipe);
+        var selected=(root.SelectedRecipe??preferred) is {} routeKey?RecipeRoute.Find(itemInfo,routeKey):RecipeRoute.Default(itemInfo);
         if(selected==null)return (false,0,WikiL10n.T("所选配方已失效，请重新选择。","Selected recipe unavailable. Select a new recipe."));
         if(maxDepth<1 || maxNodes<1)return (false,0,WikiL10n.T("已达到展开上限。","Expansion limit reached."));
         var bill=BuildBill(repo,entry,selected,Math.Max(1,root.Count),build);

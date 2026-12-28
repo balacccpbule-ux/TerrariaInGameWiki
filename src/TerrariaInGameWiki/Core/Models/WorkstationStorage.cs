@@ -68,19 +68,24 @@ internal sealed partial record WorkstationStorage(string Coverage,IReadOnlyList<
     {
         var inRange=eligible??InStationRange(stations);
         var breakdown=new Dictionary<string,Dictionary<int,int>>();
+        var locations=new Dictionary<int,List<StockPlace>>();
         int count=0;var items=new Dictionary<int,ChestMaterial>();var seen=new HashSet<(int,int)>();
         foreach(var chest in chests)
         {
             if(!inRange(chest.Bounds) || !seen.Add((chest.Bounds.X,chest.Bounds.Y)))continue;
             count++;
-            if(chest.Source is not {Length:>0} source){AddItems(items,chest.Items);continue;}
             var contents=chest.Items.ToArray();
             AddItems(items,contents);
+            foreach(var group in contents.Where(x=>x.Id>0 && x.Count>0).GroupBy(x=>x.Id)){
+                if(!locations.TryGetValue(group.Key,out var list))locations[group.Key]=list=[];
+                list.Add(new(chest.Bounds,chest.Source,(int)Math.Min(int.MaxValue,group.Sum(x=>(long)x.Count))));
+            }
+            if(chest.Source is not {Length:>0} source)continue;
             if(!breakdown.TryGetValue(source,out var totals))breakdown[source]=totals=[];
             foreach(var m in contents)
                 if(m.Id>0 && m.Count>0)totals[m.Id]=(int)Math.Min(int.MaxValue,(long)totals.GetValueOrDefault(m.Id)+m.Count);
         }
-        return new(coverage,stations,count,items){ModStock=breakdown};
+        return new(coverage,stations,count,items){ModStock=breakdown,Locations=locations};
     }
 }
 

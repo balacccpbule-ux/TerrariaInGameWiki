@@ -16,6 +16,11 @@ Configs: {
 	WikiClientConfig: {
 		DisplayName: "Preferenze wiki"
 
+		LightweightMode: {
+			Label: "Modalità leggera"
+			Tooltip: "Usa una vista più semplice. Personalizza le due viste nella wiki in Impostazioni → Pulsanti."
+		}
+
 		ShowTodoHud: {
 			Label: "Mostra attività fissate"
 			Tooltip: "Mostra attività e quantità in un angolo durante la partita."

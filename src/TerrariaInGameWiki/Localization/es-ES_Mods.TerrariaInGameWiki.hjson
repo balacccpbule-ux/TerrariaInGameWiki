@@ -16,6 +16,11 @@ Configs: {
 	WikiClientConfig: {
 		DisplayName: "Ajustes de la wiki"
 
+		LightweightMode: {
+			Label: "Modo ligero"
+			Tooltip: "Activa la vista simplificada. Personaliza ambas vistas en la wiki desde Ajustes → Botones."
+		}
+
 		ShowTodoHud: {
 			Label: "Mostrar tareas fijadas"
 			Tooltip: "Muestra tareas y cantidades en una esquina al jugar."

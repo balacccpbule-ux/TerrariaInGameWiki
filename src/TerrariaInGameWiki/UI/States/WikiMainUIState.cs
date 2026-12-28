@@ -133,6 +133,7 @@ internal sealed partial class WikiMainUIState : UIState
 
     public bool TryCancelTransientMode()
     {
+        if(activeTab==MainTab.Wiki && sheet!=Sheet.None){OpenSheet(Sheet.None);return true;}
         if(activeTab==MainTab.Wiki && (editorId!=null || confirmation!=null || incoming!=null || removingPack)){
             if(editorId!=null)LeaveGuide();
             confirmation=null;incoming=null;removingPack=false;RebuildDetailView();return true;
@@ -462,9 +463,55 @@ internal sealed partial class WikiMainUIState : UIState
             btn.Tag=captured;
             btn.NavIcon=new WikiIconRef(WikiIconKind.Item,item);
             tabButtons.Add(btn);
-            windowRoot.Append(btn);
+            if(ShowTab(tab,WikiButtonsUI.Visible,AdventureChat.Settings.AiEnabled))windowRoot.Append(btn);
         }
         UpdateTabHighlights();
+    }
+
+    internal void OpenButtonSettings()
+    {
+        SwitchTab(MainTab.Settings);
+        configPage.OpenButtons();
+    }
+
+    private WikiButton? previousButtons;
+    private bool previousAi,previousReady;
+    private AiPlannerSettings? checkedSettings;
+    private static bool ShowTab(MainTab tab,WikiButton visible,bool ai)=>tab switch{
+        MainTab.Progression=>(visible&WikiButton.Progression)!=0,
+        MainTab.Todo=>(visible&WikiButton.Todo)!=0,
+        MainTab.Planner=>(visible&WikiButton.Planner)!=0,
+        MainTab.Ai=>ai && (visible&WikiButton.Ai)!=0,
+        MainTab.QuickAi=>ai && (visible&WikiButton.QuickAi)!=0,
+        _=>true
+    };
+
+    private void SyncButtons()
+    {
+        var visible=WikiButtonsUI.Visible;
+        var settings=AdventureChat.Settings;
+        if(previousButtons==visible && ReferenceEquals(checkedSettings,settings))return;
+        checkedSettings=settings;
+        bool ai=settings.AiEnabled;
+        bool ready=ai && WikiTranslateBarElement.Ready;
+        if(previousButtons==visible && previousAi==ai && previousReady==ready)return;
+        bool refresh=previousButtons.HasValue;
+        previousButtons=visible;previousAi=ai;previousReady=ready;
+        if(!ai && (ShowsChat || ShowsQuickAi))SwitchTab(MainTab.Wiki);
+        foreach(var button in tabButtons){
+            bool show=ShowTab((MainTab)button.Tag!,visible,ai);
+            if(show && button.Parent==null)windowRoot.Append(button);
+            else if(!show && button.Parent!=null)button.Remove();
+        }
+        LayoutTabs();
+        foreach(var button in tabButtons)if(button.Parent!=null)button.Recalculate();
+        if(!refresh || facade==null || editorId!=null)return;
+        if(!ShowSheet(sheet))CloseSheet();
+        if(!WikiButtonsUI.Has(WikiButton.Insight))confirmingInsight=null;
+        if(sheet==Sheet.Notes && termName!=null)draftText=termName.Text;
+        float position=detailScrollbar.ViewPosition;
+        RebuildDetailView(currentSectionCards.Select(c=>c.Collapsed).ToArray());
+        detailScrollbar.ViewPosition=position;
     }
 
     public void SwitchTab(MainTab tab)
@@ -497,6 +544,8 @@ internal sealed partial class WikiMainUIState : UIState
         if(tab==MainTab.Planner)statusHint=WikiUi.T("悬停高亮路线，点击标签定位，按 F 高亮下一步。","Hover to trace a path, click a label to zoom in, or press F to highlight next steps.");
         if(tab==MainTab.Settings)statusHint=WikiUi.T("本地检索、规划板和待办无需 AI。","Search, planning and tasks work without AI.");
         if(tab==MainTab.Wiki && currentEntry==null && guideMod==null)statusHint=StartHint();
+        if(tab==MainTab.Wiki && currentEntry!=null && guideMod==null && sheet==Sheet.None)
+            statusHint=EntryHint(currentEntry);
         UpdateTabHighlights();
 
         wikiContainer.Remove();
@@ -837,8 +886,15 @@ internal sealed partial class WikiMainUIState : UIState
         statusHint = StartHint();
     }
 
-    private static string StartHint()=>WikiUi.T("先查一件物品，点击「生成规划图」看合成树，或用「+追踪配方」追踪材料。",
-        "Pick an item. Build tree maps its ingredients. + Recipe tracks them in your task list.");
+    private static string StartHint()
+    {
+        if(!WikiButtonsUI.Has(WikiButton.BuildTree))
+            return WikiUi.T("按名称搜索，查配方、掉落和用途。","Search recipes, drops and uses by name.");
+        if(!WikiButtonsUI.Has(WikiButton.TrackRecipe))
+            return WikiUi.T("搜「火把」，点「生成规划图」展开合成树。","Search for Torch and click Build tree to see its ingredients.");
+        return WikiUi.T("先查一件物品，点击「生成规划图」看合成树，或用「+追踪配方」追踪材料。",
+            "Pick an item. Build tree maps its ingredients. + Recipe tracks them in your task list.");
+    }
 
     public void NavigateTo(WikiLinkTarget target) => NavigateInternal(target, fromLink: true);
 
@@ -880,6 +936,9 @@ internal sealed partial class WikiMainUIState : UIState
         statusHint = $"未找到目标词条：{target.Title ?? WikiUi.T("未知词条","Unknown entry")}";
     }
 
+    private string EntryHint(WikiEntry entry)=>WikiUi.Format("当前：{0}  ·  {1}（{2}）  ·  库容 {3}","{0}  ·  {1} ({2})  ·  {3} entries",
+        entry.Title,entry.Source.Origin==WikiOrigin.Offline?WikiUi.T("离线","Offline"):VanillaWikiTheme.GetOriginLabel(entry.Source.Origin),entry.SourceMod,totalEntryCount);
+
     public void ShowEntry(WikiEntry entry)
     {
         LeaveGuide();
@@ -891,7 +950,7 @@ internal sealed partial class WikiMainUIState : UIState
         preferOriginalTranslation = false;
         if(!WikiUISystem.ApplyingAgentPage)trailSidebar?.RecordVisit(entry, fromLink);
         onlineFetchState = entry.Sections.Count > 0 ? OnlineFetchState.Loaded : OnlineFetchState.Idle;
-        statusHint = WikiUi.Format("当前：{0}  ·  {1}（{2}）  ·  库容 {3}","{0}  ·  {1} ({2})  ·  {3} entries",entry.Title,entry.Source.Origin==WikiOrigin.Offline?WikiUi.T("离线","Offline"):VanillaWikiTheme.GetOriginLabel(entry.Source.Origin),entry.SourceMod,totalEntryCount);
+        statusHint = EntryHint(entry);
         UpdateNavButtons();
         RebuildDetailView();
         UpdateSearchSelectionHighlight();
@@ -1235,18 +1294,25 @@ internal sealed partial class WikiMainUIState : UIState
         currentSectionCards.Clear();
         detailScrollbar.ViewPosition = 0f;
 
-        WorldProgressSnapshot snap = facade.Progression.CaptureCurrentProgress();
-        StageRecommendation currentStageRec = facade.Progression.GetStageRecommendation(snap.CurrentStage, snap);
-
         detailList.Add(new WelcomeBannerCard(totalEntryCount, offlineEntryCount));
-        detailList.Add(new WelcomeShortcutsGrid(
-            currentStageHeading: ProgressionAdvisorView.StageName(currentStageRec.Stage),
-            pinnedTodoCount: facade.Todos.GetPinnedTasks().Count(t => !t.IsCompleted),
-            plannerNodeCount: facade.Planner.CurrentBoard.Nodes.Count,
-            onOpenStage: () => SwitchTab(MainTab.Progression),
-            onOpenClassSetups: () => NavigateTo(new WikiLinkTarget(EntryId: "wiki:指南:职业设置", Title: "指南:职业设置")),
-            onOpenPlanner: () => SwitchTab(MainTab.Planner),
-            onOpenTodo: () => SwitchTab(MainTab.Todo)));
+        if(WikiButtonsUI.Has(WikiButton.FieldGuide) && Book.Goal is {} pin && facade.Repository.GetById(pin) is {} goal)
+            Commands(1,(WikiUi.T("追踪目标   ›   ","Goal   ›   ")+goal.Title,()=>NavigateTo(new(EntryId:pin))));
+        if(WikiButtonsUI.Has(WikiButton.Progression|WikiButton.Planner|WikiButton.Todo))
+        {
+            string stage="";
+            if(WikiButtonsUI.Has(WikiButton.Progression)){
+                var snap=facade.Progression.CaptureCurrentProgress();
+                stage=ProgressionAdvisorView.StageName(facade.Progression.GetStageRecommendation(snap.CurrentStage,snap).Stage);
+            }
+            detailList.Add(new WelcomeShortcutsGrid(
+                currentStageHeading: stage,
+                pinnedTodoCount: facade.Todos.GetPinnedTasks().Count(t => !t.IsCompleted),
+                plannerNodeCount: facade.Planner.CurrentBoard.Nodes.Count,
+                onOpenStage: () => SwitchTab(MainTab.Progression),
+                onOpenClassSetups: () => NavigateTo(new WikiLinkTarget(EntryId: "wiki:指南:职业设置", Title: "指南:职业设置")),
+                onOpenPlanner: () => SwitchTab(MainTab.Planner),
+                onOpenTodo: () => SwitchTab(MainTab.Todo)));
+        }
 
         void TryTorch()
         {
@@ -1297,6 +1363,7 @@ internal sealed partial class WikiMainUIState : UIState
 
         detailList.Add(new CollapsibleSectionCard(WikiUi.T("快捷键与搜索", "Shortcuts & search"), false,
             [new WelcomeHints()], ReflowDetailList));
+        RecentButtons();
 
         lastDetailContentWidth = -1f;
         ReflowDetailList();
@@ -1311,6 +1378,7 @@ internal sealed partial class WikiMainUIState : UIState
         currentSectionCards.Clear();
         detailScrollbar.ViewPosition = 0f;
         if(guideMod is {} id){DrawModHome(id);return;}
+        if(sheet!=Sheet.None && currentEntry is {RuntimeData.Item:{} inspect} focus){DrawSheet(focus,inspect);ReflowDetailList();return;}
         if(editorId!=null && currentEntry is {} editing){BlurTerms();DrawTerms(editing);return;}
 
         if (currentEntry is null)
@@ -1329,6 +1397,14 @@ internal sealed partial class WikiMainUIState : UIState
             ?LocalArticle.Preview(capturedEntry,facade.Repository,facade.PlanningMaterials(),facade.TileDisplayName):null;
         bool brief=local!=null && !ReferenceEquals(expandedArticle,capturedEntry);
         if(brief)displayEntry=local!;
+        if(facade!=null && capturedEntry.SourceMod!="Terraria" && capturedEntry.RuntimeData!=null &&
+            displayEntry.Sections.Count==0 && string.IsNullOrWhiteSpace(displayEntry.Summary))
+        {
+            string label=capturedEntry.SourceMod==OfflineModGuide.Classic?
+                WikiUi.T("经典灾厄 1.4.5.7 · 本局数据","Calamity Classic 1.4.5.7 · In-game data"):
+                WikiUi.T("本局数据","In-game data");
+            displayEntry=displayEntry with {Summary=label+"\n"+ModArticle.Describe(capturedEntry,facade.Repository,facade.TileDisplayName)};
+        }
 
         var headerCard = new EntryHeaderCard(
             displayEntry,
@@ -1445,7 +1521,11 @@ internal sealed partial class WikiMainUIState : UIState
         }
 
         if (entry.RuntimeData?.Item is ItemRuntimeInfo item)
-            facade.Todos.AddItemTask(item.ItemId, 1, expandRecipeIngredients: expandRecipe, pinToHud: true);
+        {
+            if(expandRecipe && item.CraftedFrom.Count>1 && facade.Field.Best(item,facade) is {} chosen)
+                facade.TrackRecipe(chosen);
+            else facade.Todos.AddItemTask(item.ItemId, 1, expandRecipeIngredients: expandRecipe, pinToHud: true);
+        }
         else if (entry.RuntimeData?.Npc is NpcRuntimeInfo npc)
             facade.Todos.AddBossTask(npc.NpcId, pinToHud: true);
         else
@@ -1462,7 +1542,7 @@ internal sealed partial class WikiMainUIState : UIState
         if (facade is null || entry.RuntimeData?.Item is not ItemRuntimeInfo item)
             return;
 
-        if(RecipeRoute.Default(item) is {} route)
+        if(facade.Field.Best(item,facade) is {} route)
         {
             Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ChooseRecipe(route,false);
             return;
@@ -1618,9 +1698,9 @@ internal sealed partial class WikiMainUIState : UIState
 
     public override void Update(GameTime gameTime)
     {
+        SyncButtons();
         TickGuide();
         var aiTab=tabButtons[^2];
-        var quickTab=tabButtons[^1];
         long wait=FullAiWait;
         if(wait!=lastAiWait)
         {
@@ -1632,20 +1712,6 @@ internal sealed partial class WikiMainUIState : UIState
             LayoutTabs();
             foreach(var tab in tabButtons)tab.Recalculate();
         }
-        if(AdventureChat.Settings.AiEnabled && aiTab.Parent==null)
-        {
-            windowRoot.Append(aiTab);windowRoot.Append(quickTab);
-            LayoutTabs();
-            foreach(var tab in tabButtons)tab.Recalculate();
-        }
-        else if(!AdventureChat.Settings.AiEnabled && aiTab.Parent!=null)
-        {
-            aiTab.Remove();quickTab.Remove();
-            LayoutTabs();
-            foreach(var tab in tabButtons)tab.Recalculate();
-            if(ShowsChat || ShowsQuickAi)SwitchTab(MainTab.Wiki);
-        }
-
         ProcessPendingOnlineCompletions();
         base.Update(gameTime);
 
@@ -1893,16 +1959,18 @@ internal sealed partial class WikiMainUIState : UIState
     {
         private readonly WikiEntry entry;
         private readonly InlineFlowElement? summaryFlow;
-        private readonly VanillaIconButton todoBtn;
+        private readonly VanillaIconButton? todoBtn;
         private readonly VanillaIconButton? recipeTodoBtn;
         private readonly VanillaIconButton? planTreeBtn;
         private readonly bool hasIcon;
 
         public void SetPins(bool pinned,bool tracked)
         {
-            todoBtn.HighlightGold=pinned;
-            todoBtn.Label=pinned?WikiUi.T("已添加","Added"):WikiUi.T("+待办","+ Task");
-            todoBtn.Tooltip=pinned?WikiUi.T("已在待办中","Already in Todo"):WikiUi.T("将当前词条加入待办","Add this entry to the task list");
+            if(todoBtn!=null){
+                todoBtn.HighlightGold=pinned;
+                todoBtn.Label=pinned?WikiUi.T("已添加","Added"):WikiUi.T("+待办","+ Task");
+                todoBtn.Tooltip=pinned?WikiUi.T("已在待办中","Already in Todo"):WikiUi.T("将当前词条加入待办","Add this entry to the task list");
+            }
             if(recipeTodoBtn==null)return;
             recipeTodoBtn.HighlightGold=tracked;
             recipeTodoBtn.Label=tracked?WikiUi.T("已追踪","Tracked"):WikiUi.T("+追踪配方","+ Recipe");
@@ -1916,19 +1984,23 @@ internal sealed partial class WikiMainUIState : UIState
                 ?WikiUi.T("离线","Offline"):VanillaWikiTheme.GetOriginLabel(entry.Source.Origin);
             hasIcon = entry.PrimaryIcon is not null && entry.PrimaryIcon.Kind != WikiIconKind.None;
 
-            todoBtn = new VanillaIconButton(WikiUi.T("+待办","+ Task"), WikiUi.T("将当前词条加入待办","Add this entry to the task list"), onAddTodo);
-            todoBtn.Width.Set(58f, 0f);
-            todoBtn.Height.Set(24f, 0f);
-            Append(todoBtn);
+            if(WikiButtonsUI.Has(WikiButton.AddTask)){
+                todoBtn = new VanillaIconButton(WikiUi.T("+待办","+ Task"), WikiUi.T("将当前词条加入待办","Add this entry to the task list"), onAddTodo);
+                todoBtn.Width.Set(58f, 0f);
+                todoBtn.Height.Set(24f, 0f);
+                Append(todoBtn);
+            }
 
             bool hasRecipe = entry.RuntimeData?.Item is ItemRuntimeInfo item && item.CraftedFrom.Count > 0;
-            if (hasRecipe)
+            if (hasRecipe && WikiButtonsUI.Has(WikiButton.TrackRecipe))
             {
                 recipeTodoBtn = new VanillaIconButton(WikiUi.T("+追踪配方","+ Recipe"), WikiUi.T("将该物品及所需原料一键拆分为待办子任务","Track this item and its ingredients"), onTrackRecipe);
                 recipeTodoBtn.Width.Set(78f, 0f);
                 recipeTodoBtn.Height.Set(24f, 0f);
                 Append(recipeTodoBtn);
-
+            }
+            if(hasRecipe && WikiButtonsUI.Has(WikiButton.BuildTree))
+            {
                 planTreeBtn = new VanillaIconButton(WikiUi.T("生成规划图","Build tree"), WikiUi.T("在规划板自动展开多级合成树并连线","Generate a recipe tree on your board"), onGenerateTree);
                 planTreeBtn.HighlightGold = true;
                 planTreeBtn.Width.Set(94f, 0f);
@@ -1987,8 +2059,9 @@ internal sealed partial class WikiMainUIState : UIState
             if (line.Length>0) lines.Add(line);
             metaLines=lines.ToArray();
             float actionsY=22+titles.Length*27+metaLines.Length*19+(badgeInline?0:28);
-            float rowWidth=todoBtn.Width.Pixels+(recipeTodoBtn==null ? 0 : recipeTodoBtn.Width.Pixels+7)
+            float rowWidth=(todoBtn==null?0:todoBtn.Width.Pixels+7)+(recipeTodoBtn==null ? 0 : recipeTodoBtn.Width.Pixels+7)
                 +(planTreeBtn==null ? 0 : planTreeBtn.Width.Pixels+7);
+            rowWidth=Math.Max(0,rowWidth-7);
             // Keep the actions together below the icon in a narrow split view.
             float x=left, y=actionsY;
             if(x+rowWidth>availableWidth-12)
@@ -2002,10 +2075,10 @@ internal sealed partial class WikiMainUIState : UIState
                 btn.Left.Set(x,0);btn.Top.Set(y,0);btn.Height.Set(27,0);
                 x+=btn.Width.Pixels+7;
             }
-            Place(todoBtn);
+            if(todoBtn!=null)Place(todoBtn);
             if(recipeTodoBtn!=null)Place(recipeTodoBtn);
             if(planTreeBtn!=null)Place(planTreeBtn);
-            float baseH=y+40;
+            float baseH=rowWidth>0?y+40:Math.Max(actionsY+9,hasIcon?84:0);
             if(summaryFlow!=null)
             {
                 float sumH=summaryFlow.Reflow(availableWidth-32);

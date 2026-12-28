@@ -50,6 +50,7 @@ public sealed partial class WikiUISystem : ModSystem
         On_UIElement.GetElementAt+=GuardExternalHitTest;
         On_LegacyGameInterfaceLayer.DrawSelf+=GuardInventoryLayer;
         UiLanguageSession.Start();
+        WikiButtonsUI.Load();
         BuildViews();
         WikiSystem.Ready += HandleFacadeReady;
         if (WikiFacade.Instance is { } existing)
@@ -153,6 +154,7 @@ public sealed partial class WikiUISystem : ModSystem
 
     public override void OnWorldUnload()
     {
+        ResetField();
         UiLanguageSession.Cancel();
         WikiTextField.Active?.Blur();
         CloseAiPlanner();
@@ -753,6 +755,8 @@ public sealed partial class WikiUISystem : ModSystem
                 ()=>{WikiTextField.Active?.ClaimTextInput();return true;},InterfaceScaleType.UI));
         }
         int mouseText=layers.FindIndex(l=>l.Name=="Vanilla: Mouse Text");
+        if(stopTracking>Environment.TickCount64 || (boundFacade?.Field.Book.Value.Goal!=null && WikiButtonsUI.Has(WikiButton.FieldGuide)))
+            layers.Insert(mouseText<0?layers.Count:mouseText,new LegacyGameInterfaceLayer("TerrariaInGameWiki: Field guide",DrawFieldHud,InterfaceScaleType.UI));
         if(ShouldShowTodoHud())layers.Insert(mouseText<0?layers.Count:mouseText,Layer("Todo HUD",todoHudInterface));
         int cursor=layers.FindIndex(l=>l.Name=="Vanilla: Cursor");
         if(cursor<0)cursor=layers.Count;

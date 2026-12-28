@@ -26,7 +26,8 @@ public sealed class WikiFacade
     internal AgentEnvironment Agent=>aiPlanner.Agent;
     private string? worldKey;
     private readonly IReadOnlyDictionary<int,string> tileNames;
-    public string TileDisplayName(int id)=>tileNames.GetValueOrDefault(id)??$"{WikiL10n.T("物块","Tile")} #{id}";
+    public string TileDisplayName(int id)=>Repository.ResolveLink(new(TileId:id))?.Title??
+        tileNames.GetValueOrDefault(id)??$"{WikiL10n.T("物块","Tile")} #{id}";
     public IAiPlannerService AiPlanner => aiPlanner;
     private Task<Dictionary<string,MachineTerms>>? pendingTranslations;
     internal bool TranslatingMod=>pendingTranslations!=null;
@@ -63,10 +64,11 @@ public sealed class WikiFacade
         TermRevision++;
     }
     public WikiTranslationService Translator { get; }
+    internal EntryInsight Insights {get;}
     internal AiPlannerService ChatService=>aiPlanner;
     internal (string Name,string[] Titles) ChatBoard()=>planner.ChatSummary();
     internal string[] ChatTodos()=>todos.ChatSummary();
-    internal void CloseAiPlanner(){FieldTranslator.Stop();Translator.Dispose();aiPlanner.Dispose();}
+    internal void CloseAiPlanner(){Insights.Cancel();FieldTranslator.Stop();Translator.Dispose();aiPlanner.Dispose();}
     public ITodoService Todos => todos;
     internal bool HasEntryPin(WikiEntry entry,bool ingredients)=>todos.HasEntryPin(entry,ingredients);
     public IPlannerService Planner => planner;
@@ -85,7 +87,9 @@ public sealed class WikiFacade
     public event Action<WikiEntry>? OnEntryNavigated;
 
     private readonly TerrariaWorkshopStorage workshop;
+    internal readonly FieldWorkshop Field;
     private WorkstationStorage? cachedWorkshop;
+    private UniversalModStorageScanner.MagicWatch? magicWatch;
     private (string? World,int Player,int X,int Y,bool All,int OpenChest,bool Quotes) workshopKey;
     private long scannedAt;
     private CancellationTokenSource scanLifetime=new();
@@ -96,8 +100,9 @@ public sealed class WikiFacade
     internal IReadOnlyDictionary<int,int> PlanningMaterials()
     {
         if(Main.gameMenu || Main.dedServ || Main.LocalPlayer is not {active:true} player)return todos.PersonalMaterials();
-        bool all=ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations;
-        var key=(worldKey,player.whoAmI,(int)(player.Center.X/16),(int)(player.Center.Y/16),all,player.chest,ModContent.GetInstance<WikiClientConfig>().ShowConversionQuotes);
+        bool multi=Main.netMode==Terraria.ID.NetmodeID.MultiplayerClient;
+        bool all=!multi && ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations;
+        var key=(worldKey,player.whoAmI,X:(int)(player.Center.X/16),Y:(int)(player.Center.Y/16),all,player.chest,ModContent.GetInstance<WikiClientConfig>().ShowConversionQuotes);
         long now=Environment.TickCount64;
         bool backgroundScan=all && Main.netMode==Terraria.ID.NetmodeID.SinglePlayer;
         // Never present a late result from a now-disabled scan as the current view.
@@ -115,7 +120,8 @@ public sealed class WikiFacade
             _=finished.Exception;pendingWorldScan=null;
         }
         bool contextChanged=workshopKey.World!=worldKey || workshopKey.Player!=player.whoAmI || workshopKey.All!=all || workshopKey.OpenChest!=player.chest ||
-            workshopKey.Quotes!=key.ShowConversionQuotes;
+            workshopKey.Quotes!=key.ShowConversionQuotes || (magicWatch!=null && (!multi || !magicWatch.Current(player) ||
+                Math.Abs(workshopKey.X-key.X)>=30 || Math.Abs(workshopKey.Y-key.Y)>=30));
         if(cachedWorkshop==null || contextChanged || now-scannedAt>=(backgroundScan?5000:1000) || (!all && now-scannedAt>=250 && workshopKey!=key))
         {
             if(backgroundScan)
@@ -135,7 +141,12 @@ public sealed class WikiFacade
                     return combinedMaterials;
                 }
             }
-            else{cachedWorkshop=workshop.Capture(all);workshopKey=key;scannedAt=now;combinedMaterials=null;}
+            else
+            {
+                magicWatch=multi && ModLoader.HasMod("MagicStorage")?new(UniversalModStorageScanner.CurrentMagicView(player)):null;
+                cachedWorkshop=workshop.Capture(all,magicWatch);
+                workshopKey=key;scannedAt=now;combinedMaterials=null;
+            }
         }
         var personal=cachedWorkshop.PersonalAtCapture??todos.PersonalMaterials();
         if(combinedMaterials==null || !ReferenceEquals(lastPersonal,personal))
@@ -174,6 +185,7 @@ public sealed class WikiFacade
         var runtime=new RuntimeDataProvider(recipes,msg=>mod.Logger.Warn(msg));
         Repository=new WikiRepository(docs,runtime.Collect());
         var directory=Path.Combine(Main.SavePath,"TerrariaInGameWiki");
+        Field=new(directory,msg=>mod.Logger.Warn(msg));
         Terms=new ModLexicon(directory,Repository.GetAllSummaries());
         ((WikiRepository)Repository).RefreshTerms(Terms.Raw.Values.Select(Terms.Apply));
         Relations=new EntityRelationService(Repository);
@@ -211,14 +223,17 @@ public sealed class WikiFacade
         aiPlanner.Agent.OnlineLookup=(query,token)=>online.FetchAsync(new(Title:query),token);
         aiPlanner.Agent.GetWorkshopAsync=token=>workshop.CaptureAsync(ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations,Agent.Dispatcher,token);
         FieldTranslator=new(Terms,aiPlanner);
+        Insights=new(directory);
         Translator=new WikiTranslationService(directory,aiPlanner,msg=>mod.Logger.Warn(msg));
     }
     internal void SelectWorld(string? key)
     {
         scanLifetime.Cancel();scanLifetime.Dispose();scanLifetime=new();pendingWorldScan=null;
-        cachedWorkshop=null;combinedMaterials=null;lastPersonal=null;
+        cachedWorkshop=null;combinedMaterials=null;lastPersonal=null;magicWatch=null;
+        Field.Load(key);
         todos.LoadWorld(key);
         planner.LoadWorld(key);
+        Insights.Cancel();
         aiPlanner.WorldChanged();
         worldKey=key;
         todos.NotifyWorldChanged();

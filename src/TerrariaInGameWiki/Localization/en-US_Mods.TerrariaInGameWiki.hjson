@@ -16,6 +16,11 @@ Configs: {
 	WikiClientConfig: {
 		DisplayName: Wiki preferences
 
+		LightweightMode: {
+			Label: "Lite mode"
+			Tooltip: "Switch to a simpler layout. Customize each layout in the wiki under Config → Buttons."
+		}
+
 		ShowTodoHud: {
 			Label: Keep pinned tasks on screen
 			Tooltip: View tasks in the Portable Encyclopedia. Enable this to also show pinned tasks and item counts in the corner during play.

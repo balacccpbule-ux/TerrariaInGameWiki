@@ -38,13 +38,14 @@ public sealed partial class WikiUISystem
             var page=FieldNoteArt.Layout();
             if(Main.mouseLeft && page.Settings.Contains(mouse))
                 OpenHotkeyConfig();
-            else if(Main.mouseLeft && page.Open.Contains(mouse))
+            else if(Main.mouseLeft && (page.Open.Contains(mouse) || page.Buttons.Contains(mouse)))
             {
                 readingNote=false;
                 CloseAiPlanner();
                 CloseQuickSearch();
                 if(!isOpen)OpenWiki(false);
-                mainState?.SwitchTab(WikiMainUIState.MainTab.Wiki);
+                if(page.Buttons.Contains(mouse))mainState?.OpenButtonSettings();
+                else mainState?.SwitchTab(WikiMainUIState.MainTab.Wiki);
                 wikiInterface?.ResetLasts();
             }
             else if(Main.mouseRight || page.Close.Contains(mouse) || !page.Sheet.Contains(mouse))
@@ -115,9 +116,10 @@ internal static class FieldNoteArt
             return new(X+L(x),Y+L(y),L(x+w)-L(x),L(y+h)-L(y));
         }
         internal Rectangle Sheet=>Rect(0,0,642,484);
-        internal Rectangle Open=>Rect(46,402,176,46);
-        internal Rectangle Settings=>Rect(233,402,176,46);
-        internal Rectangle Close=>Rect(420,402,176,46);
+        internal Rectangle Open=>Rect(46,402,130,46);
+        internal Rectangle Buttons=>Rect(186,402,130,46);
+        internal Rectangle Settings=>Rect(326,402,130,46);
+        internal Rectangle Close=>Rect(466,402,130,46);
     }
 
     internal static Page Layout()
@@ -196,8 +198,11 @@ internal static class FieldNoteArt
             T("边探索边搜索，随时查看置顶待办。","Search and check pinned tasks as you go."));
         Box(46,300,207,2,warm);Box(389,300,207,2,warm);
         Word(T("试一试","Try it"),258,304,126,0.92f,Umber,true);
-        Word(T("搜「火把」，点「+追踪配方」，看看还缺多少木材和凝胶。","Search for Torch. Click + Recipe to track missing wood and gel."),46,335,551,0.9f,Ink);
-        Word(T("点「生成规划图」，就能在规划板上展开合成树。","Click Build tree to explore the recipe in the planner."),46,367,551,0.9f,Ink);
+        Word(WikiButtonsUI.Has(WikiButton.BuildTree)
+            ? T("搜「火把」，点「生成规划图」展开合成树。","Search for Torch and click Build tree to see its ingredients.")
+            : T("搜「火把」，看看配方需要多少木材和凝胶。","Look up Torch to see how much wood and gel it takes."),46,332,551,0.9f,Ink);
+        Word(T("配置 → 按钮，可一键切换轻便模式，或只留常用按钮。",
+            "Config → Buttons. Try Lite mode or keep just your favorites."),46,367,551,0.9f,Sea);
         void Button(Rectangle rect,string text,bool primary)
         {
             bool hover=rect.Contains(mouse);
@@ -209,6 +214,7 @@ internal static class FieldNoteArt
             sb.DrawString(font,text,pos,primary?Color.White:Ink,0,Vector2.Zero,scale,SpriteEffects.None,0);
         }
         Button(page.Open,T("打开百科","Open wiki"),true);
+        Button(page.Buttons,T("按钮设置","Buttons"),true);
         Button(page.Settings,T("快捷键配置","Key bindings"),true);
         Button(page.Close,T("收好纸条","Close"),false);
     }

@@ -16,6 +16,11 @@ Configs: {
 	WikiClientConfig: {
 		DisplayName: "Options du wiki"
 
+		LightweightMode: {
+			Label: "Mode allégé"
+			Tooltip: "Utilise une vue simplifiée. Personnalisez chaque vue dans le wiki sous Réglages → Boutons."
+		}
+
 		ShowTodoHud: {
 			Label: "Afficher les tâches épinglées"
 			Tooltip: "Affiche les tâches et quantités dans un coin du jeu."
