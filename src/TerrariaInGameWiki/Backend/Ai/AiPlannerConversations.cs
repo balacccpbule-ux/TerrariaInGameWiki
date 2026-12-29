@@ -130,7 +130,7 @@ public sealed partial class AiPlannerService
             token.ThrowIfCancellationRequested();
             var visibility=Guard(settings,context);
             options=options?.ForMode(mode).Resolve(userText);
-            var memory=AgentWorkspace.IsBackpackLookup(userText)?new Memory(turn.Session.MemorySummary,turn.Session.CompactedMessageCount):
+            var memory=CommunitySearchRequested(userText)||AgentWorkspace.IsBackpackLookup(userText)?new Memory(turn.Session.MemorySummary,turn.Session.CompactedMessageCount):
                 await Compress(settings,turn,false,progress).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             var saved=turn.Session.Messages;
@@ -180,6 +180,8 @@ public sealed partial class AiPlannerService
                 saved.Where(m=>m.Role=="user").TakeLast(12).Select(m=>m.Content))};
             if(reply.Recipe==null && reply.Verdict==null && CurrentSummons(content,visibility.Context(context)) is {Length:>0} summoned)
                 answer=answer with {AssistantText=string.Join("\n",summoned.Select(s=>s.Current))+"\n"+answer.AssistantText};
+            if(reply.Work is {Citations.Count:>0} sources)
+                answer=answer with {AssistantText=answer.AssistantText+WikiUi.T("\n资料来源 · ","\nSources · ")+string.Join(" / ",sources.Citations.Take(3)),Proposal=null,QuickReplies=[]};
             if(reply.Recipe!=null || reply.Verdict!=null)answer=answer with {VerifiedRecipe=reply.Recipe,Proposal=null,QuickReplies=[]};
             token.ThrowIfCancellationRequested();
             var (before,after)=reply.Work?.Changes()??(new Dictionary<string,JsonElement>(),new Dictionary<string,JsonElement>());
@@ -188,7 +190,7 @@ public sealed partial class AiPlannerService
             answer=answer with {Agent=receipt,Proposal=undo!=null?null:answer.Proposal};
             var now=DateTimeOffset.UtcNow;
             bool committed=await PersistTurn(turn,memory,[new AiStoredMessage("user",content,now){QuestionOptions=options},
-                new AiStoredMessage("assistant",answer.AssistantText,now){QuickReplies=answer.QuickReplies,Proposal=answer.Proposal,Agent=receipt,VerifiedRecipe=answer.VerifiedRecipe}],
+                new AiStoredMessage("assistant",answer.AssistantText,now){CommunityReference=reply.Work?.Citations.Count>0,QuickReplies=answer.QuickReplies,Proposal=answer.Proposal,Agent=receipt,VerifiedRecipe=answer.VerifiedRecipe}],
                 regenerate,reply.Adopted,reply.Work,before,after).ConfigureAwait(false);
             return committed?answer:Error("请求已取消或会话已切换。");
         }

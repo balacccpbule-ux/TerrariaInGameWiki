@@ -430,6 +430,14 @@ internal sealed partial class WikiMainUIState : UIState
         chatPage.OfflineGuide=quickAiPage.OfflineGuide=()=>SwitchTab(MainTab.Progression);
         quickAiPage.Top.Set(HeaderHeight+2,0);
         configPage=new WikiSettingsView();
+        configPage.VisitEntry=id=>{SwitchTab(MainTab.Wiki);NavigateTo(new(EntryId:id));};
+        configPage.PlanEntry=id=>{
+            if(WikiButtonsUI.Has(WikiButton.BuildTree)&&facade?.Repository.GetById(id) is {} entry)GenerateCurrentEntryPlanTree(entry);
+        };
+        configPage.Question=prompt=>{
+            if(FullAiWait>0){statusHint=WikiUi.T("完整 AI 暂不可用，请稍后再试。","Full AI is on cooldown. Try later.");return;}
+            AskOutfit(prompt);
+        };
         chatPage.Top.Set(HeaderHeight+2,0);configPage.Top.Set(HeaderHeight+2,0);
         plannerView.OnSizeTierChanged += _ => SaveWindowLayout();
         plannerView.OnOpenAiPlannerRequested += () => OnOpenAiPlannerRequested?.Invoke();

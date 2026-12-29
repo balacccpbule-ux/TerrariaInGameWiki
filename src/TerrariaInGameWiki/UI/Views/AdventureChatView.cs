@@ -442,7 +442,7 @@ internal sealed partial class AdventureChatView : UIElement
             string? question=!player && index>0 && history[index-1].Role=="user"?history[index-1].Content:null;
             int rowIndex=index;
             string fullText=AdventureChat.Facade!.ChatService.ReadableReply(message);
-            string? preview=player?null:AiShortAnswer.Preview(fullText,question);
+            string? preview=player||message.CommunityReference?null:AiShortAnswer.Preview(fullText,question);
             bool expandedAnswer=openAnswers.Contains(index);
             var binding=message.VerifiedRecipe;
             void Redraw(){panels.Remove(rowIndex);keepReading=true;revision=-1;}

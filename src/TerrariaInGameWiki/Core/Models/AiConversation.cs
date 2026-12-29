@@ -13,6 +13,8 @@ public sealed record AiStoredMessage(string Role,string Content,DateTimeOffset T
     public AiPlanProposal? Proposal { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AiVerifiedRecipe? VerifiedRecipe {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CommunityReference {get;init;}
     public AiAgentReceipt? Agent {get;init;}
     public AiApplyPlanResult? ApplyResult { get; init; }
 }

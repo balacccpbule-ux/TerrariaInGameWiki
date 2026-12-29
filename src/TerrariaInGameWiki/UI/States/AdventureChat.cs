@@ -151,7 +151,7 @@ internal static class AdventureChat
         test.Dispose();
         Notice="";
     }
-    internal static void Test(AiPlannerSettings settings)
+    internal static void Test(AiPlannerSettings settings,Action<bool>? finished=null)
     {
         if(Facade is null)return;
         CancelTest();
@@ -161,12 +161,12 @@ internal static class AdventureChat
         _=Run();
         async Task Run()
         {
-            string text;
-            try{var r=await ai.TestConnectionAsync(settings,probe.Token).ConfigureAwait(false);text=r.Message+" ("+r.ElapsedMilliseconds+" ms)";}
+            string text;bool ok=false;
+            try{var r=await ai.TestConnectionAsync(settings,probe.Token).ConfigureAwait(false);ok=r.Success;text=r.Message+" ("+r.ElapsedMilliseconds+" ms)";}
             catch(Exception){text=WikiUi.T("连接测试失败。","Connection failed.");}
             pending.Enqueue(()=>{
                 if(connectionTest!=probe)return;
-                connectionTest=null;probe.Dispose();Notify(text);
+                connectionTest=null;probe.Dispose();Notify(text);finished?.Invoke(ok);
             });
         }
     }

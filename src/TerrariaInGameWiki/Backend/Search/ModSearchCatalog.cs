@@ -57,6 +57,7 @@ internal sealed class ModSearchCatalog
             switch (id)
             {
                 case "Terraria": labels.AddRange(["原版", "泰拉瑞亚", "Vanilla"]); break;
+                case "CalamityOverhaul": labels.AddRange(["灾厄大修","大修"]); break;
                 case "CalamityMod": labels.AddRange(["灾厄", "灾厄Mod"]); break;
                 case "CalRD":
                     labels.AddRange(["旧灾厄","老灾厄","旧版灾厄","灾厄经典版","经典灾厄","灾厄1457","1457","1.4.5.7","1.4.5.007","Calamity Classic"]);

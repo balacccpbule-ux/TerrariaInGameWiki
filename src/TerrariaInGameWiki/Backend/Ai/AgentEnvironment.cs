@@ -43,6 +43,7 @@ internal sealed class AgentEnvironment
     internal readonly IEntityRelationService Relations;
     internal readonly AgentJournal Journal;
     private readonly Action<string>? warn;
+    internal CommunityLibrary? Library {get;set;}
     internal readonly AgentDispatcher Dispatcher;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string,string> recipeTerms=new(StringComparer.Ordinal);
     internal string RecipeSearchTerm(string text)=>recipeTerms.GetOrAdd(text,static s=>Pinyin.Key(s));

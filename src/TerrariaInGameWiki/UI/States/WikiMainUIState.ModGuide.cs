@@ -139,7 +139,11 @@ internal sealed partial class WikiMainUIState
         RebuildDetailView();
     });
     private void ReadPack(string mod)=>GuardGuide(()=>{
-        incoming=facade!.Terms.Preview(Platform.Get<IClipboard>().Value??"",mod);
+        var raw=Platform.Get<IClipboard>().Value??"";
+        var kind=ImportHints.Detect(raw);
+        if(kind is PasteKind.Connection or PasteKind.Library or PasteKind.Guide or PasteKind.Plain)throw new InvalidDataException(ImportHints.Tip(kind));
+        incoming=facade!.Terms.Preview(raw,mod);
+        guideMessage=null;
         RebuildDetailView();
     });
     private string? productRoot;
@@ -175,6 +179,8 @@ internal sealed partial class WikiMainUIState
         detailStock=null;
         if(facade==null || entry.RuntimeData?.Item is not {} item)return;
         FieldShortcuts(entry);
+        if(WikiButtonsUI.Has(WikiButton.Notes)&&facade!.Library.Has(entry.Id))
+            Commands(1,(T("查看社区资料","Community sources"),()=>{SwitchTab(MainTab.Settings);configPage.OpenLibrary(entry.Id);}));
         if(WikiButtonsUI.Has(WikiButton.StockDetails))AddStockDetails(item);
         if(item.UsedIn.Count!=0 && WikiButtonsUI.Has(WikiButton.UsesTree))AddProductTrees(entry,item);
     }

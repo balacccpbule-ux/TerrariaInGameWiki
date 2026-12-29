@@ -5,6 +5,16 @@ This **tModLoader 1.4.4** mod combines an in-game wiki, a crafting planner, a ta
 
 这是一个 **tModLoader 1.4.4** 模组，集成游戏内百科、合成规划板、待办任务和可选 AI 向导。按 **K** 打开百科，核心界面内置九种语言。
 
+## 1.2.2 试玩版 / Community Library preview
+
+[下载试玩版 / Download preview](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/download/v1.2.2-preview.1/TerrariaInGameWiki.tmod) · [导入说明](docs/1.2.2-社区资料库.md) · [示例资料包](docs/社区资料包示例.json)
+
+按 K 打开百科，进入 **配置 → 资料库**。可以离线导入社区 JSON 或《魂系合成星图》单文件 HTML。完整 AI 检索需要对资料包单独授权。请自行提供有权使用的文件。
+
+Press K and open **Config → Library**. Import a JSON pack or the supported single-file Soul Atlas HTML locally. Full AI needs separate permission for each pack. Bring your own files.
+
+## 稳定版 / Stable release
+
 - [Download the latest .tmod / 下载最新版模组](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/latest/download/TerrariaInGameWiki.tmod) · [Release notes / 更新说明](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/latest)
 - [Steam Workshop / 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3855070249)
 - [Discord Community / 交流社区](https://discord.gg/j28vwXtYUY)

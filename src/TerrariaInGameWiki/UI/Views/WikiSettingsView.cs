@@ -11,7 +11,7 @@ namespace TerrariaInGameWiki.UI;
 
 internal sealed partial class WikiSettingsView:UIElement
 {
-    private enum Section { General, Connection, Persona, Limits, Translation, Buttons }
+    private enum Section { General, Connection, Persona, Limits, Translation, Library, Buttons }
     private Section section;
     private readonly List<AdventureButton> tabs=[];
     // UIList's default sort can reorder rows whose CompareTo returns zero.
@@ -45,7 +45,7 @@ internal sealed partial class WikiSettingsView:UIElement
     {
         Commit();
         foreach(var f in fields.Values)f.Blur();
-        locked=true;dirty.Clear();editingPersona=null;rebuild=true;
+        locked=true;dirty.Clear();editingPersona=null;rebuild=true;staged=null;chooseProvider=false;
     }
     internal void Open(){choosingLanguage=confirmTranslation=false;section=Section.General;scroll.ViewPosition=0;locked=true;rebuild=true;notice="";}
     internal void OpenConnection() => Select(Section.Connection);
@@ -61,7 +61,7 @@ internal sealed partial class WikiSettingsView:UIElement
 
     private void Save(AiPlannerSettings s,bool clear=false)
     {
-        AdventureChat.Save(s,clear);notice=L("已更新","Saved");
+        tested=null;AdventureChat.Save(s,clear);notice=L("已更新","Saved");
     }
     private void Field(string key,string label,string value,bool secret=false)
     {
@@ -211,33 +211,56 @@ internal sealed partial class WikiSettingsView:UIElement
             AdventureChat.ReloadSettings();dirty.ExceptWith(new[]{"name","description","prompt"});notice=L("角色已更新","Persona updated");
         }
     }
+    private AiPlannerSettings? staged,tested;
+    private bool chooseProvider;
     private void Preset(string name)
     {
-        if(locked)return;
         Commit();
+        if(dirty.Count>0){notice=L("请先完成编辑。","Finish editing first.");return;}
         var p=AiPlannerPresets.GetPreset(name);
-        if(p.IsLocal && Settings.EndpointUrl==p.EndpointUrl && Settings.ProviderPreset==p.ProviderPreset)return;
-        Save(Settings.WithEndpoint(p.ProviderPreset,p.EndpointUrl,preset:true) with {Model=p.Model,ApiKey=""});
-        dirty.Clear();rebuild=true;
+        if(Settings.EndpointUrl==p.EndpointUrl && Settings.ProviderPreset==p.ProviderPreset){
+            chooseProvider=false;locked=false;rebuild=true;return;
+        }
+        staged=Settings.WithEndpoint(p.ProviderPreset,p.EndpointUrl,preset:true) with {Model=p.Model,ApiKey="",AiEnabled=false};
+        notice="";rebuild=true;scroll.ViewPosition=0;
     }
     private void ImportFromClipboard()
     {
         try
         {
-            string clip=Platform.Get<IClipboard>().Value ?? "";
+            if(dirty.Count>0){notice=L("请先完成编辑。","Finish editing first.");return;}
+            string clip=Platform.Get<IClipboard>().Value??"";
+            var kind=ImportHints.Detect(clip);
+            if(clip.Length>64000||kind is PasteKind.Guide or PasteKind.Library or PasteKind.Terms){
+                notice=ImportHints.Tip(kind);return;
+            }
             if(AiProviderImporter.TryImport(clip,Settings,out var updated,out string summary))
             {
-                Save(updated,clear:false);
-                dirty.Clear();
-                notice=summary;
-                rebuild=true;
+                var destination=new Uri(updated.EndpointUrl);
+                if(destination.Query!=""||CommunityReader.Secret.IsMatch(updated.Model+" "+updated.ProviderPreset+" "+updated.EndpointUrl)
+                    ||updated.Model.Length>160||updated.Model.Any(char.IsControl)
+                    ||(updated.ApiKey.Length>0&&(updated.Model.Contains(updated.ApiKey)||updated.EndpointUrl.Contains(updated.ApiKey)))){
+                    notice=L("请将密钥单独填入 Key 栏，核对模型和端点。","Use the key field. Check the model and endpoint.");return;
+                }
+                staged=updated with {AiEnabled=false};
+                chooseProvider=false;notice="";rebuild=true;scroll.ViewPosition=0;
             }
-            else notice=summary;
+            else notice=kind==PasteKind.Plain?ImportHints.Tip(kind):summary;
         }
-        catch(Exception)
-        {
-            notice=L("无法读取系统剪贴板。","Unable to read clipboard.");
-        }
+        catch(Exception){notice=L("请检查连接配置的格式。","Check your provider settings.");}
+    }
+    private void PreviewConnection(AiPlannerSettings next){
+        var preset=AiPlannerPresets.Find(next.ProviderPreset);
+        Accent(L("确认连接配置","Review connection"));
+        Text(L("目标服务    ","Destination    ")+(preset?.DisplayName??"Custom")+"    "+new Uri(next.EndpointUrl).GetLeftPart(UriPartial.Authority));
+        Text(L("模型    ","Model    ")+next.Model+"     /     "+(next.ApiKey.Length==0?L("未提供密钥","No key supplied"):next.ApiKey==Settings.ApiKey?L("保留密钥","Keep key"):L("更新密钥","Replace key")));
+        Text(L($"超时 {next.TimeoutSeconds} 秒    历史 {next.ContextWindowMessages} 条    输出上限 {next.MaxOutputTokens}",
+            $"Timeout {next.TimeoutSeconds}s    History {next.ContextWindowMessages}    Max tokens {next.MaxOutputTokens}"));
+        Accent(L("请确认密钥所属的服务地址。通用 sk- 密钥沿用当前地址。确认后 AI 暂停，测试连接后可启用。","Check the host. Generic sk- keys use your current endpoint. Saving pauses AI until you enable it."),"#FFCA95");
+        Buttons((L("确认保存","Confirm settings"),()=>{
+            Save(next);staged=null;locked=false;chooseProvider=false;rebuild=true;
+            notice=L("已保存。核对模型和密钥后测试连接。","Saved. Check model and key, then test.");}),
+            (L("取消","Cancel"),()=>{staged=null;rebuild=true;notice=L("已取消，原配置未变。","Cancelled. Settings unchanged.");}));
     }
     private void ExportToClipboard()
     {
@@ -266,6 +289,7 @@ internal sealed partial class WikiSettingsView:UIElement
                 Section.Connection=>L("AI 连接","AI connection"),
                 Section.Persona=>L("向导角色","Personas"),
                 Section.Limits=>L("使用限制","Usage limits"),
+                Section.Library=>L("资料库","Library"),
                 Section.Buttons=>L("按钮","Buttons"),
                 _=>L("词条翻译","Translation")
             };
@@ -280,6 +304,7 @@ internal sealed partial class WikiSettingsView:UIElement
             case Section.Persona: Personas(Settings);break;
             case Section.Limits: Limits();break;
             case Section.Translation: Translation(Settings);break;
+            case Section.Library: LibraryPage();break;
             case Section.Buttons: ButtonSettings();break;
         }
         Recalculate();list.Recalculate();scroll.ViewPosition=position;
@@ -396,6 +421,9 @@ internal sealed partial class WikiSettingsView:UIElement
         var config=ModContent.GetInstance<WikiClientConfig>();
         string wiki=WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),quick=WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)),
             inspect=WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor));
+        Text(L("Afires 游戏内百科 · 工坊 3855070249    按键打开浏览器时，请核对模组名称与绑定键。","Afires In-Game Wiki · Workshop 3855070249    Browser opened? Check your installed mod and bindings."));
+        if(!WikiButtonsUI.Has(WikiButton.Notes))Buttons((L("仅开启攻略分享","Enable Guides"),()=>ChangeButton(WikiButton.Notes)));
+        if(!WikiButtonsUI.Has(WikiButton.FieldGuide))Buttons((L("仅开启随身手册","Enable Field guide"),()=>ChangeButton(WikiButton.FieldGuide)));
         Option(L("百科快捷键","Key bindings"),"["+wiki+"] "+L("打开百科","Open wiki")+"     ["+quick+"] "+L("便携速查","Quick search")+"     ["+inspect+"] "+L("光标查词","Inspect"),null,()=>ModContent.GetInstance<WikiUISystem>().OpenHotkeyConfig(),L("修改键位","Edit keys"));
         if(ModLoader.HasMod(ConversionTableBridge.ModName))
             Option(L("转化桌兑换估算","Conversion estimates"),L("实物计入库存。可兑换数量单列，不自动花费能量。","Stored items count as stock. Estimates never spend energy."),config.ShowConversionQuotes,()=>{
@@ -437,21 +465,25 @@ internal sealed partial class WikiSettingsView:UIElement
 
     private void Connection(AiPlannerSettings s)
     {
+        if(staged is {} preview){PreviewConnection(preview);return;}
+        Accent(L("选择服务商   →   填模型和密钥   →   测试连接   →   启用 AI","Choose provider   →   Model and key   →   Test   →   Enable"));
+        Buttons((L("选择服务商","Choose provider")+" · "+(AiPlannerPresets.Find(s.ProviderPreset)?.DisplayName??"Custom"),
+            ()=>{Commit();if(dirty.Count==0){chooseProvider=!chooseProvider;rebuild=true;}}),
+            ("OpenAI",()=>Preset("OpenAI")),("Claude",()=>Preset("Claude")),
+            ("LM Studio",()=>Preset("LM Studio")));
+        if(chooseProvider)Buttons(AiPlannerPresets.All.Select(p=>((string.Equals(s.ProviderPreset,p.Id,StringComparison.OrdinalIgnoreCase)?"✓ ":"")+p.DisplayName,(Action)(()=>Preset(p.Id)))).ToArray());
+        if(tested==s)Buttons((L("启用并提问","Enable and ask"),()=>{Save(s with {AiEnabled=true});Question?.Invoke(L("接下来做什么？","What should I do next?"));}));
         Option(L("AI 助手","AI guide"),L("保存配置后启用。联网提问使用你自己的服务。","Enable after setup. Online requests use your own provider."),
             s.AiEnabled,()=>Save(Settings with {AiEnabled=!s.AiEnabled}));
         Buttons(EditButton(),
-            (L("测试连接","Test connection"),()=>{Commit();if(dirty.Count>0){notice=L("请先完成当前编辑。","Finish editing first.");return;}AdventureChat.Test(Settings);notice="";}),
-            (L("从剪贴板导入","Import clipboard"),ImportFromClipboard),
+            (L("测试连接","Test connection"),()=>{Commit();if(dirty.Count>0){notice=L("请先完成当前编辑。","Finish editing first.");return;}var probe=Settings;tested=null;AdventureChat.Test(probe,ok=>{if(section==Section.Connection&&dirty.Count==0&&probe==Settings){tested=ok?probe:null;rebuild=true;}});notice="";}),
+            (L("导入连接配置","Import connection"),ImportFromClipboard),
             (L("导出模板","Export template"),ExportToClipboard));
         if(s.IsLocal)
             Text(L("请先启动本地 API 服务，填写已加载模型的标识符。完整 AI 需要为工具和对话预留上下文。",
                 "Start the local API server and enter the loaded model ID. Leave context space for tools and chat."));
         else Text(L($"当前服务商为 {s.ProviderPreset}。可导入 JSON、.env、端点或密钥，导出模板不含密钥。",
             $"Using {s.ProviderPreset}. Import JSON, .env, a URL or a key. Exported templates omit keys."));
-        if(!locked)
-        {
-            Buttons(AiPlannerPresets.All.Select(p=>((string.Equals(s.ProviderPreset,p.Id,StringComparison.OrdinalIgnoreCase)?"✓ ":"")+p.DisplayName,(Action)(()=>Preset(p.Id)))).ToArray());
-        }
         Field("endpoint",L("API 端点","API Endpoint"),s.EndpointUrl);
         Field("model",L("模型","Model"),s.Model);
         Field("key","API Key",s.ApiKey,true);
@@ -531,6 +563,7 @@ internal sealed partial class WikiSettingsView:UIElement
     }
     public override void Update(GameTime time)
     {
+        TickLibrary();
         if(section==Section.General && (shownRevision!=UiLanguageSession.Revision || shownCount!=UiLanguageSession.Count || shownBusy!=UiLanguageSession.Busy))
         {
             shownRevision=UiLanguageSession.Revision;shownCount=UiLanguageSession.Count;shownBusy=UiLanguageSession.Busy;

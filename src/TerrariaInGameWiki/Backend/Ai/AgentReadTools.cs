@@ -155,6 +155,7 @@ internal sealed partial class AgentWorkspace
                 }
                 var ordered=matched.OrderByDescending(x=>x.Score).ThenBy(x=>x.Entry.Title.Length).Select(x=>Recipe(x.Recipe));
                 return a.Page(ordered);}
+            case "search_knowledge":return LibraryQuery(a);
             case "get_entry_details":return Detail(a);
             case "search_wiki":{
                 var query=a.Text("query")??"";if(guard.Mentions(query))return new {hidden=AgentSpoilers.Hidden};

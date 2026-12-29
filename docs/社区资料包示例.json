@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "sample-torches",
+  "name": "探洞笔记",
+  "version": "1.0",
+  "items": [
+    {
+      "id": "Terraria/Torch",
+      "title": "火把",
+      "alias": "Torch",
+      "text": "下矿前留一点凝胶，路上可以补火把。木材可用的种类以本局为准。",
+      "recipes": [
+        {
+          "source": "探洞笔记 1.0",
+          "output": 3,
+          "materials": [
+            { "id": "Terraria/Wood", "count": 1 },
+            { "id": "Terraria/Gel", "count": 1 }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,7 @@ public sealed record AiPlannerSettings
     public bool FullDeepThinking {get;init;}=true;
     public bool FullWebSearch {get;init;}=true;
     public bool AdviceOnly {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore] internal bool CommunityQuery {get;init;}
     public string ActivePersonaId { get; init; } = "nameless";
     public IReadOnlyList<AiPersonaPreset> CustomPersonas { get; init; } = [];
     internal const int DefaultOutput=6144,DefaultHistory=48,CloudTimeout=45,LocalTimeout=180;

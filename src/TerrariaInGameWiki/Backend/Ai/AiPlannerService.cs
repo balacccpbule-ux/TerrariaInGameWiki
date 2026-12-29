@@ -217,6 +217,8 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
                     return new(marker<0?content:content![..marker],Calls:calls,Continuation:continuation);
                 }
                 if(marker>=0)return new(Error:AiToolText.Invalid,MalformedToolText:true);
+                if(string.IsNullOrWhiteSpace(content)&&choices[0].TryGetProperty("finish_reason",out var end)&&end.ValueKind==JsonValueKind.String&&end.GetString()=="length")
+                    return new(Error:WikiL10n.T("模型用完输出额度，未返回正文。请增大最大输出或在模型端减少推理。","No answer before the output limit. Increase Max tokens or reduce model reasoning."));
                 return !string.IsNullOrWhiteSpace(content)?new(Content:content):new(Error:WikiL10n.T("端点未返回有效的聊天回复。","No usable reply. Check the model and try again."));
             }
         }

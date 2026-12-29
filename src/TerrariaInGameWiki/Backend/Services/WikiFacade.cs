@@ -16,6 +16,7 @@ public sealed class WikiFacade
     internal WikiHistoryManager Pages { get; }
     public IContextResolver Context { get; }
     public IEntityRelationService Relations { get; }
+    internal CommunityLibrary Library {get;}
     public DiskWikiCache Cache { get; }
     private readonly MediaWikiOnlineProvider online;
     public IOnlineWikiProvider Online => online;
@@ -185,6 +186,16 @@ public sealed class WikiFacade
         var runtime=new RuntimeDataProvider(recipes,msg=>mod.Logger.Warn(msg));
         Repository=new WikiRepository(docs,runtime.Collect());
         var directory=Path.Combine(Main.SavePath,"TerrariaInGameWiki");
+        var activeItems=new CommunityRuntime();
+        activeItems.Mods["Terraria"]=Main.versionNumber;
+        foreach(var loaded in ModLoader.Mods)activeItems.Mods[loaded.Name]=loaded.Version.ToString();
+        foreach(var entry in Repository.GetAllSummaries()){
+            if(entry.RuntimeData?.Item is not {} it)continue;
+            string? key=ItemLoader.GetItem(it.ItemId)?.FullName ??
+                (Terraria.ID.ItemID.Search.TryGetName(it.ItemId,out var vanilla)?"Terraria/"+vanilla:null);
+            if(key!=null)activeItems.Add(key,entry);
+        }
+        Library=new(directory,activeItems);
         Field=new(directory,msg=>mod.Logger.Warn(msg));
         Terms=new ModLexicon(directory,Repository.GetAllSummaries());
         ((WikiRepository)Repository).RefreshTerms(Terms.Raw.Values.Select(Terms.Apply));
@@ -220,6 +231,7 @@ public sealed class WikiFacade
         }
         workshop=new TerrariaWorkshopStorage(recipes.StationIds);
         aiPlanner=new(directory,Repository,SearchEngine,planner,todos,()=>TerrariaAiContext.Capture(worldKey,this),()=>worldKey,CheckGameThread,agent:new AgentEnvironment(directory,Repository,SearchEngine,planner,todos,history,TileDisplayName,true,msg=>mod.Logger.Warn(msg)){GetBackpack=TerrariaInventory.Backpack,GetWorkstationStorage=()=>workshop.Capture(ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations)});
+        aiPlanner.Agent.Library=Library;
         aiPlanner.Agent.OnlineLookup=(query,token)=>online.FetchAsync(new(Title:query),token);
         aiPlanner.Agent.GetWorkshopAsync=token=>workshop.CaptureAsync(ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations,Agent.Dispatcher,token);
         FieldTranslator=new(Terms,aiPlanner);

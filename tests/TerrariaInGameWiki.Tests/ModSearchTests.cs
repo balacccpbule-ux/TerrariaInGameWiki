@@ -25,6 +25,16 @@ public class ModSearchTests
             Entry("Second","sky","彩虹")
         ],new Pinyin(new StringReader("海\thai\n星\txing\n深\tshen\n工\tgong\n坊\tfang\n天\ttian\n顶\tding\n剑\tjian\n")),enabled??(()=>true),Names);
 
+    [Fact]
+    public void OverhaulAliasRequiresTheAddonAndDoesNotShadowCalamity(){
+        Assert.Empty(Build().BrowseForPlayer("@灾厄大修",WikiBrowseCategory.All).Hits);
+        var engine=new WikiSearchEngine([Entry("CalamityMod","a","苍穹破晓"),Entry("CalamityOverhaul","b","苍穹破晓")],
+            new Pinyin(new StringReader("")),()=>true,Names);
+        Assert.Equal("b",Assert.Single(engine.BrowseForPlayer("@灾厄大修 苍穹破晓",WikiBrowseCategory.All).Hits).EntryId);
+        Assert.Equal("b",Assert.Single(engine.BrowseForPlayer("@大修",WikiBrowseCategory.All).Hits).EntryId);
+        Assert.Equal("a",Assert.Single(engine.BrowseForPlayer("@灾厄",WikiBrowseCategory.All).Hits).EntryId);
+    }
+
     [Theory]
     [InlineData(" @CalamityMod ")]
     [InlineData("＠灾厄")]
