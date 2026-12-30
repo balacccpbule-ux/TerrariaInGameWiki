@@ -45,12 +45,13 @@ internal sealed class PlannerFirstLevel
                 var recipe=RecipeRoute.Find(data,node.SelectedRecipe);
                 if(recipe!=null && node.Note==RecipeRoute.Describe(repo,recipe))subrecipes.Add(id);
             }
-        // Compact a single recipe around its target. On a mixed board keep
+        // Compact the recipes around the first target. On a mixed board keep
         // task cards, freehand drawings and their spatial relationships intact.
-        if(goals.Count!=1 || visible.Nodes.Count!=direct.Count+1 ||
+        if(visible.Nodes.Count!=direct.Count+goals.Count ||
             visible.Strokes.Count!=0 || visible.Texts.Any(t=>t.BoundNodeId==null))return visible;
         var goal=nodes[goals.First()];
-        var coords=PlannerLayout.Forest(visible.Nodes,visible.Edges,true,tier);
+        var coords=goals.Count>1 && visible.Edges.Count==direct.Count
+            ? PackRows(visible,goals,tier) : PlannerLayout.Forest(visible.Nodes,visible.Edges,true,tier);
         var origin=coords[visible.Nodes.FindIndex(n=>n.Id==goal.Id)];
         Compact=true;
         return visible with {Nodes=visible.Nodes.Select((n,i)=>{
@@ -58,5 +59,29 @@ internal sealed class PlannerFirstLevel
                 p=(goal.X+(float)(coords[i].X-origin.X),goal.Y+(float)(coords[i].Y-origin.Y));
             return n with {X=p.X,Y=p.Y};
         }).ToList()};
+    }
+
+    // Independent rows prevent the full tree's original footprint (potentially
+    // thousands of hidden descendants) from shrinking the other goals.
+    private static (double X,double Y)[] PackRows(PlannerBoard board,HashSet<string> goals,int tier)
+    {
+        var indices=board.Nodes.Select((n,i)=>(n.Id,i)).ToDictionary(p=>p.Id,p=>p.i);
+        var inputs=board.Edges.ToLookup(e=>e.ToNodeId,e=>e.FromNodeId);
+        var result=new (double X,double Y)[board.Nodes.Count];
+        var (w,h,sx,sy)=PlannerLayout.Metrics(tier);
+        float scale=board.Nodes.Max(n=>n.Scale);
+        float dx=w*scale+sx-w,dy=h*scale+sy-h+PlannerLayout.NoteReserve;
+        int columns=Math.Max(1,(int)Math.Round(Math.Sqrt(goals.Count*dy*3/(dx*goals.Max(id=>inputs[id].Count())))));
+        int i=0,span=goals.Max(id=>inputs[id].Count())+1;
+        foreach(var id in goals)
+        {
+            double x=i%columns*span*dx, y=i/columns*(dy*2+12);
+            result[indices[id]]=(x,y);
+            var children=inputs[id].ToArray();
+            for(int j=0;j<children.Length;j++)
+                result[indices[children[j]]]=(x+(j-(children.Length-1)*.5)*dx,y+dy);
+            i++;
+        }
+        return result;
     }
 }

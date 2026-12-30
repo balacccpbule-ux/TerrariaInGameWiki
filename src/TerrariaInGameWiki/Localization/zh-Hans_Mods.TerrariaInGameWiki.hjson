@@ -21,6 +21,11 @@ Configs: {
 			Tooltip: "切换精简布局。打开百科，在「配置 → 按钮」分别调整两套布局。"
 		}
 
+		ShowComparisonHint: {
+			Label: "并排对比提示"
+			Tooltip: "每次进世界显示一次提示。关闭后仍可按住 Shift 左键点其他标签并排对比。"
+		}
+
 		ShowTodoHud: {
 			Label: 常驻显示边角待办
 			Tooltip: 待办默认整合在便携百科。开启后，游玩时屏幕边角也会显示置顶任务与持有量。

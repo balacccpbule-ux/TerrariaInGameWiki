@@ -11,6 +11,9 @@ public sealed record AiPlannerSettings
     public string? ApiKeyOrigin { get; init; }
     public bool AiEnabled { get; init; }
     public bool AutoTranslateWiki { get; init; }
+    public bool AutoTranslateNewMods { get; init; } = true;
+    public string WikiTargetLanguage { get; init; } = "";
+    public bool WikiTranslationChoiceMade { get; init; }
     public bool StoryPlayMode { get; init; } = true;
     public bool FullDeepThinking {get;init;}=true;
     public bool FullWebSearch {get;init;}=true;
@@ -37,11 +40,10 @@ public sealed record AiPlannerSettings
     }
     public int TimeoutSeconds { get => timeoutSeconds??DefaultTimeout; init => timeoutSeconds = Math.Clamp(value,MinTimeout,MaxTimeout); }
 
-    internal AiPlannerSettings WithEndpoint(string id,string url,bool preset=false)
-    {
-        var next=this with {ProviderPreset=id,EndpointUrl=url};
-        return preset || IsLocal!=next.IsLocal ? next with {TimeoutSeconds=next.DefaultTimeout} : next;
-    }
+    // Resolve an implicit timeout before replacing the endpoint. Only a deliberate
+    // reset in General should pick a new default for the current host.
+    internal AiPlannerSettings WithEndpoint(string id,string url) =>
+        this with {ProviderPreset=id,EndpointUrl=url,TimeoutSeconds=TimeoutSeconds};
 
     internal AiPlannerSettings Tune(AiRequestProfile profile)
     {

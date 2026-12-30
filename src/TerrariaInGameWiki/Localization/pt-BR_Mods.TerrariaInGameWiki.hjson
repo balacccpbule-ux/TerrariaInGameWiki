@@ -21,6 +21,11 @@ Configs: {
 			Tooltip: "Use uma interface simplificada. Personalize cada layout na wiki em Configurações → Botões."
 		}
 
+		ShowComparisonHint: {
+			Label: "Dica de comparação"
+			Tooltip: "Mostra a dica ao entrar no mundo. Shift + clique esquerdo em outra aba funciona mesmo com a dica desativada."
+		}
+
 		ShowTodoHud: {
 			Label: "Exibir tarefas fixadas"
 			Tooltip: "Mostra tarefas e quantidades no canto durante o jogo."

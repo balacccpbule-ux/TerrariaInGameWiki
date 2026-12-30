@@ -4,6 +4,26 @@ public enum KeywordAction { Preview, Place, Encyclopedia }
 
 public static class WikiInteraction
 {
+    // Hotbar slots animate independently. Width is rounded down before the four-pixel gap.
+    internal static int HotbarSlot(int screenX, int screenY, float uiScale,
+        ReadOnlySpan<float> scales, int width, int height)
+    {
+        if (uiScale <= 0 || width <= 0 || height <= 0) return -1;
+        int x = (int)(screenX / uiScale), y = (int)(screenY / uiScale);
+        int left = 20;
+        for (int slot = 0; slot < Math.Min(10, scales.Length); slot++)
+        {
+            float scale = scales[slot];
+            int top = (int)(20 + 22 * (1 - scale));
+            int right = left + (int)(width * scale);
+            if (x < left) break;
+            if (scale > 0 && x <= right && y >= top && y <= top + (int)(height * scale))
+                return slot;
+            left = right + 4;
+        }
+        return -1;
+    }
+
     public static KeywordAction Keyword(bool planner,bool shift)=>shift?KeywordAction.Encyclopedia:
         planner?KeywordAction.Place:KeywordAction.Preview;
 
@@ -67,6 +87,12 @@ internal sealed class WikiPointerShield
 
     // tML draws world NPC and item names after the cursor, separately from inventory tooltips.
     internal static bool IsWorldTooltipLayer(string name)=>name is "Vanilla: Mouse Text" or "Vanilla: Mouse Over";
+    internal static bool VisibleInFullscreen(string? name) => name is "Vanilla: Cursor" or
+        "TerrariaInGameWiki: Main Panel" or "TerrariaInGameWiki: Quick Search" or
+        "TerrariaInGameWiki: AI Planner" or "TerrariaInGameWiki: Activity and Tooltip" or
+        "TerrariaInGameWiki: Text Input" or "TerrariaInGameWiki: Field Note" or
+        "TerrariaInGameWiki: Translation";
+
     public static bool IsGuardedVanillaLayer(string? layerName) => layerName is
         "Vanilla: Inventory" or
         "Vanilla: Hotbar" or

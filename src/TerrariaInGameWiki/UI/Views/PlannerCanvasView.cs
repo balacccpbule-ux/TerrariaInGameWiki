@@ -118,11 +118,13 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     private string? linkingFromNodeId;
     private PlannerEdgeStyle linkingStyle = PlannerEdgeStyle.Arrow;
 
-    // Paste ghost preview mode (from Exploration Trail Sidebar — preserves full 2D branching coordinates!)
+    // Recipe ghosts have explicit offsets. A temporary board is laid out by the planner.
     private WikiRecipe? pasteRecipe;
     private IReadOnlyList<PlannerImportNode>? pasteNodes;
     private IReadOnlyList<PlannerImportEdge>? pasteEdges;
     private IReadOnlyList<Vector2>? pasteOffsets;
+    private (int Tier,float Aspect)? automaticPaste;
+    private Vector2 pasteCenter;
 
     // Left-click drag node / Shift+drag subtree / drag attached sticky note / left-click pan canvas
     private string? selectedNodeId;
@@ -147,6 +149,9 @@ internal sealed partial class PlannerCanvasView : WikiTextField
 
     private PlannerBoard? cachedBoard;
     private PlannerBoard? completeBoard;
+    private PlannerForest forest=null!;
+    private string? locatedNode;
+    private long locatedUntil;
     private Dictionary<string, PlannerNode>? cachedNodeMap;
     private int cachedRevision = -1;
     private static readonly RasterizerState ScissorRasterizer = new() { ScissorTestEnable = true };
@@ -162,9 +167,9 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     private const float CanvasTopOffset = BoardBarHeight + ToolbarHeight;
     private const float NoteWidth = 176f;
     private const float NoteHeight = 42f;
-    private const float MinZoom = 0.015f;
+    internal const float MinZoom = 0.015f;
     private const int DockClearance = 46;
-    private const float MaxZoom = 2.0f;
+    internal const float MaxZoom = 2.0f;
     private const float LodZoomThreshold = 0.38f;
     private static readonly Rectangle OnePixel = new(0, 0, 1, 1);
 
@@ -237,13 +242,6 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         BuildToolbar();
     }
 
-    public string ReferenceText()
-    {
-        if(facade==null)return "";
-        var board=facade.Planner.CurrentBoard;
-        var nodes=selectedNodeIds.Count==0?board.Nodes.AsEnumerable():board.Nodes.Where(n=>selectedNodeIds.Contains(n.Id));
-        return $"规划板「{board.Name}」"+(selectedNodeIds.Count==0?WikiUi.T("节点：","Node: "):WikiUi.T("选中：","Selected: "))+string.Join("、",nodes.Select(n=>n.Title));
-    }
     private void BuildToolbar()
     {
         float y = BoardBarHeight + 5f;
@@ -371,9 +369,27 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         pasteNodes = subgraph.Nodes;
         pasteEdges = subgraph.Edges;
         pasteOffsets = subgraph.RelativeOffsets;
+        automaticPaste=null;
+        pasteCenter=Vector2.Zero;
+        RefreshPasteLayout();
         previewRoutes = null;
-        onStatusMessage(WikiUi.Format("选位粘贴模式：移动鼠标预览 2D 分支树，左键点击画布放置（共 {0} 节点），右键/Esc 取消。","Click to place the tree ({0} nodes). Right-click or Esc to cancel.",subgraph.Nodes.Count));
+        onStatusMessage(WikiUi.Format("左键放置整棵树（{0} 个节点），右键或 Esc 取消。","Click to place the tree ({0} nodes). Right-click or Esc to cancel.",subgraph.Nodes.Count));
     }
+
+    private void RefreshPasteLayout()
+    {
+        if(pasteNodes is not {Count:>0} || pasteEdges==null || facade?.Planner is not PlannerService planner ||
+           (pasteOffsets!=null && automaticPaste==null) || automaticPaste==(planner.CardTier,planner.LayoutAspect))return;
+        var placed=planner.PreviewPaste(pasteNodes,pasteEdges);
+        pasteOffsets=placed.Select(n=>new Vector2(n.X,n.Y)).ToArray();
+        pasteCenter=new((placed.Min(n=>n.X)+placed.Max(n=>n.X))/2,
+            (placed.Min(n=>n.Y)+placed.Max(n=>n.Y)+GetCardMetrics().H)/2);
+        automaticPaste=(planner.CardTier,planner.LayoutAspect);
+        previewRoutes=null;
+    }
+
+    private Vector2 PasteOrigin(Rectangle canvas) =>
+        ScreenToWorld(Main.MouseScreen,canvas)-pasteCenter-new Vector2(GetCardMetrics().W*.5f,0);
 
     public void CancelPasteMode()
     {
@@ -381,6 +397,8 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         pasteNodes = null;
         pasteEdges = null;
         pasteOffsets = null;
+        automaticPaste=null;
+        pasteCenter=Vector2.Zero;
         previewRoutes = null;
     }
 
@@ -544,7 +562,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         GetCachedBoard(out _);
         recipeView=mode;
         missingOnly=false;
-        if(smart)folds=new();
+        folds=new();
         firstLevel.Reset();
         cachedBoard=null;
         CloseQuickInspector();
@@ -595,6 +613,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         if (foldedBoard is null || cachedRevision != rev)
         {
             completeBoard=facade.Planner.CurrentBoard;
+            forest=new PlannerForest(completeBoard);
             if(foldedBoard?.Id!=completeBoard.Id)
             {
                 missingOnly=false;recipeView=RecipeView.Smart;firstLevel.Reset();
@@ -608,7 +627,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         {
             pinned=null;
             filteredStatuses=null;
-            var stock=new PlannerReservations();
+            var stock=new PlannerReservations(forest);
             var all=folds.Project(completeBoard!,n=>{
                 var live=statuses[n.Id];
                 return live.OwnedEnough && live.RequiredCount>0 && stock.Credit(n,live.OwnedCount)>=live.RequiredCount;
@@ -630,7 +649,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
 
     private PlannerBoard FilterMaterials(PlannerBoard board,Dictionary<string,NodeLiveStatus> statuses)
     {
-        var stock=new PlannerReservations();
+        var stock=new PlannerReservations(forest);
         return PlannerBranches.Missing(board,node=>{
             var live=statuses[node.Id];
             int credit=stock.Credit(node,live.OwnedCount);
@@ -727,12 +746,20 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         selectedNodeIds.Clear();
         selectedNodeId = nodes[0].Id;
         selectedNodeIds.Add(selectedNodeId);
+        locatedNode=nodes.Count==1?selectedNodeId:null;
+        locatedUntil=Environment.TickCount64+1600;
         recipeView=RecipeView.Smart;
         missingOnly=false;
         folds=new();
         firstLevel.Reset();
         cachedBoard=null;
         GetCachedBoard(out var visible);
+        if(locatedNode!=null && !visible.ContainsKey(locatedNode))
+        {
+            folds.RevealPath(forest,locatedNode);
+            cachedBoard=null;
+            GetCachedBoard(out visible);
+        }
         var shown=nodes.Where(n=>visible.ContainsKey(n.Id)).ToArray();
         if(shown.Length>0)FrameNodes(shown);
         if(nodes.Count>150)
@@ -756,11 +783,11 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         float usableHeight = canvas.Height - DockClearance;
         targetViewZoom = Math.Clamp(Math.Min(canvas.Width / contentW, usableHeight / contentH), MinZoom, 1.15f);
 
-        float inset=targetViewZoom<LodZoomThreshold && nodes.Any(n=>n.SelectedRecipe!=null)?40f:0;
-        if(inset>0)targetViewZoom=Math.Clamp(Math.Min(canvas.Width/contentW,(usableHeight-inset)/contentH),MinZoom,1.15f);
+        float inset=targetViewZoom<LodZoomThreshold && nodes.Any(n=>forest.Goals.ContainsKey(n.Id))?Math.Min(160f,canvas.Width*.25f):0;
+        if(inset>0)targetViewZoom=Math.Clamp(Math.Min((canvas.Width-inset)/contentW,(usableHeight-38)/contentH),MinZoom,1.15f);
         float centerX = (minX + maxX) * 0.5f;
         float centerY = (minY + maxY) * 0.5f;
-        targetViewOffset = new Vector2(canvas.Width * 0.5f / targetViewZoom - centerX, (usableHeight+inset) * 0.5f / targetViewZoom - centerY);
+        targetViewOffset = new Vector2((canvas.Width-inset) * 0.5f / targetViewZoom - centerX, usableHeight * 0.5f / targetViewZoom - centerY);
         cameraAnimating = true;
         UpdateZoomLabel();
     }
@@ -1214,6 +1241,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         // Paste Ghost Preview mode
         if (pasteNodes is not null && pasteEdges is not null)
         {
+            RefreshPasteLayout();
             if (rightPressed)
             {
                 CancelPasteMode();
@@ -1222,20 +1250,18 @@ internal sealed partial class PlannerCanvasView : WikiTextField
             }
             if (leftPressed && inCanvas)
             {
-                Vector2 dropWorld = ScreenToWorld(Main.MouseScreen, canvas);
-                var (cw, _, _, _) = GetCardMetrics();
-                float baseX = dropWorld.X - cw * 0.5f;
-                float baseY = dropWorld.Y;
+                var origin=PasteOrigin(canvas);
+                float baseX=origin.X,baseY=origin.Y;
                 if(pasteRecipe is {} route)
                 {
                     CancelPasteMode();
                     Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().PlaceRecipe(route,baseX,baseY);
                     prevLeftDown=leftDown;prevRightDown=rightDown;return;
                 }
-                IReadOnlyList<PlannerNode> pasted = facade.Planner.PasteSubgraph(pasteNodes, pasteEdges, baseX, baseY, verticalLayout: true);
+                IReadOnlyList<PlannerNode> pasted = facade.Planner.PasteSubgraph(pasteNodes, pasteEdges, baseX, baseY, verticalLayout:false);
                 CancelPasteMode();
                 SoundEngine.PlaySound(SoundID.MenuTick);
-                onStatusMessage(WikiUi.Format("已在选定位置原子粘贴 {0} 个 2D 分支规划节点！","Placed {0} nodes.",pasted.Count));
+                onStatusMessage(WikiUi.Format("已放置 {0} 个节点","Placed {0} nodes.",pasted.Count));
                 prevLeftDown = leftDown; prevRightDown = rightDown; return;
             }
             prevLeftDown = leftDown; prevRightDown = rightDown; return;
@@ -1347,7 +1373,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         if (leftPressed && inCanvas)
         {
             PlannerNode? hitNode = FindHitNode(board, canvas, mouse);
-            PlannerNode? hitNoteOwner = viewZoom >= LodZoomThreshold ? FindHitNote(board, canvas, mouse) : null;
+            PlannerNode? hitNoteOwner = viewZoom >= .56f ? FindHitNote(board, canvas, mouse) : null;
 
             if (linkingFromNodeId is not null)
             {
@@ -1755,7 +1781,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         DrawBoardTabsBar(spriteBatch, dims, px);
 
         Rectangle canvas = GetCanvasRect();
-        VanillaWikiTheme.DrawVanillaBox(spriteBatch, canvas, new Color(22, 30, 58), VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder,CanvasAlpha);
+        VanillaWikiTheme.DrawVanillaBox(spriteBatch, canvas, WikiPalette.Classic?new Color(22,30,58):WikiPalette.Current.Dark, VanillaWikiTheme.WindowBorder, VanillaWikiTheme.WindowInnerBorder,CanvasAlpha);
 
         if (facade is null)
             return;
@@ -1827,7 +1853,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         }
 
         // 2. Draw node descriptions as clean borderless unlimited multiline pure text (double-click for in-place IME edit, drag to move)
-        if (!isLodBirdEye)
+        if (viewZoom>=.56f || inlineEditNoteNodeId!=null)
         {
             foreach (PlannerNode node in board.Nodes)
             {
@@ -1892,20 +1918,25 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                                     ? new Color(108, 232, 152) * 0.9f
                                     : (live.Craftable || live.BossDefeated ? VanillaWikiTheme.AccentGold * 0.9f : VanillaWikiTheme.WindowBorder)
                             };
-            // In a large overview the icon is smaller than a few pixels. One
-            // tinted rectangle avoids thousands of texture switches and borders.
+            if(pinIds.Contains(node.Id))continue;
+            bool goal=goals.TryGetValue(node.Id,out var stage);
+            if(goal && !isHovered && !live.OwnedEnough && inChain)border=VanillaWikiTheme.AccentGold;
+            // At very small scales draw a branch ending in a stock dot.
             bool waitForIcon=false;
-            if(isLodBirdEye && viewZoom>=0.16f && node.ItemId is int itemId && itemId>0 &&
+            if(isLodBirdEye && nr.Height>=10 && node.ItemId is int itemId && itemId>0 &&
                 itemId<TextureAssets.Item.Length && TextureAssets.Item[itemId]?.IsLoaded!=true)
                 waitForIcon=++coldIcons>4;
-            if(viewZoom<0.16f || waitForIcon)
+            if(nr.Height<10 || waitForIcon)
             {
                 var tint=isHovered || isSelected?VanillaWikiTheme.AccentGold:
                     highlightChain!=null && inChain?MaterialColor:
                     live.OwnedEnough && live.RequiredCount>0 || node.Status==PlannerNodeStatus.Done?new Color(88,221,153):
                     live.RequiredCount==0 && node.MaterialRequirement!=null?new Color(117,148,171):
                     folds.HasInputs(node.Id)?new Color(154,192,255):new Color(93,126,210);
-                spriteBatch.Draw(px,nr,tint*chainFade);
+                var mid=nr.Center;
+                int dot=isHovered || isSelected?6:Math.Clamp(nr.Height-1,2,5);
+                spriteBatch.Draw(px,new Rectangle(nr.X,mid.Y,nr.Width,1),tint*(.78f*chainFade));
+                spriteBatch.Draw(px,new Rectangle(mid.X-dot/2,mid.Y-dot/2,dot,dot),tint*chainFade);
                 continue;
             }
             Color fill = node.Status switch
@@ -1922,6 +1953,13 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                 var rim=nr;
                 rim.Inflate(isHovered?4:2,isHovered?4:2);
                 VanillaWikiTheme.DrawVanillaBox(spriteBatch,rim,border*(isHovered?0.4f:0.22f),border*(isHovered?1f:0.7f));
+            }
+            if(node.Id==locatedNode && Environment.TickCount64<locatedUntil)
+            {
+                var ring=nr;
+                ring.Inflate(4,4);
+                border=VanillaWikiTheme.AccentGold;
+                VanillaWikiTheme.DrawVanillaBox(spriteBatch,ring,Color.Transparent,Color.Lerp(border,Color.White,pulse));
             }
             if (isFrontier && inChain)
             {
@@ -1964,6 +2002,11 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                     statusTxt = WikiUi.T("✓ 已完成","✓ Done");
                     stCol = new Color(132, 236, 162);
                 }
+                else if(node.LinkTarget?.TileId!=null && node.ItemId==null && node.Status==PlannerNodeStatus.Pending)
+                {
+                    statusTxt=WikiUi.T("工作站","Station");
+                    stCol=VanillaWikiTheme.LinkColor;
+                }
                 else if(missingOnly && live.Shortfall>0)
                 {
                     statusTxt=WikiUi.T($"还缺 {live.Shortfall}  ·  {live.OwnedCount}/{live.RequiredCount}",$"Need {live.Shortfall}  ·  {live.OwnedCount}/{live.RequiredCount}");
@@ -1984,7 +2027,17 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                     stCol=duty.Done?Color.Aquamarine:Color.Gold;
                 }
                 float statusRight=disclosure.IsEmpty?nr.Right:disclosure.Left+3;
-                VanillaWikiTheme.DrawBorderedText(spriteBatch, Truncate(statusTxt, statusRight - tx - 7, textScale * 0.84f), new Vector2(tx, nr.Y + nr.Height * 0.52f), stCol, textScale * 0.84f);
+                if(goal)
+                {
+                    string inputs=WikiUi.Format("材料 {0}/{1}","Inputs {0}/{1}",stage.Ready,stage.Total);
+                    string both=inputs+"  ·  "+statusTxt;
+                    statusTxt=VanillaWikiTheme.MeasureText(both,textScale*.84f).X<=statusRight-tx-7?both:inputs;
+                    stCol=stage.Ready==stage.Total?new Color(103,235,166):VanillaWikiTheme.TextPrimary;
+                    DrawGoalBar(spriteBatch,px,nr,node.Id,chainFade);
+                }
+                else if(viewZoom<.56f && live.IsEntity && live.RequiredCount>0)
+                    statusTxt=$"{live.OwnedCount}/{live.RequiredCount}";
+                VanillaWikiTheme.DrawBorderedText(spriteBatch, Truncate(statusTxt, statusRight - tx - 7, textScale * 0.84f), new Vector2(tx, nr.Y + nr.Height * (goal ? .46f : .52f)), stCol, textScale * 0.84f);
             }
             if(!disclosure.IsEmpty)DrawDisclosure(spriteBatch,node,disclosure,mouse);
             // Dim the entire card, including the native item sprite and outlined text.
@@ -2027,9 +2080,8 @@ internal sealed partial class PlannerCanvasView : WikiTextField
         if (pasteNodes is { } pNodes && canvas.Contains(mouse))
         {
             var (cw, ch, _, _) = GetCardMetrics();
-            Vector2 dropWorld = ScreenToWorld(Main.MouseScreen, canvas);
-            float baseX = dropWorld.X - cw * 0.5f;
-            float baseY = dropWorld.Y;
+            var origin=PasteOrigin(canvas);
+            float baseX=origin.X,baseY=origin.Y;
             var ghostRects = new Dictionary<string, Rectangle>(pNodes.Count);
             for (int i = 0; i < pNodes.Count; i++)
             {

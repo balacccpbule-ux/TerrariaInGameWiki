@@ -61,6 +61,8 @@ internal sealed class AiSessionStore(string directory,Func<string?> currentWorld
     }
     // Internal views only read these copy-on-write records. Public service calls still return detached copies.
     internal AiConversationSession? CurrentForView(){lock(gate){Load();return Active;}}
+    internal (string Id,string Title)[] Headers()
+    {lock(gate){Load();return document.Sessions.Select(s=>(s.Id,s.Title)).ToArray();}}
     internal string[] SessionIds(){lock(gate){Load();return document.Sessions.Select(s=>s.Id).ToArray();}}
 
     internal AiConversationSession? Current()

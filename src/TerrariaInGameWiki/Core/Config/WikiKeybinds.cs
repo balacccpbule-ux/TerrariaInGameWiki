@@ -97,7 +97,7 @@ public sealed class WikiInputPlayer : ModPlayer
             if(!toggle && !quick)return;
             inspect=false;
         }
-        if(inspect && WikiFieldNote.IsNote(Main.HoverItem))
+        if(inspect && WikiFieldNote.IsNote(CursorResolver.UiItem(out _)))
         {
             ui.ReadFieldNote();
             return;

@@ -18,6 +18,7 @@ internal sealed class RecipeBuild : IDisposable
     internal RecipeProgress Progress=>progress;
     internal IReadOnlyDictionary<int,int>? Inventory {get;}
     internal int Revision {get;}
+    internal bool Located {get;set;}
     internal Task<PreparedRecipe> Work {get;}
     private bool closed;
     internal RecipeBuild(int revision,IReadOnlyDictionary<int,int>? inventory,Func<RecipeBuild,PreparedRecipe> prepare)
@@ -88,6 +89,12 @@ public sealed partial class PlannerService
             }
             job.Report(RecipeStep.Write,added.Count);
             var next=draft.ReadVersion;
+            if(ReferenceEquals(next,source))
+            {
+                job.Located=true;
+                job.Report(RecipeStep.Ready,added.Count);
+                return new(source,added,null);
+            }
             var file=path==null?null:new PreparedFile(path,stream=>{
                 JsonSerializer.Serialize(stream,next,WikiBundles.Json);
                 job.Token.ThrowIfCancellationRequested();
@@ -139,7 +146,7 @@ public sealed partial class PlannerService
         using var file=result.File;
         if(job.Revision!=Revision || result.Workspace.ActiveBoardId!=ActiveBoardId)
             throw new InvalidOperationException("画板已修改或切换，本次合成树未写入。");
-        Commit(result.Workspace,prepared:file);
+        if(!job.Located)Commit(result.Workspace,prepared:file);
         return result.Added;
     }
 }

@@ -40,6 +40,10 @@ public sealed record AiAgentReceipt(IReadOnlyList<string> ExecutedActions,AiUndo
 }
 public sealed record AiActivityProgress(AiActivityStage Stage,string DetailLabel);
 public sealed record AiAgentActionResult(bool Success,string Message);
-internal sealed record AgentTrailNode(string Key,string EntryId,string Title,string? ParentKey,float X,float Y,float Scale=1);
+internal sealed record AgentTrailNode(string Key,string EntryId,string Title,string? ParentKey,float X,float Y,float Scale=1)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsProduct { get; init; }
+}
 internal sealed record AgentTrail(string InstanceId,string? ActiveKey,List<AgentTrailNode> Nodes,bool Editing=false);
 internal sealed record AgentPage(string InstanceId,string Page,string? EntryId,string? BasePage=null,string? BaseEntry=null);

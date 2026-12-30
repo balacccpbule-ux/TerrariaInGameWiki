@@ -12,6 +12,34 @@ public sealed partial class WikiUISystem
 {
     private bool readingNote;
     private bool notePressed;
+    private bool pendingTips;
+    private bool checkedOpacity;
+
+    private void CheckAppearance()
+    {
+        if(checkedOpacity)return;
+        checkedOpacity=true;
+        try
+        {
+            if(!ModContent.GetInstance<WikiClientConfig>().ApplyOpacityDefaults())
+                Mod.Logger.Warn("Could not save Wiki opacity defaults.");
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        {
+            Mod.Logger.Warn("Could not update Wiki opacity. "+ex.Message);
+        }
+    }
+
+    private void ShowUpdateTips()
+    {
+        // Independent of inventory space, character and world. Defer to any active modal or input.
+        if(!pendingTips || boundFacade==null || IsWikiOpen || languagePrompt!=null || Main.playerInventory ||
+            !Main.LocalPlayer.active || Main.LocalPlayer.dead || Main.LocalPlayer.talkNPC>=0 ||
+            Main.inFancyUI || Main.ingameOptionsWindow || Main.mapFullscreen || Main.drawingPlayerChat ||
+            Main.mouseLeft || Main.mouseRight || WikiTextField.Active!=null || pointerCapture!=null)return;
+        pendingTips=false;
+        WikiButtonsUI.NotifyOnce(Mod.Version,ReadFieldNote);
+    }
 
     internal void ReadFieldNote()
     {
@@ -38,13 +66,14 @@ public sealed partial class WikiUISystem
             var page=FieldNoteArt.Layout();
             if(Main.mouseLeft && page.Settings.Contains(mouse))
                 OpenHotkeyConfig();
-            else if(Main.mouseLeft && (page.Open.Contains(mouse) || page.Buttons.Contains(mouse)))
+            else if(Main.mouseLeft && (page.Open.Contains(mouse) || page.Buttons.Contains(mouse) || page.Appearance.Contains(mouse)))
             {
                 readingNote=false;
                 CloseAiPlanner();
                 CloseQuickSearch();
                 if(!isOpen)OpenWiki(false);
-                if(page.Buttons.Contains(mouse))mainState?.OpenButtonSettings();
+                if(page.Appearance.Contains(mouse))mainState?.OpenAppearanceSettings();
+                else if(page.Buttons.Contains(mouse))mainState?.OpenButtonSettings();
                 else mainState?.SwitchTab(WikiMainUIState.MainTab.Wiki);
                 wikiInterface?.ResetLasts();
             }
@@ -116,10 +145,11 @@ internal static class FieldNoteArt
             return new(X+L(x),Y+L(y),L(x+w)-L(x),L(y+h)-L(y));
         }
         internal Rectangle Sheet=>Rect(0,0,642,484);
-        internal Rectangle Open=>Rect(46,402,130,46);
-        internal Rectangle Buttons=>Rect(186,402,130,46);
-        internal Rectangle Settings=>Rect(326,402,130,46);
-        internal Rectangle Close=>Rect(466,402,130,46);
+        internal Rectangle Open=>Rect(46,402,99,44);
+        internal Rectangle Appearance=>Rect(153,402,135,44);
+        internal Rectangle Buttons=>Rect(296,402,92,44);
+        internal Rectangle Settings=>Rect(396,402,100,44);
+        internal Rectangle Close=>Rect(504,402,92,44);
     }
 
     internal static Page Layout()
@@ -179,7 +209,7 @@ internal static class FieldNoteArt
         Word(WikiFieldNote.Title,121,57,410,1.4f,Ink);
         DrawIcon(sb,page.Rect(565,60,1,1).Center.ToVector2(),3.05f*page.Scale,Color.White);
         Box(121,85,398,2,fold);Box(121,89,398,1,warm);
-        Word(T("冒险家，先把光标移到背包里的一件物品上。","Adventurer, point at an item in your inventory to begin."),46,119,550,0.95f,Umber);
+        Word(T("冒险家，把光标移到快捷栏或背包里的物品上。","Adventurer, point at an item in your hotbar or inventory."),46,119,550,0.95f,Umber);
         void Shortcut(int y,string action,string label,string hint)
         {
             var key=WikiKeybinds.Label(action);
@@ -200,9 +230,11 @@ internal static class FieldNoteArt
         Word(T("试一试","Try it"),258,304,126,0.92f,Umber,true);
         Word(WikiButtonsUI.Has(WikiButton.BuildTree)
             ? T("搜「火把」，点「生成规划图」展开合成树。","Search for Torch and click Build tree to see its ingredients.")
-            : T("搜「火把」，看看配方需要多少木材和凝胶。","Look up Torch to see how much wood and gel it takes."),46,332,551,0.9f,Ink);
-        Word(T("配置 → 按钮，可一键切换轻便模式，或只留常用按钮。",
-            "Config → Buttons. Try Lite mode or keep just your favorites."),46,367,551,0.9f,Sea);
+            : T("搜「火把」，看看配方需要多少木材和凝胶。","Look up Torch to see how much wood and gel it takes."),46,330,551,0.88f,Ink);
+        Word(T("配置 → 通用，换个配色，百科和画板的透明度可以分开调。",
+            "Config → General. Pick a theme and adjust wiki and board opacity separately."),46,356,551,0.89f,Sea);
+        Word(T("两处默认都是 50%。想少看几个按钮？试试顶栏的「轻便」。",
+            "Both start at 50%. For fewer buttons, try Lite on the top bar."),46,381,551,0.85f,Umber);
         void Button(Rectangle rect,string text,bool primary)
         {
             bool hover=rect.Contains(mouse);
@@ -213,9 +245,10 @@ internal static class FieldNoteArt
             pos=new Vector2(MathF.Round(pos.X),MathF.Round(pos.Y+5*scale));
             sb.DrawString(font,text,pos,primary?Color.White:Ink,0,Vector2.Zero,scale,SpriteEffects.None,0);
         }
-        Button(page.Open,T("打开百科","Open wiki"),true);
-        Button(page.Buttons,T("按钮设置","Buttons"),true);
-        Button(page.Settings,T("快捷键配置","Key bindings"),true);
+        Button(page.Open,T("打开百科","Open wiki"),false);
+        Button(page.Appearance,T("配色与透明度","Appearance"),true);
+        Button(page.Buttons,T("按钮设置","Buttons"),false);
+        Button(page.Settings,T("快捷键","Key bindings"),false);
         Button(page.Close,T("收好纸条","Close"),false);
     }
 }

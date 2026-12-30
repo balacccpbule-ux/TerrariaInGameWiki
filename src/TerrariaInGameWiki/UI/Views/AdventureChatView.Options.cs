@@ -101,7 +101,7 @@ internal sealed partial class AdventureChatView
     {
         var panel=new QuestionBlock(choices);
         var label=new InlineFlowElement([new TextInline((choices.SafeTopic<0?WikiUi.T("回答方式   ","Reply style   "):WikiUi.T("本轮选项   ","This turn   "))+Caption(choices),HexColor:"#FFD87C"),
-            new TextInline("\n"+Detail(choices),HexColor:"#B5D9F3")],_=>{},.74f);
+            new TextInline("\n"+Detail(choices)+(choices.BoardId==null?"":WikiUi.T("\n引用画板 · ","\nBoard · ")+choices.BoardName),HexColor:"#B5D9F3")],_=>{},.74f);
         float length=label.Reflow(Math.Max(40,width-58));
         AdventureLayout.Place(panel,label,45,6,width-58,length);
         panel.Height.Set(length+12,0);

@@ -21,6 +21,11 @@ Configs: {
 			Tooltip: "Utilise une vue simplifiée. Personnalisez chaque vue dans le wiki sous Réglages → Boutons."
 		}
 
+		ShowComparisonHint: {
+			Label: "Astuce de comparaison"
+			Tooltip: "Affiche l’astuce à chaque entrée dans un monde. Maj + clic gauche sur un autre onglet fonctionne même sans l’astuce."
+		}
+
 		ShowTodoHud: {
 			Label: "Afficher les tâches épinglées"
 			Tooltip: "Affiche les tâches et quantités dans un coin du jeu."

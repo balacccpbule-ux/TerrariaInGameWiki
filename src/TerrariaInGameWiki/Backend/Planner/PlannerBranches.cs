@@ -69,6 +69,11 @@ internal sealed class PlannerBranches
             foreach (var e in inputs[id])
                 if (reached.Add(e.FromNodeId)) pending.Enqueue(e.FromNodeId);
         visible.UnionWith(items.Keys.Where(id => !reached.Contains(id)));
+        // A non-consumable station doesn't contribute to stock. Keep it on
+        // screen only while at least one attached product is still visible.
+        foreach(var group in board.Edges.Where(e=>!items.ContainsKey(e.FromNodeId)).GroupBy(e=>e.FromNodeId))
+            if(group.All(e=>PlannerService.IsStationLink(e) && !visible.Contains(e.ToNodeId)))
+                visible.Remove(group.Key);
         return board with {
             Nodes = board.Nodes.Where(n => visible.Contains(n.Id)).ToList(),
             Edges = board.Edges.Where(e => visible.Contains(e.FromNodeId) && visible.Contains(e.ToNodeId) && !cut.Contains(e.Id)).ToList(),
@@ -79,14 +84,14 @@ internal sealed class PlannerBranches
 
 // Simple, auto-generated item trees have no RecipeRequirement. The selected
 // recipe path already accounts for shared stock and substitution groups.
-internal sealed class PlannerReservations
+internal sealed class PlannerReservations(PlannerForest? forest=null)
 {
-    private readonly Dictionary<(int,string?),int> remaining=[];
+    private readonly Dictionary<(int,string?,string?),int> remaining=[];
 
     internal int Credit(PlannerNode node,int available)
     {
         if (available<=0 || node.MaterialRequirement!=null || node.SelectedRecipe!=null) return available;
-        var key=(node.ModItemFullName==null ? node.ItemId??0 : 0,node.ModItemFullName);
+        var key=(node.ModItemFullName==null ? node.ItemId??0 : 0,node.ModItemFullName,forest?.Scope(node));
         if(key.Item1<=0 && key.Item2==null)return available;
         int left=remaining.GetValueOrDefault(key,available);
         remaining[key]=Math.Max(0,left-Math.Max(1,node.Count));

@@ -16,8 +16,8 @@ internal sealed record WindowLayoutState(
     float RestoreY = 80f,
     float RestoreWidth = 1080f,
     float RestoreHeight = 650f,
-    float TrailWidth = 268f,
-    bool TrailCollapsed = true,
+    float TrailWidth = 324f,
+    bool TrailCollapsed = false,
     int TrailSizeTier = 2,
     int PlannerSizeTier = 2,
     bool HasQuickPos = false,
@@ -27,7 +27,8 @@ internal sealed record WindowLayoutState(
     float AiX = 120f,
     float AiY = 70f,
     float AiWidth = 540f,
-    float AiHeight = 560f);
+    float AiHeight = 560f,
+    bool? AutoTrailWidth = null);
 
 internal static class WindowLayoutStore
 {

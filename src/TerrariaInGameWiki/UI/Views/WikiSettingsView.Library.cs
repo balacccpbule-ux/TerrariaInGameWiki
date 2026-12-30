@@ -52,7 +52,7 @@ internal sealed partial class WikiSettingsView
             var e=job.Exception?.GetBaseException();
             ReloadLibrary(e is InvalidDataException?e.Message:
                 e is UnauthorizedAccessException or IOException?L("无法读取或保存。请检查文件位置和权限。","Check file location and permissions."):
-                L("无法识别此文件。请用 UTF-8 资料包或原版单文件星图。","Use a UTF-8 JSON pack or the original single-file Soul Atlas."));
+                L("无法识别文件，请检查资料包格式和编码。","Check the file format and encoding."));
         }
         parsing=null;
     }
@@ -126,9 +126,9 @@ internal sealed partial class WikiSettingsView
             Buttons((L("确认移除","Remove pack"),()=>{if(libraryJob==null)WriteLibrary(lib.Remove(removing),L("已移除。","Removed."));}),
                 (L("取消","Cancel"),()=>{pendingRemoval=null;ReloadLibrary();}));return;
         }
-        Accent(L("社区资料库    /    本地导入","Community library    /    Local import"));
-        Text(L("把 JSON 资料包或《魂系合成星图》单文件 HTML 放入目录，刷新后选择文件。也可以复制本机文件路径。",
-            "Put a JSON pack or single-file Soul Atlas HTML in the folder and refresh, or copy a local file path."));
+        Accent(L("社区资料库","Community library"));
+        Text(L("把资料包放进导入目录后刷新，或直接粘贴文件路径。",
+            "Put a pack in the import folder and refresh, or paste its file path."));
         Buttons((L("打开导入目录","Open folder"),()=>{try{Directory.CreateDirectory(lib.Imports);Terraria.Utils.OpenFolder(lib.Imports);}catch(Exception){ReloadLibrary(lib.Imports);}}),
             (L("刷新文件","Refresh files"),ScanImports),
             (L("粘贴文件路径","Paste file path"),()=>{
@@ -137,7 +137,7 @@ internal sealed partial class WikiSettingsView
                     PreviewFile(path);
                 }catch(Exception){ReloadLibrary(L("请复制文件路径。","Copy the local path."));}}),
             (L("制作资料包","Make a pack"),()=>{showFormat=!showFormat;ReloadLibrary();}),
-            (L("攻略与笔记入口","Guide shortcuts"),()=>OpenButtons()));
+            (L("配置攻略与笔记按钮","Configure guide buttons"),OpenButtons));
         if(showFormat){
             Text(L("在物品页 → 随身手册 → 攻略分享复制单条攻略。整包示例可保存为 UTF-8 的 .json 文件，原版用 Terraria/内部名。","For single entries use Field guide → Guides. Save this template as UTF-8 .json. Use Terraria/InternalName for vanilla."));
             Buttons((L("复制 JSON 示例","Copy JSON template"),()=>{try{Platform.Get<IClipboard>().Value=CommunityReader.Example;ReloadLibrary(L("已复制资料包示例。","Template copied."));}catch(Exception){ReloadLibrary(L("无法复制","Clipboard unavailable"));}}));

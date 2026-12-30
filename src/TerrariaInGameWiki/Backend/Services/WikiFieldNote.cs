@@ -85,6 +85,7 @@ internal sealed class WikiFieldNote : GlobalItem
         string wiki=WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),quick=WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch));
         Line("Keys",WikiUi.Format("[{0}] 打开百科    [{1}] 便携速查","[{0}] Wiki    [{1}] Quick search",wiki,quick),new Color(146,222,245));
         Line("Buttons",WikiUi.T("配置 → 按钮，可切换轻便模式或隐藏单个按钮。","Config → Buttons for Lite mode or custom buttons."),new Color(163,234,198));
+        Line("Appearance",WikiUi.T("配置 → 通用，可换配色，分别调节百科和画板的透明度。","Config → General for themes and separate wiki and board opacity."),new Color(163,234,198));
     }
     public override bool PreDrawInInventory(Item item,SpriteBatch spriteBatch,Vector2 position,Rectangle frame,
         Color drawColor,Color itemColor,Vector2 origin,float scale)
@@ -106,9 +107,8 @@ internal sealed class FieldNotePlayer : ModPlayer
 {
     private bool received;
     private bool pending;
-    private bool tipPending;
     private int retry;
-    public override void Initialize(){received=false;pending=false;tipPending=false;retry=0;}
+    public override void Initialize(){received=false;pending=false;retry=0;}
     public override void SaveData(TagCompound tag)
     {
         if(received)tag["received"]=true;
@@ -116,19 +116,12 @@ internal sealed class FieldNotePlayer : ModPlayer
     public override void LoadData(TagCompound tag)=>received=tag.GetBool("received");
     public override void OnEnterWorld()
     {
-        tipPending=!Main.dedServ && Player.whoAmI==Main.myPlayer;
-        pending=!received && tipPending;
+        pending=!received && !Main.dedServ && Player.whoAmI==Main.myPlayer;
         retry=0;
         if(pending)TryDeliver();
     }
     public override void PostUpdate()
     {
-        // Independent of the original paper grant. Existing characters and full
-        // inventories still see the update, once per local tModLoader profile.
-        if(tipPending && !Main.gameMenu && Player.active && !Player.dead && Player.whoAmI==Main.myPlayer){
-            tipPending=false;
-            WikiButtonsUI.NotifyOnce();
-        }
         if(pending && --retry<=0)TryDeliver();
     }
 

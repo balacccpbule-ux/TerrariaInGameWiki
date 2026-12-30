@@ -21,6 +21,11 @@ Configs: {
 			Tooltip: "Użyj prostszego układu. Oba układy można zmieniać w wiki w sekcji Ustawienia → Przyciski."
 		}
 
+		ShowComparisonHint: {
+			Label: "Wskazówka porównywania"
+			Tooltip: "Pokazuje wskazówkę po wejściu do świata. Shift i kliknięcie innej karty lewym przyciskiem działa także bez wskazówki."
+		}
+
 		ShowTodoHud: {
 			Label: "Pokaż przypięte zadania"
 			Tooltip: "Pokazuje zadania i liczbę przedmiotów w rogu ekranu."

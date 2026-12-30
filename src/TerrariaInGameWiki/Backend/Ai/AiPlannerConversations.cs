@@ -7,6 +7,7 @@ namespace TerrariaInGameWiki;
 public sealed partial class AiPlannerService
 {
     internal AiConversationSession? ViewSession()=>sessions.CurrentForView();
+    internal (string Id,string Title)[] SessionHeaders()=>sessions.Headers();
     internal string[] SessionIds()=>sessions.SessionIds();
     public IReadOnlyList<AiConversationSession> GetSessions()=>sessions.List();
     public AiConversationSession? GetActiveSession()=>sessions.Current();
@@ -126,6 +127,9 @@ public sealed partial class AiPlannerService
                 turn=turn with {Session=turn.Session with {Messages=historyBefore.SkipLast(2).ToArray()}};
             }
             var token=turn.Source.Token;
+            var citation=options?.BoardId is {} boardId?planner.ReferenceBoard(boardId):null;
+            if(options?.BoardId!=null && citation==null)
+                return Error(WikiUi.T("引用的画板已删除，请重新选择。","The attached board was removed. Choose another."));
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             token.ThrowIfCancellationRequested();
             var visibility=Guard(settings,context);
@@ -142,6 +146,14 @@ public sealed partial class AiPlannerService
             ForRequest(settings,out var secrets);
             string content=Redact(userText,secrets);
             // This is an independent, visible user block. Keep the original question last for intent and tool matching.
+            if(citation!=null)
+            {
+                if(visibility.Mentions(citation.Name))return Error(AgentSpoilers.Hidden);
+                var visible=PlannerReference.Visible(citation,Agent.Repo,visibility);
+                var reference=PlannerReference.Message(visible,settings.CompactLocal);
+                messages.Add(new("user",Redact(reference,secrets)));
+                options=options! with { BoardName=Redact(visible.Name,secrets) };
+            }
             if(options!=null)messages.Add(new("user",options.Block));
             messages.Add(new("user",content));
             progress?.Report(AiActivityStage.Thinking);

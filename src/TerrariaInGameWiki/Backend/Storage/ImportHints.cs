@@ -28,7 +28,7 @@ internal static class ImportHints
         return PasteKind.Plain;
     }
     internal static string Tip(PasteKind k)=>k switch{
-        PasteKind.Library=>WikiUi.T("这是整份资料。请到「配置 → 资料库」导入文件。","Use Config → Library to import the file."),
+        PasteKind.Library=>WikiUi.T("这是整份资料。请到「更多 → 资料库」导入文件。","Use More → Library to import the file."),
         PasteKind.Terms=>WikiUi.T("这是术语包，请在对应模组首页导入。","Import terms on the source mod page."),
         PasteKind.Connection=>WikiUi.T("疑似连接配置或密钥。请使用「配置 → AI 连接」。","Possible credentials. Use Config → AI connection."),
         PasteKind.Guide or PasteKind.Plain=>WikiUi.T("单条攻略请到物品页 → 随身手册 → 攻略分享。","For a guide open an item → Field guide → Guides."),

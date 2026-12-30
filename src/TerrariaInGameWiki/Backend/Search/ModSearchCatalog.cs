@@ -6,6 +6,7 @@ internal sealed record ModSource(string Id, string Name, int Count);
 internal sealed record PlayerSearchResults(IReadOnlyList<SearchHit> Hits, ModSource[] Choices,
     ModSource? Source, string Keywords, bool IsModQuery)
 {
+    internal const int PageSize=48;
     internal static readonly PlayerSearchResults Empty = new([], [], null, "", false);
     internal int MatchCount {get;init;} = -1;
     internal int Count => Choices.Length > 0 ? Choices.Length : Hits.Count;

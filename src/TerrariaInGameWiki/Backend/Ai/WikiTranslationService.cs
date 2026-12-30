@@ -64,7 +64,8 @@ public sealed class WikiTranslationService : IDisposable
     public int BatchFailed => progress.Failed;
     public string BatchStatus => progress.Status;
 
-    public static string CurrentTargetLang => WikiL10n.IsChinese ? "zh-Hans" : "en-US";
+    internal static Func<string?>? PreferredTarget {get;set;}
+    public static string CurrentTargetLang => WikiArticleLanguage.Resolve(PreferredTarget?.Invoke());
 
     internal WikiTranslationService(string baseDirectory, AiPlannerService aiService, Action<string>? warnLog = null)
     {
@@ -80,19 +81,7 @@ public sealed class WikiTranslationService : IDisposable
         var segments = new WikiTranslationDocument(entry).Units;
         if (segments.Count == 0) return false;
 
-        int asciiLetters = 0, hanChars = 0;
-        foreach (var unit in segments)
-        {
-            foreach (char c in unit.Plain)
-            {
-                if (c is >= 'a' and <= 'z' or >= 'A' and <= 'Z') asciiLetters++;
-                else if (c is >= '\u3400' and <= '\u9fff') hanChars++;
-            }
-        }
-        if (lang.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
-            return asciiLetters >= 24 && hanChars * 5 < asciiLetters ||
-                segments.Any(u => u.Plain.Count(char.IsAsciiLetter) >= 24 && !u.Plain.Any(c=>c is >= '\u3400' and <= '\u9fff'));
-        return hanChars >= 10;
+        return WikiArticleLanguage.Needs(segments,lang);
     }
 
     // Full-cache callers never mistake a draft for a completely translated page.
@@ -256,9 +245,7 @@ public sealed class WikiTranslationService : IDisposable
             const int maxChunkItems = 40;
             const int maxChunkChars = 3600;
 
-            string targetName = lang.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
-                ? "Simplified Chinese (简体中文)"
-                : "natural English";
+            string targetName = WikiArticleLanguage.PromptName(WikiArticleLanguage.Parse(lang)??lang);
             string systemPrompt =
                 $"Translate Terraria Wiki paragraphs and table cells into fluent {targetName} for players. " +
                 "First line is reference only (game glossary and nearby text). Translate ONLY the numbered JSON object on the last line. " +
@@ -269,7 +256,7 @@ public sealed class WikiTranslationService : IDisposable
                 "Keep each <wN>...</wN> pair around the translation of the SAME term. Move the whole pair with the term. " +
                 "Keep each tag exactly once in its original value. No nesting or new tags. Preserve <wN/> icons, XML escapes, " +
                 "numbers, percentages and key symbols such as ⚷ exactly. Return only a JSON object with the same keys and nonempty string values.";
-            if (lang.StartsWith("zh",StringComparison.OrdinalIgnoreCase))
+            if (lang=="zh-Hans")
                 systemPrompt += " 用简体中文游戏百科的口吻。遵守术语表，包括保留英文名的物品。用短句，明确操作对象和结果，" +
                     "开关类效果按“对物品执行什么操作可切换效果。开启后，……。”的顺序描述。按键名用「」括起，保留图标。";
 

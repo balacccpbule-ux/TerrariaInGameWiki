@@ -106,12 +106,13 @@ internal sealed partial class WikiMainUIState
     private void ShowModHome(string id)
     {
         if(facade==null||facade.SearchIndex.Source(id)==null||id!="Terraria"&&!ModContent.GetInstance<WikiClientConfig>().ShowModContent)return;
-        CancelPendingEnrich();LeaveGuide();BlurSearch();currentEntry=null;guideMod=id;
+        RememberReading();navigationGeneration++;
+        CancelPendingEnrich();LeaveGuide();BlurSearch();currentEntry=null;guideMod=id;LayoutWindowBar();
         if((results.Source?.Id??selectedSourceMod)!=id){
             selectedSourceMod=id;pickerQuery=pickerSource=null;
             searchInput.SetText("",false);filterMode=FilterMode.All;UpdateFilterChipHighlights();RefreshSearchResults();
         }
-        statusHint=T("选择类别查看左侧结果，右键词条修正译名或添加别名。","Pick a category. Right-click an entry to edit its name or aliases.");
+        statusHint=T("右键物品可收藏。修正译名与别名在词条来源下方。","Right-click an item to save it. Edit names below the entry source.");
         UpdateNavButtons();RebuildDetailView();
     }
     private void GuideFilter(string id,WikiEntry[] set,string label)
@@ -168,9 +169,11 @@ internal sealed partial class WikiMainUIState
         if(stock.MagicHearts==old.MagicHearts && stock.MagicTerminal==old.MagicTerminal && stock.Scope==old.Scope &&
             stock.Describe(id)==old.Describe(id) && stock.Carried?.Available(id)==old.Carried?.Available(id))return;
         float scroll=detailScrollbar.ViewPosition;
+        RememberReading();
         preserveBagFold=bagSection?.Collapsed==true;
         try{RebuildDetailView(currentSectionCards.Select(card=>card.Collapsed).ToArray());}
         finally{preserveBagFold=false;}
+        ResumeReading();
         detailScrollbar.ViewPosition=scroll;
     }
     private void AddMaterialTools(WikiEntry entry)
@@ -180,7 +183,7 @@ internal sealed partial class WikiMainUIState
         if(facade==null || entry.RuntimeData?.Item is not {} item)return;
         FieldShortcuts(entry);
         if(WikiButtonsUI.Has(WikiButton.Notes)&&facade!.Library.Has(entry.Id))
-            Commands(1,(T("查看社区资料","Community sources"),()=>{SwitchTab(MainTab.Settings);configPage.OpenLibrary(entry.Id);}));
+            Commands(1,(T("查看社区资料","Community sources"),()=>{SwitchTab(MainTab.More);configPage.OpenLibrary(entry.Id);}));
         if(WikiButtonsUI.Has(WikiButton.StockDetails))AddStockDetails(item);
         if(item.UsedIn.Count!=0 && WikiButtonsUI.Has(WikiButton.UsesTree))AddProductTrees(entry,item);
     }
@@ -419,7 +422,6 @@ internal sealed partial class WikiMainUIState
                 actions.Add((T("翻译说明","Translate"),()=>ConfirmTranslation([e])));
             else actions.Add((ModeLabel()+" ↻",NextMode));
         }
-        if(WikiButtonsUI.Has(WikiButton.EditTerms))actions.Add((T("修正译名","Edit terms"),()=>OpenTerms(e)));
         if(WikiButtonsUI.Has(WikiButton.AskGuide) && WikiTranslateBarElement.Ready)
             actions.Add((T("问向导","Ask AI"),()=>Research(e.SourceMod,3,e)));
         if(actions.Count>0)Commands(actions.Count,actions.ToArray());

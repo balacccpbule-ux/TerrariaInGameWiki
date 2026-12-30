@@ -21,6 +21,11 @@ Configs: {
 			Tooltip: "Wechsle zur kompakten Ansicht. Beide Layouts lassen sich im Wiki unter Einstellungen → Schaltflächen anpassen."
 		}
 
+		ShowComparisonHint: {
+			Label: "Vergleichstipp"
+			Tooltip: "Zeigt den Tipp einmal pro Weltbesuch. Umschalt + Linksklick auf einen anderen Tab funktioniert auch ohne Tipp."
+		}
+
 		ShowTodoHud: {
 			Label: "Angeheftete Aufgaben anzeigen"
 			Tooltip: "Zeigt Aufgaben und Mengen beim Spielen in einer Ecke."

@@ -360,7 +360,7 @@ internal sealed partial class WikiMainUIState
         }
         Commands(3,(T("附上配装","Attach gear"),Attach),(T("清除配装","Clear gear"),()=>{draftGear=[];RebuildDetailView();}),
             (T("保存笔记","Save"),()=>GuardGuide(()=>{Pack();SaveBook(Book.WithNote(Current(),false));statusHint=T("已保存","Saved");})));
-        GuideText(T("可粘贴单条文字或攻略 JSON。多词条文件请到配置 → 资料库。","Paste one tip or guide JSON. For a whole file use Config → Library."),Soft,.71f);
+        GuideText(T("可粘贴单条文字或攻略 JSON。多词条文件请到更多 → 资料库。","Paste one tip or guide JSON. For a whole file use More → Library."),Soft,.71f);
         Commands(2,(T("复制攻略","Copy guide"),()=>GuardGuide(()=>{Platform.Get<IClipboard>().Value=Pack();statusHint=T("已复制","Copied");})),
             (T("预览导入","Paste preview"),()=>GuardGuide(()=>{previewNote=ImportHints.Guide(Platform.Get<IClipboard>().Value??"",e.Id,e.Title,
                 id=>repo.GetById(id)?.RuntimeData?.Item!=null,id=>repo.GetById(id)?.Title);

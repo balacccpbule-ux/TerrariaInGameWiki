@@ -9,12 +9,13 @@ using Terraria.UI;
 
 namespace TerrariaInGameWiki.UI;
 
-internal enum SlotContext { Encyclopedia, Portable, Planner }
+internal enum SlotContext { Encyclopedia, Portable, Planner, Comparison }
 
 internal static class RuntimeDataCardBuilder
 {
     internal static string Hint(SlotContext context)=>context switch {
-        SlotContext.Encyclopedia=>WikiUi.T("左键放入探索树 · 右键查看词条","Left-click to add to tree · Right-click to inspect"),
+        SlotContext.Encyclopedia=>WikiUi.T("左键速览 · 右键打开 · 自动加入临时板","Click to preview · Right-click to open · Both add to the board"),
+        SlotContext.Comparison=>WikiUi.T("仅在对照栏查看 · 不加入规划板","Browse here only · No board changes"),
         SlotContext.Planner=>WikiUi.T("单击放置方块 · Shift+左键前往百科","Click to place · Shift-click for wiki"),
         _=>WikiUi.T("单击原位预览 · Shift+左键前往百科","Click to preview · Shift-click for wiki")
     };
@@ -23,7 +24,7 @@ internal static class RuntimeDataCardBuilder
         Action<WikiLinkTarget> onNavigate,
         Action onLayoutChanged,
         Action<WikiLinkTarget>? onPickToTrail = null, SlotContext context=SlotContext.Portable,
-        Action<WikiLinkTarget>? onPickProduct = null, string? selectedRecipe = null,PlannerNode? planNode=null)
+        Action<WikiLinkTarget>? onPickProduct = null, string? selectedRecipe = null,PlannerNode? planNode=null,Action<WikiLinkTarget,WikiRecipe,bool>? visitRecipe=null)
     {
         var cards = new List<UIElement>();
         RuntimeEntitySnapshot? rt = entry.RuntimeData;
@@ -33,7 +34,7 @@ internal static class RuntimeDataCardBuilder
         Action<WikiLinkTarget> pickOrNav = onPickToTrail ?? onNavigate;
 
         if (rt.Item is ItemRuntimeInfo item)
-            BuildItemCards(item, cards, onNavigate, pickOrNav, onLayoutChanged, context, onPickProduct ?? pickOrNav, selectedRecipe,planNode);
+            BuildItemCards(item, cards, onNavigate, pickOrNav, onLayoutChanged, context, onPickProduct ?? pickOrNav, selectedRecipe,planNode,visitRecipe);
 
         if (rt.Npc is NpcRuntimeInfo npc)
             BuildNpcCards(npc, cards, onNavigate, pickOrNav, onLayoutChanged,context);
@@ -42,7 +43,7 @@ internal static class RuntimeDataCardBuilder
             BuildBuffCards(buff, cards, onNavigate, onLayoutChanged);
 
         if (rt.Tile is TileRuntimeInfo tile)
-            BuildTileCards(tile, cards, onNavigate, onLayoutChanged);
+            BuildTileCards(tile, cards, onNavigate, onLayoutChanged, pickOrNav, context);
 
         return cards;
     }
@@ -52,7 +53,7 @@ internal static class RuntimeDataCardBuilder
         List<UIElement> cards,
         Action<WikiLinkTarget> onNavigate,
         Action<WikiLinkTarget> onPickToTrail,
-        Action onLayoutChanged, SlotContext context, Action<WikiLinkTarget> onPickProduct, string? selectedRecipe,PlannerNode? planNode)
+        Action onLayoutChanged, SlotContext context, Action<WikiLinkTarget> onPickProduct, string? selectedRecipe,PlannerNode? planNode,Action<WikiLinkTarget,WikiRecipe,bool>? visitRecipe)
     {
         var statRows = new List<InfoboxRow>();
         if (item.Damage > 0)
@@ -98,7 +99,9 @@ internal static class RuntimeDataCardBuilder
             var selected = selectedRecipe == null ? null : RecipeRoute.Find(item,selectedRecipe);
             RecipeRowElement Row(WikiRecipe recipe)
             {
-                var row=new RecipeRowElement(recipe,onNavigate,onPickToTrail,context,ReferenceEquals(recipe,selected));
+                var row=new RecipeRowElement(recipe,
+                    visitRecipe==null?onNavigate:t=>visitRecipe(t,recipe,true),
+                    visitRecipe==null?onPickToTrail:t=>visitRecipe(t,recipe,false),context,ReferenceEquals(recipe,selected));
                 if(ReferenceEquals(recipe,selected) && planNode!=null && WikiFacade.Instance is {} facade)
                     row.BindPlanningNode(facade.Repository,planNode);
                 return row;
@@ -114,10 +117,15 @@ internal static class RuntimeDataCardBuilder
         if (item.UsedIn.Count > 0)
         {
             var products = RecipeProduct.Group(item.UsedIn);
+            var grid = new UsedInGridElement(products, item.ItemId, onNavigate, onPickProduct, onLayoutChanged, context);
+            List<UIElement> contents = [];
+            if (context == SlotContext.Encyclopedia)
+                contents.Add(new InlineFlowElement([new TextInline(Hint(context), HexColor:"#A4B3D6")],onNavigate,.72f));
+            contents.Add(grid);
             cards.Add(new CollapsibleSectionCard(
                 WikiUi.T($"用于合成（{products.Count} 种成品 · {item.UsedIn.Count} 条配方）", $"Used In ({products.Count} items · {item.UsedIn.Count} recipes)"),
                 products.Count > 18,
-                [new UsedInGridElement(products, item.ItemId, onNavigate, onPickProduct, onLayoutChanged, context)],
+                contents,
                 onLayoutChanged));
         }
 
@@ -286,7 +294,7 @@ internal static class RuntimeDataCardBuilder
             onLayoutChanged));
     }
 
-    private static void BuildTileCards(TileRuntimeInfo tile, List<UIElement> cards, Action<WikiLinkTarget> onNavigate, Action onLayoutChanged)
+    private static void BuildTileCards(TileRuntimeInfo tile, List<UIElement> cards, Action<WikiLinkTarget> onNavigate, Action onLayoutChanged, Action<WikiLinkTarget> onPickToTrail, SlotContext context)
     {
         if (tile.PlacedBy.Count == 0)
             return;
@@ -299,7 +307,8 @@ internal static class RuntimeDataCardBuilder
                 new WikiIconRef(WikiIconKind.Item, VanillaId: captured),
                 size: 38f,
                 fallbackTooltip: VanillaWikiTheme.GetItemDisplayName(captured),
-                onActivated: () => onNavigate(new WikiLinkTarget(ItemId: captured))));
+                onActivated: () => (context == SlotContext.Encyclopedia ? onPickToTrail : onNavigate)(new WikiLinkTarget(ItemId: captured)),
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ?  () => onNavigate(new WikiLinkTarget(ItemId: captured)) : null));
         }
 
         cards.Add(new CollapsibleSectionCard(
@@ -349,14 +358,15 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
         this.selected = selected;
         planButton = new AdventureButton(WikiUi.T("按此配方规划","Plan recipe"), () => Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ChooseRecipe(recipe,false,treeSignature,goalCount));
         todoButton = new AdventureButton(WikiUi.T("按此配方待办","Track recipe"), () => Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ChooseRecipe(recipe,true,treeSignature,goalCount));
-        if(step==null || step.Index==0){Append(planButton);Append(todoButton);}
+        if(context!=SlotContext.Comparison && (step==null || step.Index==0)){Append(planButton);Append(todoButton);}
         resultSlot = new NativeIconSlot(
             new WikiIconRef(WikiIconKind.Item, VanillaId: recipe.ResultId),
             size: 36f,
             stack: step?.Output??recipe.Stack,
             goldenFrame: true,
             fallbackTooltip: VanillaWikiTheme.GetItemDisplayName(recipe.ResultId),
-            onActivated: () => onNavigate(new WikiLinkTarget(ItemId: recipe.ResultId)));
+            onActivated: () => (context == SlotContext.Encyclopedia ? onPickToTrail : onNavigate)(new WikiLinkTarget(ItemId: recipe.ResultId)),
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ?  () => onNavigate(new WikiLinkTarget(ItemId: recipe.ResultId)) : null);
         Append(resultSlot);
 
         foreach (Ingredient ing in recipe.Ingredients)
@@ -367,7 +377,7 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
             IReadOnlyList<int> capturedAlts = ing.Alternatives;
             string tip = VanillaWikiTheme.GetItemDisplayName(capturedId);
             if (ing.Alternatives.Count > 0)
-                tip += $"（等同配方组，共 {ing.Alternatives.Count} 种替代品）";
+                tip += "\n" + WikiUi.Format("配方组 · {0} 种替代品","Recipe group · {0} alternatives",ing.Alternatives.Count);
             tip += "\n"+RuntimeDataCardBuilder.Hint(context);
 
             var slot = new NativeIconSlot(
@@ -376,7 +386,7 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
                 stack: allocation?.Needed??ing.Stack,
                 fallbackTooltip: tip,
                 onActivated: () => onPickToTrail(new WikiLinkTarget(ItemId: capturedId)),
-                onRightActivated: context==SlotContext.Encyclopedia?()=>onNavigate(new WikiLinkTarget(ItemId: capturedId)):null)
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ? ()=>onNavigate(new WikiLinkTarget(ItemId: capturedId)):null)
             {
                 OwnedCountProvider = () => allocation?.Credited??SlotCredit(slotIndex),
                 StockLabel=allocation==null?WikiUi.T("库存分配","Stock allocation"):checkedCoverage==ChestCoverage.OpenOnly && allocation.ObservedChestStock is int qty?$"本轮分配（当前箱实有{qty}）":WikiUi.T("本轮分配","Allocated now"),CoverageProvider=Coverage
@@ -393,7 +403,7 @@ internal sealed class RecipeRowElement : UIElement, IReflowableElement
                 size: 30f,
                 fallbackTooltip: WikiUi.T("制作站：","Stations: ") + VanillaWikiTheme.GetTileDisplayName(capturedTile) + "\n"+RuntimeDataCardBuilder.Hint(context),
                 onActivated: () => onPickToTrail(new WikiLinkTarget(TileId: capturedTile)),
-                onRightActivated: context==SlotContext.Encyclopedia?()=>onNavigate(new WikiLinkTarget(TileId: capturedTile)):null);
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ? ()=>onNavigate(new WikiLinkTarget(TileId: capturedTile)):null);
             stationSlots.Add(slot);
             Append(slot);
         }
@@ -588,14 +598,14 @@ internal sealed class UsedInGridElement : UIElement, IReflowableElement
                 $"{VanillaWikiTheme.GetItemDisplayName(ing.Alternatives.Contains(materialId) ? materialId : ing.ItemId)}{(ing.Stack > 1 ? $"×{ing.Stack}" : "")}"));
             if (r.Ingredients.Count > 4)
                 ingSummary += " …";
-            string tip = $"{name}\n配方 1 / {product.Recipes.Count}：{ingSummary}\n{RuntimeDataCardBuilder.Hint(context)}";
+            string tip = $"{name}\n{WikiUi.T("配方", "Recipe")} 1 / {product.Recipes.Count} · {ingSummary}\n{RuntimeDataCardBuilder.Hint(context)}";
             return new NativeIconSlot(
                 new WikiIconRef(WikiIconKind.Item, VanillaId: id),
                 size: 36f,
                 stack: r.Stack,
                 fallbackTooltip: tip,
                 onActivated: () => onPickToTrail(new WikiLinkTarget(ItemId: id)),
-                onRightActivated: context == SlotContext.Encyclopedia ? () => onNavigate(new WikiLinkTarget(ItemId: id)) : null);
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ?  () => onNavigate(new WikiLinkTarget(ItemId: id)) : null);
         };
 
         if (products.Count > CollapsedLimit)
@@ -610,6 +620,15 @@ internal sealed class UsedInGridElement : UIElement, IReflowableElement
             };
         }
 
+        SyncVisibleSlots();
+    }
+
+    internal (bool Expanded, string Filter) ReadGrid() => (expanded, filterInput?.Text ?? "");
+    internal void RestoreGrid(bool all, string filter)
+    {
+        if (ReadGrid() == (all,filter)) return;
+        expanded = all;
+        filterInput?.SetText(filter, false);
         SyncVisibleSlots();
     }
 
@@ -728,7 +747,7 @@ internal sealed class ShimmerPanelElement : UIElement, IReflowableElement
                 size: 36f,
                 fallbackTooltip: WikiUi.T("投入微光：","Shimmer input: ") + VanillaWikiTheme.GetItemDisplayName(captured) + "\n"+RuntimeDataCardBuilder.Hint(context),
                 onActivated: () => onPickToTrail(new WikiLinkTarget(ItemId: captured)),
-                onRightActivated: context==SlotContext.Encyclopedia?()=>onNavigate(new WikiLinkTarget(ItemId: captured)):null);
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ? ()=>onNavigate(new WikiLinkTarget(ItemId: captured)):null);
             fromSlots.Add(slot);
             Append(slot);
         }
@@ -747,7 +766,8 @@ internal sealed class ShimmerPanelElement : UIElement, IReflowableElement
                 new WikiIconRef(WikiIconKind.Item, VanillaId: target),
                 size: 36f,
                 fallbackTooltip: WikiUi.T("微光转化为：","Shimmer output: ") + VanillaWikiTheme.GetItemDisplayName(target),
-                onActivated: () => onNavigate(new WikiLinkTarget(ItemId: target)));
+                onActivated: () => (context == SlotContext.Encyclopedia ? onPickToTrail : onNavigate)(new WikiLinkTarget(ItemId: target)),
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ?  () => onNavigate(new WikiLinkTarget(ItemId: target)) : null);
             Append(toSlot);
         }
     }
@@ -816,7 +836,7 @@ internal sealed class DropEntryRowElement : UIElement, IReflowableElement
                 size: 32f,
                 fallbackTooltip: name + "\n"+RuntimeDataCardBuilder.Hint(context),
                 onActivated: () => onPickToTrail(new WikiLinkTarget(NpcId: drop.NpcId)),
-                onRightActivated: context==SlotContext.Encyclopedia?()=>onNavigate(new WikiLinkTarget(NpcId: drop.NpcId)):null);
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ? ()=>onNavigate(new WikiLinkTarget(NpcId: drop.NpcId)):null);
 
             var inlines = new List<WikiInline>
             {
@@ -837,7 +857,7 @@ internal sealed class DropEntryRowElement : UIElement, IReflowableElement
                 stack: drop.Min == drop.Max ? drop.Min : 1,
                 fallbackTooltip: name + "\n"+RuntimeDataCardBuilder.Hint(context),
                 onActivated: () => onPickToTrail(new WikiLinkTarget(ItemId: drop.ItemId)),
-                onRightActivated: context==SlotContext.Encyclopedia?()=>onNavigate(new WikiLinkTarget(ItemId: drop.ItemId)):null);
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ? ()=>onNavigate(new WikiLinkTarget(ItemId: drop.ItemId)):null);
 
             var inlines = new List<WikiInline>
             {
@@ -865,7 +885,7 @@ internal sealed class DropEntryRowElement : UIElement, IReflowableElement
                 size: 32f,
                 fallbackTooltip: name + "\n" + RuntimeDataCardBuilder.Hint(context),
                 onActivated: () => onPickToTrail(new WikiLinkTarget(NpcId: offer.NpcId)),
-                onRightActivated: context == SlotContext.Encyclopedia ? () => onNavigate(new WikiLinkTarget(NpcId: offer.NpcId)) : null);
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ?  () => onNavigate(new WikiLinkTarget(NpcId: offer.NpcId)) : null);
             var inlines = new List<WikiInline>
             {
                 new LinkInline(name, new WikiLinkTarget(NpcId: offer.NpcId)),
@@ -884,7 +904,7 @@ internal sealed class DropEntryRowElement : UIElement, IReflowableElement
                 size: 32f,
                 fallbackTooltip: name + "\n" + RuntimeDataCardBuilder.Hint(context),
                 onActivated: () => onPickToTrail(new WikiLinkTarget(ItemId: offer.ItemId)),
-                onRightActivated: context == SlotContext.Encyclopedia ? () => onNavigate(new WikiLinkTarget(ItemId: offer.ItemId)) : null);
+                onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ?  () => onNavigate(new WikiLinkTarget(ItemId: offer.ItemId)) : null);
             var inlines = new List<WikiInline>
             {
                 new LinkInline(name, new WikiLinkTarget(ItemId: offer.ItemId)),
@@ -909,7 +929,7 @@ internal sealed class DropEntryRowElement : UIElement, IReflowableElement
             stack: !showContainer && drop.Min == drop.Max ? drop.Min : 1,
             fallbackTooltip: name + "\n" + RuntimeDataCardBuilder.Hint(context),
             onActivated: () => onPickToTrail(new WikiLinkTarget(ItemId: targetItemId)),
-            onRightActivated: context == SlotContext.Encyclopedia ? () => onNavigate(new WikiLinkTarget(ItemId: targetItemId)) : null);
+            onRightActivated: context is SlotContext.Encyclopedia or SlotContext.Comparison ?  () => onNavigate(new WikiLinkTarget(ItemId: targetItemId)) : null);
 
         var inlines = new List<WikiInline>
         {

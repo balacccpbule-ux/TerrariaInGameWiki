@@ -174,10 +174,17 @@ internal sealed partial class AgentWorkspace
             case "get_world_context":return new {world=guard.Context(context),recommendations=host.Todos.Recommendations()
                 .Select(r=>host.Repo.GetById(r.EntryId)).OfType<WikiEntry>().Where(e=>!guard.Blocks(e)).Select(Reference).ToArray()};
             case "get_planner_state":{
-                var b=Board(a);var allowed=b.Nodes.Where(n=>!Hidden(n)).Select(n=>n.Id).ToHashSet();
-                return new{boards=a.Page(P.Boards.Where(x=>!guard.Mentions(x.Name)).Select(x=>new{x.Id,x.Name})),board_id=b.Id,active_board_id=guard.Mentions(P.CurrentBoard.Name)?null:P.ActiveBoardId,
-                    nodes=a.Page(b.Nodes.Where(n=>allowed.Contains(n.Id)).Select(n=>new{n.Id,n.Title,n.X,n.Y,n.Scale,n.Count,status=n.Status.ToString(),note=guard.Safe(n.Note)})),
-                    edges=a.Page(b.Edges.Where(e=>allowed.Contains(e.FromNodeId)&&allowed.Contains(e.ToNodeId)).Select(e=>new{e.Id,from=e.FromNodeId,to=e.ToNodeId,style=e.Style.ToString(),label=guard.Safe(e.Label)}))};}
+                var b=PlannerReference.Visible(Board(a),host.Repo,guard);
+                string section=a.Text("section")??"all";
+                if(section is not ("all" or "nodes" or "edges" or "texts" or "strokes"))
+                    throw new ArgumentException("section: all/nodes/edges/texts/strokes");
+                bool Include(string value)=>section=="all" || section==value;
+                return new{boards=a.Page(P.BoardHeaders.Where(x=>!guard.Mentions(x.Name)).Select(x=>new{x.Id,x.Name})),
+                    board_id=b.Id,b.Name,b.Zoom,b.ViewOffsetX,b.ViewOffsetY,active_board_id=guard.Mentions(P.CurrentBoard.Name)?null:P.ActiveBoardId,
+                    nodes=Include("nodes")?a.Page(b.Nodes.Select(PlannerReference.Node)):null,
+                    edges=Include("edges")?a.Page(b.Edges.Select(PlannerReference.Edge)):null,
+                    texts=Include("texts")?a.Page(b.Texts):null,
+                    strokes=Include("strokes")?a.Page(PlannerReference.Lines(b)):null};}
             case "get_todo_tree":{
                 IEnumerable<object> Rows(){
                     foreach(var t in T.GetTasks()){
@@ -196,7 +203,7 @@ internal sealed partial class AgentWorkspace
                 var visible=Trail.Nodes.Where(n=>!guard.Mentions(n.Title)&&!guard.Mentions(n.EntryId)&&!guard.Blocks(host.Repo.GetById(n.EntryId))).ToArray();
                 var ids=visible.Select(n=>n.Key).ToHashSet();return new {
                     bookmarks=a.Page(Bookmarks.Select(host.Repo.GetById).OfType<WikiEntry>().Where(e=>!guard.Blocks(e)).Select(Reference)),
-                    exploration=a.Page(visible.Select(n=>new{n.Key,n.EntryId,n.Title,parent_key=n.ParentKey!=null&&ids.Contains(n.ParentKey)?n.ParentKey:null,n.X,n.Y,n.Scale}))};}
+                    exploration=a.Page(visible.Select(n=>new{n.Key,n.EntryId,n.Title,parent_key=n.ParentKey!=null&&ids.Contains(n.ParentKey)?n.ParentKey:null,uses_parent=n.IsProduct&&n.ParentKey!=null&&ids.Contains(n.ParentKey),n.X,n.Y,n.Scale}))};}
             default:throw new ArgumentException();
         }
     }

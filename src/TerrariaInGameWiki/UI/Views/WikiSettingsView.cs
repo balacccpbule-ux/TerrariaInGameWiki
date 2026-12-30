@@ -25,13 +25,16 @@ internal sealed partial class WikiSettingsView:UIElement
     private int lastWidth;
     private string notice="";
     private AdventureButton? batchButton;
-    private UIText? batchProgress;
+    private UIText? batchProgress,newModProgress;
     internal bool Focused=>fields.Values.Any(f=>f.Focused);
     private AiPlannerSettings Settings=>AdventureChat.Settings;
     private static string L(string zh,string en)=>WikiUi.T(zh,en);
 
-    internal WikiSettingsView()
+    private readonly Action<bool> navigateGroup;
+    private static bool IsMore(Section page)=>page is Section.Translation or Section.Library;
+    internal WikiSettingsView(Action<bool> navigateGroup)
     {
+        this.navigateGroup=navigateGroup;
         foreach(var page in Enum.GetValues<Section>())
         {
             var tab=new AdventureButton("",()=>Select(page));
@@ -45,13 +48,22 @@ internal sealed partial class WikiSettingsView:UIElement
     {
         Commit();
         foreach(var f in fields.Values)f.Blur();
-        locked=true;dirty.Clear();editingPersona=null;rebuild=true;staged=null;chooseProvider=false;
+        choosingPalette=false;locked=true;dirty.Clear();editingPersona=null;rebuild=true;staged=null;chooseProvider=false;
     }
-    internal void Open(){choosingLanguage=confirmTranslation=false;section=Section.General;scroll.ViewPosition=0;locked=true;rebuild=true;notice="";}
+    internal void Open(bool more=false){choosingLanguage=confirmTranslation=false;section=more?Section.Translation:Section.General;scroll.ViewPosition=0;locked=true;rebuild=true;notice="";}
     internal void OpenConnection() => Select(Section.Connection);
     internal void OpenButtons() => Select(Section.Buttons);
+    internal void OpenAppearance()
+    {
+        Select(Section.General);
+        choosingPalette=true;
+        scroll.ViewPosition=0;
+        rebuild=true;
+    }
     private void Select(Section page)
     {
+        // More and Config share this view. Route cross-group shortcuts through the top bar too.
+        if(IsMore(page)!=IsMore(section))navigateGroup(IsMore(page));
         if(page==section)return;
         Leave();section=page;notice="";scroll.ViewPosition=0;
     }
@@ -79,18 +91,44 @@ internal sealed partial class WikiSettingsView:UIElement
         var box=new VanillaSearchInput{Placeholder=label,MaskText=secret,ReadOnly=locked};
         box.SetText(value,false);fields[key]=box;
         box.OnTextChanged+=_=>{dirty.Add(key);editTime=DateTimeOffset.UtcNow;};
-        box.OnSubmitted+=_=>{Commit();if(dirty.Count==0)Leave();};
+        box.OnSubmitted+=_=>{
+            Commit();
+            if(dirty.Count!=0)return;
+            if(section==Section.General)box.Blur();
+            else Leave();
+        };
         return box;
     }
-    private void Generation(AiPlannerSettings s)
+    private void OpenRequestSettings()
     {
+        Commit();
+        if(dirty.Count!=0)return;
+        Select(Section.General);
+        locked=false;rebuild=true;scroll.ViewPosition=0;
+    }
+
+    // The only editable group on General. Unlike a connection, it owns no credentials.
+    private void RequestSettings(AiPlannerSettings s)
+    {
+        string hint=locked
+            ? WikiUi.Format("请求超时 {0} 秒    历史消息 {1} 条    最大输出 {2} tokens",
+                "Timeout {0}s    History {1} messages    Max output {2} tokens",s.TimeoutSeconds,s.ContextWindowMessages,s.MaxOutputTokens)
+            : L("所有模型共用，切换或导入连接时保留。","Shared by all models. Switching or importing connections keeps these values.");
+        Foldout(L("AI 通用参数","AI request settings"),hint,!locked,()=>{
+            if(locked)OpenRequestSettings();
+            else Leave();
+        });
+        if(locked)return;
+
         var controls=new[]{
-            ("timeout",L("超时（秒）","Timeout (s)"),s.TimeoutSeconds,"10–180"),
+            ("timeout",L("请求超时（秒）","Timeout (s)"),s.TimeoutSeconds,"10–180"),
             ("context",L("历史消息","History (messages)"),s.ContextWindowMessages,"12–100"),
-            ("output",L("最大输出","Max Tokens"),s.MaxOutputTokens,"1024–16384")
+            ("output",L("最大输出（tokens）","Max Tokens"),s.MaxOutputTokens,"1024–16384")
         };
         int width=lastWidth-52;
-        int cols=width>=705?3:1;
+        float minimum=controls.Max(c=>VanillaWikiTheme.MeasureText(c.Item2,0.76f).X+
+            VanillaWikiTheme.MeasureText(c.Item4,0.68f).X+28);
+        int cols=width>=Math.Max(705,minimum*3+28)?3:1;
         for(int i=0;i<controls.Length;i+=cols)
         {
             var row=AdventureLayout.Row(55);
@@ -99,14 +137,13 @@ internal sealed partial class WikiSettingsView:UIElement
                 var (key,label,value,range)=controls[i+j];
                 float x=j*(width+14f)/cols,w=(width+14f)/cols-14;
                 var caption=new UIText(label,0.76f){TextColor=VanillaWikiTheme.TextSecondary};
-                AdventureLayout.Place(row,caption,x+2,1,w-90,22);
                 float size=VanillaWikiTheme.MeasureText(range,0.68f).X;
+                AdventureLayout.Place(row,caption,x+2,1,w-size-14,22);
                 AdventureLayout.Place(row,new UIText(range,0.68f){TextColor=Color.LightSteelBlue},x+w-size-6,3,size+4,21);
                 AdventureLayout.Place(row,Input(key,label,value.ToString()),x,23,w,30);
             }
             list.Add(row);
         }
-        if(!locked)
         {
             var row=AdventureLayout.Row();
             var profiles=new[]{(AiRequestProfile.Local,L("本地均衡","Local balanced")),
@@ -121,7 +158,8 @@ internal sealed partial class WikiSettingsView:UIElement
             }
             list.Add(row);
         }
-        Text(L("本机连接使用均衡或低显存参数时，精简提示和旧对话，保留工具和当前问题。","Local profiles shorten prompts and older chats on loopback. Tools and your question stay intact."));
+        MarkProfile(s);
+        Text(L("本地模型回复慢时，可试用「本地均衡」。显存紧张时选「低显存」。","Try Local balanced for slow local replies or Low VRAM when GPU memory is limited."));
     }
     private readonly List<(AiRequestProfile Profile,AdventureButton Button)> profileButtons=[];
     private void MarkProfile(AiPlannerSettings s)
@@ -184,7 +222,6 @@ internal sealed partial class WikiSettingsView:UIElement
                     if(!Endpoint(norm)){notice=L("端点格式无效（远程需 HTTPS，本机可用 HTTP）","Invalid endpoint (HTTPS for remote, HTTP for localhost)");continue;}
                     var matched=AiProviderImporter.MatchPresetByEndpoint(norm);
                     s=s.WithEndpoint(matched?.Id??"Custom",norm);
-                    if(!dirty.Contains("timeout"))fields["timeout"].SetText(s.TimeoutSeconds.ToString(),false);
                     break;
                 case "model" when v.Length>0:s=s with {Model=v};break;
                 case "key" when v.Length>0 && !dirty.Contains("endpoint"):s=s with {ApiKey=v};break;
@@ -213,15 +250,21 @@ internal sealed partial class WikiSettingsView:UIElement
     }
     private AiPlannerSettings? staged,tested;
     private bool chooseProvider;
+    private string displayedProvider="";
     private void Preset(string name)
     {
         Commit();
         if(dirty.Count>0){notice=L("请先完成编辑。","Finish editing first.");return;}
         var p=AiPlannerPresets.GetPreset(name);
+        if(p.EndpointUrl.Length==0){
+            chooseProvider=false;locked=false;rebuild=true;
+            notice=L("先填写自定义 API 端点，再填写模型和密钥。","Enter the custom API endpoint first, then the model and key.");
+            return;
+        }
         if(Settings.EndpointUrl==p.EndpointUrl && Settings.ProviderPreset==p.ProviderPreset){
             chooseProvider=false;locked=false;rebuild=true;return;
         }
-        staged=Settings.WithEndpoint(p.ProviderPreset,p.EndpointUrl,preset:true) with {Model=p.Model,ApiKey="",AiEnabled=false};
+        staged=Settings.WithEndpoint(p.ProviderPreset,p.EndpointUrl) with {Model=p.Model,ApiKey="",AiEnabled=false};
         notice="";rebuild=true;scroll.ViewPosition=0;
     }
     private void ImportFromClipboard()
@@ -254,11 +297,12 @@ internal sealed partial class WikiSettingsView:UIElement
         Accent(L("确认连接配置","Review connection"));
         Text(L("目标服务    ","Destination    ")+(preset?.DisplayName??"Custom")+"    "+new Uri(next.EndpointUrl).GetLeftPart(UriPartial.Authority));
         Text(L("模型    ","Model    ")+next.Model+"     /     "+(next.ApiKey.Length==0?L("未提供密钥","No key supplied"):next.ApiKey==Settings.ApiKey?L("保留密钥","Keep key"):L("更新密钥","Replace key")));
-        Text(L($"超时 {next.TimeoutSeconds} 秒    历史 {next.ContextWindowMessages} 条    输出上限 {next.MaxOutputTokens}",
-            $"Timeout {next.TimeoutSeconds}s    History {next.ContextWindowMessages}    Max tokens {next.MaxOutputTokens}"));
         Accent(L("请确认密钥所属的服务地址。通用 sk- 密钥沿用当前地址。确认后 AI 暂停，测试连接后可启用。","Check the host. Generic sk- keys use your current endpoint. Saving pauses AI until you enable it."),"#FFCA95");
         Buttons((L("确认保存","Confirm settings"),()=>{
-            Save(next);staged=null;locked=false;chooseProvider=false;rebuild=true;
+            Save(Settings.WithEndpoint(next.ProviderPreset,next.EndpointUrl) with {
+                Model=next.Model,ApiKey=next.ApiKey,ApiKeyOrigin=next.ApiKeyOrigin,AiEnabled=false
+            });
+            staged=null;locked=false;chooseProvider=false;rebuild=true;
             notice=L("已保存。核对模型和密钥后测试连接。","Saved. Check model and key, then test.");}),
             (L("取消","Cancel"),()=>{staged=null;rebuild=true;notice=L("已取消，原配置未变。","Cancelled. Settings unchanged.");}));
     }
@@ -278,22 +322,31 @@ internal sealed partial class WikiSettingsView:UIElement
     private void Build()
     {
         foreach(var f in fields.Values)f.Blur();
+        newModProgress=null;
         fields.Clear();profileButtons.Clear();dirty.Clear();batchButton=null;batchProgress=null;
         float position=scroll.ViewPosition;
         list.Clear();
-        float stride=(lastWidth-20f)/tabs.Count;
+        bool more=IsMore(section);
+        float stride=(lastWidth-20f)/(more?2:tabs.Count-2);
+        int column=0;
         for(int i=0;i<tabs.Count;i++)
         {
+            if(IsMore((Section)i)!=more)
+            {
+                if(tabs[i].Parent!=null)tabs[i].Remove();
+                continue;
+            }
+            if(tabs[i].Parent==null)Append(tabs[i]);
             tabs[i].Label=(Section)i switch {
-                Section.General=>L("常用","General"),
+                Section.General=>L("通用","General"),
                 Section.Connection=>L("AI 连接","AI connection"),
-                Section.Persona=>L("向导角色","Personas"),
+                Section.Persona=>L("AI 人设","AI personas"),
                 Section.Limits=>L("使用限制","Usage limits"),
                 Section.Library=>L("资料库","Library"),
                 Section.Buttons=>L("按钮","Buttons"),
                 _=>L("词条翻译","Translation")
             };
-            tabs[i].Left.Set(13+i*stride,0);
+            tabs[i].Left.Set(13+column++*stride,0);
             tabs[i].Width.Set(stride-6,0);
             tabs[i].Selected=i==(int)section;
         }
@@ -310,10 +363,21 @@ internal sealed partial class WikiSettingsView:UIElement
         Recalculate();list.Recalculate();scroll.ViewPosition=position;
     }
 
-    private void Option(string title,string hint,bool? enabled,Action run,string action="")
+    private void AddOption(OptionRow row)
     {
-        var row=new OptionRow(title,hint,enabled,()=>{run();rebuild=true;},action);
         row.Width.Set(0,1);row.Height.Set(57,0);list.Add(row);
+    }
+
+    private void Option(string title,string hint,bool? enabled,Action run,string action="") =>
+        AddOption(new OptionRow(title,hint,enabled,()=>{run();rebuild=true;},action));
+
+    private void Foldout(string title,string hint,bool expanded,Action toggle,string? expand=null)
+    {
+        AddOption(new OptionRow(title,hint,null,()=>{
+            Commit();
+            if(dirty.Count!=0)return; // Keep invalid input visible for correction.
+            toggle();rebuild=true;
+        },expanded?L("收起","Collapse"):expand??L("展开","Expand")));
     }
 
     private sealed class OptionRow(string title,string hint,bool? enabled,Action run,string action):UIElement
@@ -414,11 +478,64 @@ internal sealed partial class WikiSettingsView:UIElement
         return L("未能保存待办设置。","Could not save HUD settings.");
     }
 
+    private void OpacitySettings(WikiClientConfig config)
+    {
+        void Adjust(bool canvas,int next)
+        {
+            var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(ModContent.GetInstance<WikiClientConfig>());
+            if(canvas)pending.PlannerBackgroundOpacity=Math.Clamp(next,0,100);
+            else pending.WikiBackgroundOpacity=Math.Clamp(next,0,100);
+            try{notice=config.SaveChanges(pending)==ConfigSaveResult.Success?"":L("未能保存透明度","Could not save opacity");}
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){notice=L("未能保存透明度","Could not save opacity");}
+            rebuild=true;
+        }
+        bool pair=lastWidth>=940;
+        var row=AdventureLayout.Row(72);
+        float width=pair?(lastWidth-50f)/2:lastWidth-44;
+        void Opacity(bool canvas,string title,int value)
+        {
+            var card=AdventureLayout.Place(row,new OpacityCard(title,value),canvas && pair?width+6:0,0,width,72);
+            var choices=new (string Label,int Next)[]{(L("透明","Transparent"),0),("−10%",value-10),
+                ("50%",50),("+10%",value+10),(L("不透明","Opaque"),100)};
+            float stride=(width-20)/choices.Length;
+            for(int i=0;i<choices.Length;i++)
+            {
+                var (label,next)=choices[i];
+                var button=new AdventureButton(label,()=>Adjust(canvas,next)){
+                    Selected=value==next,Disabled=(value==0 && next<0) || (value==100 && next>100)
+                };
+                AdventureLayout.Place(card,button,12+i*stride,34,stride-4,29);
+            }
+        }
+        Opacity(false,L("百科界面 · 背景不透明度","Wiki background opacity"),config.WikiBackgroundOpacity);
+        if(!pair){list.Add(row);row=AdventureLayout.Row(72);}
+        Opacity(true,L("规划板 · 画布不透明度","Planner canvas opacity"),config.PlannerBackgroundOpacity);
+        list.Add(row);
+    }
+
+    private sealed class OpacityCard(string title,int value):UIElement
+    {
+        protected override void DrawSelf(SpriteBatch sb)
+        {
+            var b=GetDimensions().ToRectangle();
+            VanillaWikiTheme.DrawVanillaBox(sb,b,VanillaWikiTheme.CardAltBg,VanillaWikiTheme.WindowBorder);
+            var scale=Math.Min(.8f,(b.Width-88)/Math.Max(1,VanillaWikiTheme.MeasureText(title,1).X));
+            VanillaWikiTheme.DrawBorderedText(sb,title,new(b.X+14,b.Y+6),VanillaWikiTheme.TextPrimary,scale);
+            WikiChrome.Label(sb,$"{value}%",new(b.Right-73,b.Y+3,62,25),WikiChrome.Gold,.8f);
+        }
+    }
+
     private void General(AiPlannerSettings s)
     {
         LiteSwitch();
-        LanguageControls(s);
+        PaletteSettings();
         var config=ModContent.GetInstance<WikiClientConfig>();
+        OpacitySettings(config);
+#if WIKI_LOCAL_COMPANION
+        if(OperatingSystem.IsWindows())CompanionSettings();
+#endif
+        RequestSettings(s);
+        LanguageControls(s);
         string wiki=WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki)),quick=WikiKeybinds.Label(nameof(WikiKeybinds.QuickSearch)),
             inspect=WikiKeybinds.Label(nameof(WikiKeybinds.InspectUnderCursor));
         Text(L("Afires 游戏内百科 · 工坊 3855070249    按键打开浏览器时，请核对模组名称与绑定键。","Afires In-Game Wiki · Workshop 3855070249    Browser opened? Check your installed mod and bindings."));
@@ -431,23 +548,6 @@ internal sealed partial class WikiSettingsView:UIElement
                 next.ShowConversionQuotes=!config.ShowConversionQuotes;
                 notice=config.SaveChanges(next)==ConfigSaveResult.Success?"":L("保存失败","Could not save");
             });
-        void Adjust(bool canvas,int next)
-        {
-            var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(ModContent.GetInstance<WikiClientConfig>());
-            if(canvas)pending.PlannerBackgroundOpacity=Math.Clamp(next,0,100);
-            else pending.WikiBackgroundOpacity=Math.Clamp(next,0,100);
-            try{notice=config.SaveChanges(pending)==ConfigSaveResult.Success?"":L("未能保存透明度","Could not save opacity");}
-            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){notice=L("未能保存透明度","Could not save opacity");}
-            rebuild=true;
-        }
-        void Opacity(bool canvas,string title,int value)
-        {
-            Text($"{title}    {value}%");
-            Buttons((L("透明","Transparent"),()=>Adjust(canvas,0)),("−10%",()=>Adjust(canvas,value-10)),
-                ("50%",()=>Adjust(canvas,50)),("+10%",()=>Adjust(canvas,value+10)),(L("不透明","Opaque"),()=>Adjust(canvas,100)));
-        }
-        Opacity(false,L("百科界面 · 背景不透明度","Wiki background opacity"),config.WikiBackgroundOpacity);
-        Opacity(true,L("规划板 · 画布不透明度","Planner canvas opacity"),config.PlannerBackgroundOpacity);
         Option(L("边角待办","Pinned tasks"),L("在屏幕边角显示置顶任务和材料持有量。","Show pinned tasks and material counts while playing."),
             config.ShowTodoHud,()=>notice=ToggleTaskHud());
         Option(L("AI 助手","AI guide"),L("启用完整助手和快速问答。服务商和密钥可在「AI 连接」中设置。","Enable full and quick AI. Set your provider and key in AI connection."),
@@ -467,16 +567,42 @@ internal sealed partial class WikiSettingsView:UIElement
     {
         if(staged is {} preview){PreviewConnection(preview);return;}
         Accent(L("选择服务商   →   填模型和密钥   →   测试连接   →   启用 AI","Choose provider   →   Model and key   →   Test   →   Enable"));
-        Buttons((L("选择服务商","Choose provider")+" · "+(AiPlannerPresets.Find(s.ProviderPreset)?.DisplayName??"Custom"),
-            ()=>{Commit();if(dirty.Count==0){chooseProvider=!chooseProvider;rebuild=true;}}),
-            ("OpenAI",()=>Preset("OpenAI")),("Claude",()=>Preset("Claude")),
-            ("LM Studio",()=>Preset("LM Studio")));
-        if(chooseProvider)Buttons(AiPlannerPresets.All.Select(p=>((string.Equals(s.ProviderPreset,p.Id,StringComparison.OrdinalIgnoreCase)?"✓ ":"")+p.DisplayName,(Action)(()=>Preset(p.Id)))).ToArray());
+        displayedProvider=s.ProviderPreset;
+        var current=AiPlannerPresets.Find(s.ProviderPreset);
+        string name=current is { EndpointUrl.Length: > 0 }?current.DisplayName:L("自定义","Custom");
+        Foldout(L("服务商","Provider")+"  ·  "+name,
+            L("可选云端服务、本地模型或自定义 API 地址。","Choose a cloud provider, a local model or your own API endpoint."),
+            chooseProvider,()=>chooseProvider=!chooseProvider,L("选择服务商","Choose provider"));
+        if(chooseProvider)
+        {
+            var builtIn=AiPlannerPresets.All.Where(p=>p.EndpointUrl.Length>0)
+                .ToLookup(p=>AiProviderImporter.IsLoopback(new Uri(p.EndpointUrl)));
+            void Group(string heading,IEnumerable<AiProviderPreset> providers)
+            {
+                Accent(heading);
+                int columns=Math.Clamp((lastWidth-44)/144,1,7);
+                float stride=Math.Min(185,(lastWidth-44f)/columns);
+                foreach(var line in providers.Chunk(columns))
+                {
+                    var row=AdventureLayout.Row(34);
+                    foreach(var p in line)
+                    {
+                        var button=new AdventureButton(p.DisplayName,()=>Preset(p.Id)){Selected=p==current};
+                        AdventureLayout.Place(row,button,row.Children.Count()*stride,0,stride-7,33);
+                    }
+                    list.Add(row);
+                }
+            }
+            Group(L("云端服务","Cloud services"),builtIn[false]);
+            Group(L("本地服务","Local services"),builtIn[true]);
+            Buttons((L("自定义 API 地址","Custom API endpoint"),()=>Preset("Custom")));
+            return;
+        }
         if(tested==s)Buttons((L("启用并提问","Enable and ask"),()=>{Save(s with {AiEnabled=true});Question?.Invoke(L("接下来做什么？","What should I do next?"));}));
         Option(L("AI 助手","AI guide"),L("保存配置后启用。联网提问使用你自己的服务。","Enable after setup. Online requests use your own provider."),
             s.AiEnabled,()=>Save(Settings with {AiEnabled=!s.AiEnabled}));
         Buttons(EditButton(),
-            (L("测试连接","Test connection"),()=>{Commit();if(dirty.Count>0){notice=L("请先完成当前编辑。","Finish editing first.");return;}var probe=Settings;tested=null;AdventureChat.Test(probe,ok=>{if(section==Section.Connection&&dirty.Count==0&&probe==Settings){tested=ok?probe:null;rebuild=true;}});notice="";}),
+            (L("测试连接","Test connection"),()=>{Commit();if(dirty.Count>0){notice=L("请先完成当前编辑。","Finish editing first.");return;}var probe=Settings;tested=null;AdventureChat.Test(probe,ok=>{if(section==Section.Connection&&dirty.Count==0&&probe==Settings){tested=ok?probe:null;if(ok)WikiUISystem.TestedConnection();rebuild=true;}});notice="";}),
             (L("导入连接配置","Import connection"),ImportFromClipboard),
             (L("导出模板","Export template"),ExportToClipboard));
         if(s.IsLocal)
@@ -487,7 +613,7 @@ internal sealed partial class WikiSettingsView:UIElement
         Field("endpoint",L("API 端点","API Endpoint"),s.EndpointUrl);
         Field("model",L("模型","Model"),s.Model);
         Field("key","API Key",s.ApiKey,true);
-        Generation(s);MarkProfile(s);
+        Buttons((L("前往通用参数","Open shared settings"),OpenRequestSettings));
     }
 
     private void Personas(AiPlannerSettings s)
@@ -517,28 +643,50 @@ internal sealed partial class WikiSettingsView:UIElement
     private void Limits()
     {
         if(AiVisitPlayer.Current is not {} visits)return;
+        Text(L("如果频繁询问 AI 打断了探索的节奏，不妨开启使用限制，给自己留些摸索的时间。",
+            "If frequent AI checks interrupt your exploration, try a visit limit to leave room for discovery."));
         Option(L("限制完整助手的使用次数","Limit full AI visits"),
             L("限制随角色保存。快速 AI 始终可用。","Limits are per character. Quick AI remains available."),
             visits.Choice==VisitChoice.Enabled,()=>visits.Choose(visits.Choice!=VisitChoice.Enabled,AiVisitPlayer.Now));
-        void EditTimeout(){OpenConnection();locked=false;}
-        if(locked)Buttons(EditButton(),(L("调整请求超时","Adjust timeout"),EditTimeout));
+        if(locked)Buttons(EditButton(),(L("调整请求超时","Adjust timeout"),OpenRequestSettings));
         else Buttons(EditButton(),(L("恢复使用限制默认值","Reset usage limits"),()=>{
             dirty.Clear();visits.ResetDefaults();rebuild=true;notice=L("使用限制已重置","Usage limits reset");
-        }),(L("调整请求超时","Adjust timeout"),EditTimeout));
+        }),(L("调整请求超时","Adjust timeout"),OpenRequestSettings));
         Field("visitPeriod",L("周期（分钟）","Period (min)"),visits.Period.ToString());
         Field("visitCount",L("每周期次数","Visits per period"),visits.Allowance.ToString());
         Field("visitWindow",L("重进窗口（分）","Reopen (min)"),visits.Window.ToString());
-        Text(L("这里只限制打开次数。等待回复的超时时间在「AI 连接」中设置。","These limits only count visits. Set the request timeout under AI connection."));
+        Text(L("这里只限制打开次数。请求超时请在「通用」中调整。","These limits only count visits. Set the request timeout under General."));
         Text(L("从首次打开助手起计时。重进窗口内再次打开不扣次数，保持百科开启可继续使用。",
             "The timer starts on first use. Reopening within the grace period costs no visit. An open wiki stays usable."));
     }
 
+    internal void RefreshTranslation(){if(section==Section.Translation)rebuild=true;}
     private void Translation(AiPlannerSettings s)
     {
-        Option(L("自动翻译","Auto-translate"),L("查看外文词条时自动翻译。","Translate foreign entries as you open them."),
-            s.AutoTranslateWiki,()=>Save(Settings with {AutoTranslateWiki=!s.AutoTranslateWiki}));
+        Option(L("翻译为","Translate to")+"  ·  "+WikiArticleLanguage.Label(WikiTranslationService.CurrentTargetLang),
+            L("词条和新模组资料共用目标语言，界面语言单独设置。","Entries and new mods share this language. Menus are independent."),
+            null,WikiUISystem.EditArticleLanguage,L("选择语言","Language"));
+        Option(L("自动翻译","Auto-translate"),L("阅读外文词条时在后台翻译，已缓存的译文会直接显示。","Translate while reading and reuse local translations."),
+            s.AutoTranslateWiki,()=>{
+                if(s.AutoTranslateWiki)Save(Settings with {AutoTranslateWiki=false,WikiTranslationChoiceMade=true});
+                else WikiUISystem.EditArticleLanguage();
+            });
         if(AdventureChat.Facade is {} facade)
         {
+            if(s.AutoTranslateWiki)
+            {
+                Option(L("自动翻译新模组","Translate new mods"),
+                    L("下次进世界时，缺译的名称、说明和条件将分批发给 AI。大模组可能产生较多费用。",
+                      "On world entry, send missing names, tips and conditions to AI in batches. Large mods can cost more."),
+                    s.AutoTranslateNewMods,()=>Save(Settings with {AutoTranslateNewMods=!s.AutoTranslateNewMods}));
+                if(s.AutoTranslateNewMods)
+                {
+                    var row=AdventureLayout.Row();
+                    newModProgress=AdventureLayout.Place(row,new UIText("",.72f),2,6,Math.Max(80,lastWidth-180),23);
+                    AdventureLayout.Button(row,lastWidth-169,115,L("重新检查","Check again"),()=>{if(!facade.AutoRunning)facade.PauseNewMods();});
+                    list.Add(row);
+                }
+            }
             var tr=facade.Translator;
             var batchRow=AdventureLayout.Row();
             batchButton=new AdventureButton("",()=>{
@@ -558,17 +706,33 @@ internal sealed partial class WikiSettingsView:UIElement
     private void RefreshBatch(WikiTranslationService translator)
     {
         if(batchButton==null || batchProgress==null)return;
+        if(newModProgress!=null && AdventureChat.Facade is {} facade)
+        {
+            var p=facade.NewMods.Progress;
+            string label=!WikiTranslateBarElement.Ready?L("配置并启用 AI 后继续","Waiting for AI setup"):
+                facade.AutoFailed?L("已暂停，请检查连接或译文后重试","Paused. Check the connection or translation."):
+                facade.AutoRunning?L("正在检查新模组","Checking new mods"):
+                p.Total>0?L("已完成","Complete"):L("暂无需要翻译的新模组","No new mods need translation");
+            if(p.Total>0)label+=$"    {p.Mod}    {p.Done}/{p.Total}";
+            if(newModProgress.Text!=label)newModProgress.SetText(label);
+        }
         batchButton.Label=translator.BatchRunning?L("停止批量翻译","Stop Batch Translate"):L("一键翻译外文词条","Batch Translate Foreign Entries");
         if(batchProgress.Text!=translator.BatchStatus)batchProgress.SetText(translator.BatchStatus);
     }
     public override void Update(GameTime time)
     {
         TickLibrary();
+#if WIKI_LOCAL_COMPANION
+        CheckCompanion();
+#endif
         if(section==Section.General && (shownRevision!=UiLanguageSession.Revision || shownCount!=UiLanguageSession.Count || shownBusy!=UiLanguageSession.Busy))
         {
             shownRevision=UiLanguageSession.Revision;shownCount=UiLanguageSession.Count;shownBusy=UiLanguageSession.Busy;
             rebuild=true;
         }
+        // A manual endpoint edit may change the provider. Never steal focus mid-edit.
+        if(section==Section.Connection && staged==null && displayedProvider!=Settings.ProviderPreset &&
+            !Focused && dirty.Count==0)rebuild=true;
         if(AdventureChat.Facade is {} facade)RefreshBatch(facade.Translator);
         int w=(int)GetDimensions().Width;
         if(w>100 && (w!=lastWidth || rebuild)){Commit();rebuild=false;lastWidth=w;Build();}

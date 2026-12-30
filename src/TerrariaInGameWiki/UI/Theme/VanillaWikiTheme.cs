@@ -13,29 +13,29 @@ namespace TerrariaInGameWiki.UI;
 
 internal static class VanillaWikiTheme
 {
-    public static readonly Color WindowSurface = new Color(42,54,100);
-    public static readonly Color WindowBg = new Color(44, 57, 105) * 0.94f;
-    public static readonly Color WindowBorder = new(18, 25, 53);
-    public static readonly Color WindowInnerBorder = new Color(112, 138, 214) * 0.45f;
-    public static readonly Color HeaderBg = new Color(31, 41, 82) * 0.96f;
-    public static readonly Color SidebarBg = new Color(36, 48, 92) * 0.88f;
-    public static readonly Color CardBg = new Color(58, 76, 140) * 0.82f;
-    public static readonly Color CardAltBg = new Color(49, 64, 120) * 0.82f;
-    public static readonly Color CardHover = new Color(75, 97, 176) * 0.94f;
-    public static readonly Color CardSelected = new Color(92, 120, 214) * 0.96f;
-    public static readonly Color ButtonBg = new Color(63, 82, 151) * 0.92f;
-    public static readonly Color ButtonHover = new Color(84, 109, 196) * 0.96f;
-    public static readonly Color ButtonDisabled = new Color(45, 54, 88) * 0.72f;
-    public static readonly Color InputBg = new Color(24, 33, 66) * 0.95f;
-    public static readonly Color InputFocusBorder = new(255, 231, 69);
+    public static Color WindowSurface => WikiPalette.Classic ? new Color(42,54,100) : WikiPalette.Current.Panel;
+    public static Color WindowBg => WikiPalette.Classic ? new Color(44, 57, 105) * 0.94f : WikiPalette.Current.Panel*.94f;
+    public static Color WindowBorder => WikiPalette.Classic ? new Color(18, 25, 53) : WikiPalette.Current.Border;
+    public static Color WindowInnerBorder => WikiPalette.Classic ? new Color(112, 138, 214) * 0.45f : WikiPalette.Current.Line*.61f;
+    public static Color HeaderBg => WikiPalette.Classic ? new Color(31, 41, 82) * 0.96f : WikiPalette.Current.Header*.96f;
+    public static Color SidebarBg => WikiPalette.Classic ? new Color(36, 48, 92) * 0.88f : WikiPalette.Current.Sidebar*.88f;
+    public static Color CardBg => WikiPalette.Classic ? new Color(58, 76, 140) * 0.82f : WikiPalette.Current.Card*.82f;
+    public static Color CardAltBg => WikiPalette.Classic ? new Color(49, 64, 120) * 0.82f : WikiPalette.Current.CardAlt*.82f;
+    public static Color CardHover => WikiPalette.Classic ? new Color(75, 97, 176) * 0.94f : WikiPalette.Current.Hover*.94f;
+    public static Color CardSelected => WikiPalette.Classic ? new Color(92, 120, 214) * 0.96f : WikiPalette.Current.Bright*.96f;
+    public static Color ButtonBg => WikiPalette.Classic ? new Color(63, 82, 151) * 0.92f : WikiPalette.Current.Button*.92f;
+    public static Color ButtonHover => WikiPalette.Classic ? new Color(84, 109, 196) * 0.96f : WikiPalette.Current.Active*.96f;
+    public static Color ButtonDisabled => WikiPalette.Classic ? new Color(45, 54, 88) * 0.72f : WikiPalette.Current.Panel*.72f;
+    public static Color InputBg => WikiPalette.Classic ? new Color(24, 33, 66) * 0.95f : WikiPalette.Current.Dark*.95f;
+    public static Color InputFocusBorder => WikiPalette.Classic ? new Color(255, 231, 69) : WikiPalette.Current.Accent;
 
-    public static readonly Color AccentGold = new(255, 231, 69);
-    public static readonly Color LinkColor = new(132, 220, 255);
-    public static readonly Color LinkHover = new(255, 238, 128);
+    public static Color AccentGold => WikiPalette.Classic ? new Color(255, 231, 69) : WikiPalette.Current.Accent;
+    public static Color LinkColor => WikiPalette.Classic ? new Color(132, 220, 255) : WikiPalette.Current.Link;
+    public static Color LinkHover => WikiPalette.Classic ? new Color(255, 238, 128) : WikiPalette.Current.Accent;
     public static readonly Color TextPrimary = new(244, 247, 255);
     public static readonly Color TextSecondary = new(206, 217, 242);
-    public static readonly Color TextMuted = new(164, 179, 214);
-    public static readonly Color DividerColor = new Color(128, 152, 224) * 0.42f;
+    public static Color TextMuted => WikiPalette.Classic ? new Color(164, 179, 214) : WikiPalette.Current.Muted;
+    public static Color DividerColor => WikiPalette.Classic ? new Color(128, 152, 224) * 0.42f : WikiPalette.Current.Line*.6f;
 
     public static Color ParseHexColor(string? hex, Color fallback)
     {

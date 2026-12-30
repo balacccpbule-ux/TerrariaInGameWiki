@@ -6,12 +6,13 @@ namespace TerrariaInGameWiki.UI;
 
 internal static class WikiChrome
 {
-    internal static readonly Color Gold = new(255,218,119);
-    internal static readonly Color Steel = new(64,88,148);
-    internal static readonly Color Deep = new(23,34,69);
-    internal static readonly Color Row = new(38,55,103);
-    internal static readonly Color Active = new(57,87,148);
-    internal static readonly Color Hover = new(48,73,132);
+    internal static readonly Color ToggleGold=new(255,218,119);
+    internal static Color Gold => WikiPalette.Classic ? ToggleGold : WikiPalette.Current.Accent;
+    internal static Color Steel => WikiPalette.Classic ? new Color(64,88,148) : WikiPalette.Current.Line;
+    internal static Color Deep => WikiPalette.Classic ? new Color(23,34,69) : WikiPalette.Current.Dark;
+    internal static Color Row => WikiPalette.Classic ? new Color(38,55,103) : WikiPalette.Current.Sidebar;
+    internal static Color Active => WikiPalette.Classic ? new Color(57,87,148) : WikiPalette.Current.Active;
+    internal static Color Hover => WikiPalette.Classic ? new Color(48,73,132) : WikiPalette.Current.Hover;
 
     // MouseText measures the tall Latin line box, leaving CJK ink above the visual centre.
     internal static void Label(SpriteBatch sb, string text, Rectangle rect, Color color, float scale=.74f)
@@ -47,10 +48,10 @@ internal static class WikiChrome
             sb.Draw(px,new Rectangle(r.X,r.Y,3,r.Height),selected?Gold:VanillaWikiTheme.LinkColor);
     }
 
-    internal static void Button(SpriteBatch sb, Rectangle r, bool enabled, bool hover, bool active)
+    internal static void Button(SpriteBatch sb, Rectangle r, bool enabled, bool hover, bool active, Color? border=null)
     {
-        Color edge=!enabled?new(40,55,96):hover?VanillaWikiTheme.LinkColor:active?Gold:Steel;
-        Color fill=!enabled?Deep:hover?Hover:active?Active:new(39,57,107);
-        VanillaWikiTheme.DrawVanillaBox(sb,r,fill,edge);
+        Color edge=!enabled?(WikiPalette.Classic?new(40,55,96):WikiPalette.Current.Border):hover?VanillaWikiTheme.LinkColor:active?Gold:Steel;
+        Color fill=!enabled?Deep:hover?Hover:active?Active:WikiPalette.Classic?new(39,57,107):WikiPalette.Current.Card;
+        VanillaWikiTheme.DrawVanillaBox(sb,r,fill,border??edge);
     }
 }

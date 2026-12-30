@@ -5,13 +5,17 @@ This **tModLoader 1.4.4** mod combines an in-game wiki, a crafting planner, a ta
 
 这是一个 **tModLoader 1.4.4** 模组，集成游戏内百科、合成规划板、待办任务和可选 AI 向导。按 **K** 打开百科，核心界面内置九种语言。
 
-## 1.2.2 试玩版 / Community Library preview
+## v1.3.0 · 多窗口百科与多树规划 / Wiki tabs and multi-tree planning
 
-[下载试玩版 / Download preview](https://github.com/balacccpbule-ux/TerrariaInGameWiki/releases/download/v1.2.2-preview.1/TerrariaInGameWiki.tmod) · [导入说明](docs/1.2.2-社区资料库.md) · [示例资料包](docs/社区资料包示例.json)
+**K** 打开百科。打开泰拉刃的词条，左键点材料速览，右键打开完整词条。想对比两件武器，开个新窗口，再按住 **Shift** 左键点另一个标签。每个窗口都有独立的临时规划板。
 
-按 K 打开百科，进入 **配置 → 资料库**。可以离线导入社区 JSON 或《魂系合成星图》单文件 HTML。完整 AI 检索需要对资料包单独授权。请自行提供有权使用的文件。
+**K** opens the wiki. Try Terra Blade. Left-click an ingredient for a quick look or right-click for the article. Open a new tab and **Shift-click** another tab to compare two items. Each tab has its own temporary board.
 
-Press K and open **Config → Library**. Import a JSON pack or the supported single-file Soul Atlas HTML locally. Full AI needs separate permission for each pack. Bring your own files.
+- **多树规划 / Multiple goals** · 先生成真永夜刃，再生成泰拉刃，匹配的分支会接入上级。再次生成直接定位。每个目标单独估算库存，同一棵树里一件材料只计一次。Build the True Night’s Edge tree, then Terra Blade. Matching branches are reused. Repeating a request locates the existing tree. Each goal estimates stock independently, counting each unit only once within that tree.
+- **社区资料 / Community references** · 在「更多 → 资料库」导入本地资料，与本局配方对照。Open **More → Library** to import local references and compare them with live recipes. Full AI needs separate permission for each pack.
+- **可选 AI / Optional AI** · 在 AI 页切换快速和完整模式，分开管理会话，按需引用画板。Switch between Quick and Full modes in the AI tab. Each chat keeps its own draft and board selection. Questions, translations and any included context go to your chosen AI service and may incur charges.
+
+[使用指南](docs/1.3.0-临时规划板和AI窗口.md) · [资料库与导入](docs/1.2.2-社区资料库.md) · [示例资料包](docs/社区资料包示例.json)
 
 ## 稳定版 / Stable release
 
@@ -25,11 +29,11 @@ Press K and open **Config → Library**. Import a JSON pack or the supported sin
 1. Copy `TerrariaInGameWiki.tmod` into the tModLoader **Mods** folder, enable the mod and reload. On Windows the default folder is `Documents\My Games\Terraria\tModLoader\Mods`.
    将文件放入 tModLoader 的 **Mods** 文件夹，启用并重载模组。
 2. Press **K → Config → General → UI language**. Reopen the Wiki to refresh the interface. AI is optional and can translate missing labels and 20 additional languages using your own provider.
-   按 **K → 配置 → 常用 → 界面语言**，切换后重新打开百科。内置语言无需 AI。自行配置的 AI 可补译缺失文字，另支持 20 种目标语言。
+   按 **K → 配置 → 通用 → 界面语言**，切换后重新打开百科。内置语言无需 AI。自行配置的 AI 可补译缺失文字，另支持 20 种目标语言。
 3. Click the search box, enter `@ModName` and press Enter to browse a mod. Choose an item and click **Build tree**. **Smart** folds ingredients you have, **Direct** shows one level and **All levels** expands the whole tree.
    点击搜索框，输入 `@模组名` 后回车即可浏览模组。打开物品后生成合成树，可切换智能列树、只看一级或全部列出。
-4. For a simpler layout, go to **Config → General → Lite mode**. Choose individual controls in **Config → Buttons**, or right-click **Wiki Tips** in your inventory.
-   想精简界面，可以在 **配置 → 常用** 开启轻便模式，在 **配置 → 按钮** 逐项选择。右键背包里的「百科 Tips」也能直达按钮设置。
+4. Click **Lite** in the top bar for a simpler layout. Adjust controls in **Config → Buttons** and colors or opacity in **Config → General**.
+   点顶栏「轻便」精简布局。在「配置 → 按钮」调整入口，在「配置 → 通用」调整配色与背景不透明度。更新后首次进入游戏时，两组背景不透明度设为 50%。
 
 ---
 
@@ -121,7 +125,7 @@ You can rebind any hotkey visually inside the Wiki's **`⚙ Config`** tab or tMo
 
 ## Building & Testing / 构建与测试
 
-### Run Unit Tests (822 tests, no tModLoader required)
+### Run Unit Tests (.NET 8, no tModLoader required)
 ```bash
 dotnet test tests/TerrariaInGameWiki.Tests/TerrariaInGameWiki.Tests.csproj -c Release
 ```

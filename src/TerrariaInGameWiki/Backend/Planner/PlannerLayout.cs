@@ -68,13 +68,11 @@ public static class PlannerLayout
         return Place(offsets,[],topDown,(float)dx,(float)dy,automatic:true,tier);
     }
 
-    private static (double X,double Y)[] Offsets(IReadOnlyList<string> keys,IEnumerable<(string FromKey,string ToKey)> edges,
-        float width,float height,float spacingX,float spacingY,bool topDown,
-        float note=0,float aspect=2,IReadOnlyList<PlannerNode>? nodes=null,float baseHeight=0)
+    // Both canvases use the same dependency forest. The narrow view walks it
+    // as an outline, while the full planner fits whole subtrees to the canvas.
+    internal static (List<int>[] Children,int[] Roots,List<int> Order,bool IsForest) Hierarchy(
+        IReadOnlyList<string> keys,IEnumerable<(string FromKey,string ToKey)> edges)
     {
-        if(!float.IsFinite(width) || width<=0 || !float.IsFinite(height) || height<=0 ||
-           !float.IsFinite(spacingX) || spacingX<width || !float.IsFinite(spacingY) || spacingY<height)
-            throw new ArgumentException("卡片宽高必须为正有限数，两个方向的步距均须为有限数且足以容纳卡片。");
         int count=keys.Count;
         var indices=new Dictionary<string,int>(count);
         var children=new List<int>[count];
@@ -114,6 +112,18 @@ public static class PlannerLayout
         var order=new List<int>(roots);
         for(int i=0;i<order.Count;i++)
             order.AddRange(children[order[i]]);
+        return (children,roots,order,isForest);
+    }
+
+    private static (double X,double Y)[] Offsets(IReadOnlyList<string> keys,IEnumerable<(string FromKey,string ToKey)> edges,
+        float width,float height,float spacingX,float spacingY,bool topDown,
+        float note=0,float aspect=2,IReadOnlyList<PlannerNode>? nodes=null,float baseHeight=0)
+    {
+        if(!float.IsFinite(width) || width<=0 || !float.IsFinite(height) || height<=0 ||
+           !float.IsFinite(spacingX) || spacingX<width || !float.IsFinite(spacingY) || spacingY<height)
+            throw new ArgumentException("卡片宽高必须为正有限数，两个方向的步距均须为有限数且足以容纳卡片。");
+        int count=keys.Count;
+        var (children,roots,order,isForest)=Hierarchy(keys,edges);
 
         // Contours run deepest level first, so a chain can extend its child's
         // contour in O(1). Only levels occupied by BOTH siblings constrain spacing.

@@ -665,6 +665,23 @@ internal sealed class CollapsibleSectionCard : UIElement, IReflowableElement
 
     public string Heading => heading;
     internal bool Collapsed => collapsed;
+    internal sealed record ReadingState(string Heading, bool Collapsed, int RecipePage, (bool Expanded, string Filter)? Grid);
+    internal ReadingState CaptureReading() => new(heading, collapsed,
+        children.OfType<RecipePageElement>().FirstOrDefault()?.CurrentPage ?? 0,
+        children.OfType<UsedInGridElement>().FirstOrDefault()?.ReadGrid());
+
+    internal void RestoreReading(ReadingState state)
+    {
+        if (state.Heading != heading) return;
+        collapsed = state.Collapsed;
+        foreach (var child in children)
+        {
+            if (child is RecipePageElement recipes) recipes.RestorePage(state.RecipePage);
+            if (child is UsedInGridElement grid && state.Grid is {} saved) grid.RestoreGrid(saved.Expanded,saved.Filter);
+            if (collapsed) child.Remove();
+            else if (child.Parent == null) Append(child);
+        }
+    }
     internal Func<(string Label,bool Enabled,bool Ready)>? TranslationAction;
     internal Action? Translate;
     private Rectangle translationRect;

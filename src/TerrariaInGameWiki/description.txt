@@ -1,5 +1,5 @@
-Afires · 工坊 3855070249。若按键跳到浏览器，请在控制设置核对本模组的实际键位。配置 → 资料库可离线导入社区资料，另行授权后可用完整 AI 核对。
-Afires · Workshop 3855070249. Browser opened? Check this mod’s bindings in Controls. Import references in Config → Library. Full AI needs separate permission.
+Afires · 工坊 3855070249。若按键跳到浏览器，请在控制设置核对本模组的实际键位。更多 → 资料库可离线导入社区资料，另行授权后可用完整 AI 核对。
+Afires · Workshop 3855070249. Browser opened? Check this mod’s bindings in Controls. Import references in More → Library. Full AI needs separate permission.
 
 Afires的游戏内Wiki/自定义规划板「AI辅助」。按 K 查原版和已加载模组，点「生成规划图」看还缺什么，点「+追踪配方」加入待办，需要时打开边角待办。L 速查，I 直查光标目标。时期配装和规划板同样可离线使用，无需密钥。
 

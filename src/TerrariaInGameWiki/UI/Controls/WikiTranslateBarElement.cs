@@ -19,7 +19,8 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
     private readonly string language = WikiTranslationService.CurrentTargetLang;
     private WikiTranslationView view;
     internal static bool Ready=>AdventureChat.Settings.AiEnabled && AiPlannerService.IsConfigured(AdventureChat.Settings);
-    private bool translating;
+    private bool translating,autoStarted;
+    private int visibleTicks;
     private int? activeSection;
     private int? refreshProgress;
     private int cacheRevision;
@@ -36,8 +37,6 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
         this.refresh = refresh;
         this.message = message;
         cacheRevision = facade.Translator.CacheRevision;
-        if (view.Entry == null && message == null && Ready && AdventureChat.Settings.AutoTranslateWiki)
-            Trigger(null,false);
     }
 
     internal void Attach(CollapsibleSectionCard card, int index)
@@ -120,6 +119,16 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
+        if(!autoStarted && !translating && view.Entry==null && message==null && language==WikiTranslationService.CurrentTargetLang)
+        {
+            WikiUISystem.SawForeignArticle();
+            // Do not bill players for transient results or UI that was built but never opened.
+            if(Ready && AdventureChat.Settings.AutoTranslateWiki && ++visibleTicks>=24)
+            {
+                autoStarted=true;
+                Trigger(null,false);
+            }
+        }
         if (cacheRevision == facade.Translator.CacheRevision) return;
         cacheRevision = facade.Translator.CacheRevision;
         view = facade.Translator.Inspect(original,language);

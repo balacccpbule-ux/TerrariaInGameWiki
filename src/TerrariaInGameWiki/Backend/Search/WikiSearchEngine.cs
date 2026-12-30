@@ -5,8 +5,12 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
     private volatile WikiSearchEngine? display;
     private readonly Pinyin phonetics;
     private readonly IReadOnlyDictionary<string,string>? displayNames;
-    internal void RefreshTerms(IEnumerable<WikiEntry> source)
-        =>display=new WikiSearchEngine(source,phonetics,showModContent,displayNames,display??this);
+    internal void RefreshTerms(IEnumerable<WikiEntry> source)=>PrepareTerms(source)();
+    internal Action PrepareTerms(IEnumerable<WikiEntry> source)
+    {
+        var next=new WikiSearchEngine(source,phonetics,showModContent,displayNames,display??this);
+        return ()=>display=next;
+    }
     private record Indexed(WikiEntry Entry, string Id, string Title, string English, string[] Aliases,
         string[] Full, string[] Initials, string Summary, string[] Headings, string SortKey,string? Qualified);
     internal ModSource? Source(string? id)=>(display?.mods??mods).Find(id);
@@ -98,9 +102,13 @@ public sealed class WikiSearchEngine : IWikiSearchEngine
 
     internal PlayerSearchResults BrowseForPlayer(string text, WikiBrowseCategory category,
         string? sourceMod = null, IReadOnlyList<string>? bookmarks = null)
+        =>BrowsePlayerSnapshot(text,category,sourceMod,showModContent(),bookmarks);
+
+    // A background reader receives the visibility flag from the game thread.
+    internal PlayerSearchResults BrowsePlayerSnapshot(string text,WikiBrowseCategory category,
+        string? sourceMod,bool includeMods,IReadOnlyList<string>? bookmarks=null)
     {
-        if(display is {} newer)return newer.BrowseForPlayer(text,category,sourceMod,bookmarks);
-        bool includeMods = showModContent();
+        if(display is {} newer)return newer.BrowsePlayerSnapshot(text,category,sourceMod,includeMods,bookmarks);
         var parsed = mods.Parse(text);
         if (parsed.Sources is { } sourceOptions)
         {

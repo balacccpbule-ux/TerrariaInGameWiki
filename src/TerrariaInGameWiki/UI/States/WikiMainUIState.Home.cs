@@ -55,7 +55,7 @@ internal sealed partial class WikiMainUIState
             if (left == 103 && book is { IsLoaded: true })
             {
                 var stamp = new Rectangle(r.X+18,r.Center.Y-35,70,70);
-                VanillaWikiTheme.DrawVanillaBox(sb,stamp,new Color(21,30,60),new Color(220,171,87));
+                VanillaWikiTheme.DrawVanillaBox(sb,stamp,WikiPalette.Classic?new Color(21,30,60):WikiChrome.Deep,new Color(220,171,87));
                 stamp.Inflate(-3,-3);
                 sb.Draw(book.Value,stamp,Color.White);
             }
@@ -143,12 +143,12 @@ internal sealed partial class WikiMainUIState
             protected override void DrawSelf(SpriteBatch sb)
             {
                 Rectangle r=GetDimensions().ToRectangle();
-                Color fill=Color.Lerp(new Color(32,47,90),accent,IsMouseHovering ? .20f : .055f);
-                Color edge=IsMouseHovering?accent:Color.Lerp(new(51,74,126),accent,.18f);
+                Color fill=Color.Lerp(WikiPalette.Classic?new Color(32,47,90):WikiPalette.Current.Panel,accent,IsMouseHovering ? .20f : .055f);
+                Color edge=IsMouseHovering?accent:Color.Lerp(WikiPalette.Classic?new(51,74,126):WikiChrome.Steel,accent,.18f);
                 VanillaWikiTheme.DrawVanillaBox(sb,r,fill,edge,accent*.16f);
                 int side=compact?34:46;
                 Rectangle slot=new(r.X+(compact?10:15),r.Center.Y-side/2,side,side);
-                VanillaWikiTheme.DrawVanillaBox(sb,slot,new Color(22,32,66),Color.Lerp(fill,accent,.5f),accent*.18f);
+                VanillaWikiTheme.DrawVanillaBox(sb,slot,WikiPalette.Classic?new Color(22,32,66):WikiChrome.Deep,Color.Lerp(fill,accent,.5f),accent*.18f);
                 slot.Inflate(-4,-4);
                 VanillaWikiTheme.DrawNativeIcon(sb,icon,slot);
                 int x=r.X+(compact?53:73), y=r.Center.Y-11-text.Length*9;
@@ -207,7 +207,7 @@ internal sealed partial class WikiMainUIState
                 box.Offset(r.X,r.Y);
                 Rectangle keycap=new(box.X,box.Center.Y-12,box.Width,24);
                 Color color=i<3?new(255,222,137):new(136,228,247);
-                VanillaWikiTheme.DrawVanillaBox(sb,keycap,new Color(23,36,70),Color.Lerp(new(52,66,122),color,.42f));
+                VanillaWikiTheme.DrawVanillaBox(sb,keycap,WikiPalette.Classic?new Color(23,36,70):WikiChrome.Deep,Color.Lerp(WikiPalette.Classic?new(52,66,122):WikiChrome.Steel,color,.42f));
                 WikiChrome.Label(sb,key,keycap,color,.74f);
                 if(key!=rows[i].Key && keycap.Contains(Main.MouseScreen.ToPoint()))WikiHover.Offer(this,null,rows[i].Key);
                 int y=box.Center.Y-lines.Length*9+2;

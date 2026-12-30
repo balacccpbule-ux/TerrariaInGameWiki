@@ -41,10 +41,10 @@ internal sealed class WikiTranslationDocument
         foreach (var (chapter,indices) in Chapters.ToArray())
         {
             indices.RemoveAll(i => !Units[i].HasWords);
-            if (!indices.Any(i => WikiTranslationLanguage.HasForeignText(Units[i].Plain,chinese)))
+            if (!indices.Any(i => WikiArticleLanguage.Foreign(Units[i].Plain,language)))
                 Chapters.Remove(chapter);
         }
-        if (repository != null) BuildGlossary(repository, links, chinese);
+        if (repository != null && language is "zh-Hans" or "en-US" or "en" or "zh") BuildGlossary(repository, links, chinese);
     }
 
     internal bool Untranslated(int index, string text, string lang) =>

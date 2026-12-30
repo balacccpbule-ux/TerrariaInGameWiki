@@ -38,6 +38,9 @@ public sealed partial class WikiUISystem
     {
         if(recipeBuild==null)return;
         mainState?.ClearRecipePreview();
+#if WIKI_LOCAL_COMPANION
+        SetPlacementResult(recipeBuild,"cancelled");
+#endif
         recipeBuild.Dispose();
         recipeBuild=null;
         mainState?.ShowStatusMessage(WikiUi.T("已取消，画板未修改。","Cancelled. Board unchanged."));
@@ -53,8 +56,13 @@ public sealed partial class WikiUISystem
             if(job.Work.IsCompletedSuccessfully && job.Work.Result.Added.Count>150 &&
                 !mainState.CheckRecipePreview(job,ref checkedCards)){pending=true;return;}
             var nodes=planner.FinishRecipeBuild(job);
+#if WIKI_LOCAL_COMPANION
+            SetPlacementResult(job,"committed");
+#endif
             if(!expandingBranch && nodes.Count>0)mainState.FocusRecipePlan(nodes);
-            mainState.ShowStatusMessage(expandingBranch
+            mainState.ShowStatusMessage(job.Located
+                ?WikiUi.Format("已定位已有合成树 · {0}","Located existing tree · {0}",nodes[0].Title)
+                :expandingBranch
                 ?WikiUi.Format("已展开 {0} 个材料节点。","Expanded {0} ingredients.",nodes.Count)
                 :WikiUi.Format("智能列树 · 共 {0} 个节点，已备齐的材料可手动展开。","Smart · {0} nodes. Open stocked branches for details.",nodes.Count));
         }
@@ -67,6 +75,9 @@ public sealed partial class WikiUISystem
         {
             if(!pending)
             {
+#if WIKI_LOCAL_COMPANION
+                SetPlacementResult(job,"failed");
+#endif
                 mainState?.ClearRecipePreview();
                 recipeBuild=null;
                 job.Dispose();

@@ -1,5 +1,5 @@
-[b]Afires 的游戏内 Wiki · 工坊 3855070249[/b]    默认 K 在游戏里打开。若跳到浏览器，请在「设置 → 控制」核对模组名称与键位。社区资料可从「配置 → 资料库」离线导入，是否允许完整 AI 检索由你决定。
-[b]Afires’s In-Game Wiki · 3855070249[/b]    K opens the wiki in game by default. If a browser opens, check your bindings. Config → Library imports local references. AI access is optional.
+[b]Afires 的游戏内 Wiki · 工坊 3855070249[/b]    默认 K 在游戏里打开。若跳到浏览器，请在「设置 → 控制」核对模组名称与键位。社区资料可从「更多 → 资料库」离线导入，是否允许完整 AI 检索由你决定。
+[b]Afires’s In-Game Wiki · 3855070249[/b]    K opens the wiki in game by default. If a browser opens, check your bindings. More → Library imports local references. AI access is optional.
 
 [h2]想做一件装备，还缺什么？[/h2]
 按 [b]K[/b]，选一件装备，点击[b]生成规划图[/b]。合成树会自动收起已备齐的分支，显示每种材料的库存和需求。用[b]+追踪配方[/b]加入待办。想在探索时查看缺口，在待办页开启边角显示。

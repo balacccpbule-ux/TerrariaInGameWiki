@@ -17,14 +17,16 @@ internal static class WikiTranslationLanguage
         "statistics","information","description","obtain","yes","no","required","inventory","explosive"
     };
     private static bool Han(char c) => c is >= '\u3400' and <= '\u9fff';
-    internal static bool HasForeignText(string text, bool chinese) =>
-        chinese ? text.Any(char.IsAsciiLetter) : text.Any(Han);
 
     internal static bool Untranslated(WikiTranslationUnit unit, string translation, bool heading,
         string language, Dictionary<string,string> glossary)
     {
         bool chinese = language.StartsWith("zh",StringComparison.OrdinalIgnoreCase);
-        if (!HasForeignText(unit.Plain,chinese)) return false;
+        if (!WikiArticleLanguage.Foreign(unit.Plain,language)) return false;
+        if (unit.Plain.Count(char.IsLetter)>=12 && translation.Trim().Equals(unit.Plain.Trim(),StringComparison.OrdinalIgnoreCase)
+            && unit.Plain.Any(c=>c>127 && char.IsLetter(c)))return true;
+        if(!chinese && !language.StartsWith("en",StringComparison.OrdinalIgnoreCase))
+            return unit.Plain.Count(char.IsLetter)>=12 && translation.Trim().Equals(unit.Plain.Trim(),StringComparison.OrdinalIgnoreCase);
         string text = Ignored.Replace(translation," ");
         if (!chinese)
             return text.Count(Han) >= 5 || (text.Any(Han) && !text.Any(char.IsAsciiLetter));

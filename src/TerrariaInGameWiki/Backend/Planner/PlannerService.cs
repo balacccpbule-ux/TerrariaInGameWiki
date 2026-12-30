@@ -58,6 +58,7 @@ public sealed partial class PlannerService : IPlannerService
         Texts=[..(b.Texts??[])],
         Strokes=(b.Strokes??[]).Select(CopyStroke).ToList()
     };
+    internal PlannerBoard? ReferenceBoard(string id)=>store.Value.Boards.Find(b=>b.Id==id) is {} b ? CopyBoard(b) : null;
     public PlannerBoard CurrentBoard=>CopyBoard(Board);
     internal (string Name,string[] Titles) ChatSummary(){var b=Board;return (b.Name,b.Nodes.Take(16).Select(n=>n.Title).ToArray());}
     public IReadOnlyList<PlannerBoard> Boards=>store.Value.Boards.Select(CopyBoard).ToArray();
@@ -439,6 +440,11 @@ public sealed partial class PlannerService : IPlannerService
             pasted[i]=pasted[i] with {X=points[i].X,Y=points[i].Y};
         return (board with {Nodes=[..board.Nodes,..pasted],Edges=[..board.Edges,..importedEdges]},pasted);
     }
+    // Use the real import pipeline on an empty board, without saving or
+    // changing selection. On placement the same tree can move to avoid cards.
+    internal IReadOnlyList<PlannerNode> PreviewPaste(IReadOnlyList<PlannerImportNode> nodes,
+        IReadOnlyList<PlannerImportEdge> edges) => Import(new(),nodes,edges,0,0,false).Pasted;
+
     public IReadOnlyList<PlannerNode> PasteSubgraph(IReadOnlyList<PlannerImportNode> nodes,IReadOnlyList<PlannerImportEdge> edges,
         float originX,float originY,bool verticalLayout=true)
     {
@@ -483,12 +489,17 @@ public sealed partial class PlannerService : IPlannerService
         if(maxNodes==0) return [];
         var item=GoalEntities.Item(repo,targetItemId);
         var root = ItemNode(item,targetItemId,count);
+        var forest=new PlannerForest(Board);
         var tree=new List<Branch>{new(root,item,0,null)};
         if(key!=null)
         {
-            var bill=BuildBill(repo,item,RecipeRoute.Require(item,key),count,build);
+            var selected=RecipeRoute.Require(item,key);
+            var existing=ExistingRecipe(root with {SelectedRecipe=key},forest);
+            if(existing!=null && signature==null)return [existing];
+            var bill=BuildBill(repo,item,selected,count,build);
             if(signature!=null && bill.Signature!=signature)
                 throw new InvalidOperationException("这条多级路线已变更，请重新核验。");
+            if(existing!=null)return [existing];
             tree.Clear();
             for(int i=0;i<bill.Nodes.Count;i++)
             {
@@ -517,6 +528,7 @@ public sealed partial class PlannerService : IPlannerService
             }
         }
 
+        if(key==null && tree.Count>1 && ExistingRecipe(root,forest) is {} prior)return [prior];
         var placed=tree.Select(b=>b.Node).ToList();
         var edges=new List<PlannerEdge>();
         foreach(var branch in tree)
@@ -525,14 +537,7 @@ public sealed partial class PlannerService : IPlannerService
                 edges.Add(new(Guid.NewGuid().ToString("N"),branch.Node.Id,parent.Node.Id,"原料"));
         }
         build?.Report(RecipeStep.Layout,placed.Count);
-        var offsets=PlannerLayout.Forest(placed,edges,topDown:false,CardTier,LayoutAspect);
-        var points=PlannerLayout.Place(offsets,Board.Nodes,false,originX,originY,automatic:true,
-            tier:CardTier,hasNotes:placed.Any(n=>!string.IsNullOrWhiteSpace(n.Note)));
-        float dx=position.HasValue?Finite(position.Value.X)-points[0].X:0;
-        float dy=position.HasValue?Finite(position.Value.Y)-points[0].Y:0;
-        for(int i=0;i<placed.Count;i++) placed[i]=placed[i] with {X=points[i].X+dx,Y=points[i].Y+dy};
-        Save(Board with { Nodes=[..Board.Nodes,..placed],Edges=[..Board.Edges,..edges] });
-        return placed;
+        return MergeRecipeTree(forest,placed,edges,originX,originY,position);
     }
 
     internal bool HasRecipe(PlannerNode node)
@@ -545,6 +550,11 @@ public sealed partial class PlannerService : IPlannerService
         edge.Style==PlannerEdgeStyle.Arrow && (edge.Label=="原料" ||
             child.MaterialRequirement is {} requirement && requirement.RecipeKey==parent.SelectedRecipe);
 
+    // Hide the workstation with the corresponding recipe, without counting
+    // it as a consumed ingredient in direct-only mode or material totals.
+    internal static bool IsStationLink(PlannerEdge edge) =>
+        edge.Style==PlannerEdgeStyle.Arrow && edge.Label=="工作站";
+
     private static bool HasMaterialLinks(PlannerBoard board,PlannerNode parent)
     {
         return board.Edges.Any(e=>e.ToNodeId==parent.Id &&
@@ -556,14 +566,14 @@ public sealed partial class PlannerService : IPlannerService
 
     // Collapse is a view operation. Follow recipe links only, retaining shared branches
     // wherever another visible goal still needs them.
-    internal static PlannerBoard VisibleBoard(PlannerBoard board,IReadOnlySet<string>? automatic=null)
+    internal static PlannerBoard VisibleBoard(PlannerBoard board,IReadOnlySet<string>? automatic=null,IReadOnlySet<string>? revealed=null)
     {
-        bool Folded(PlannerNode n)=>n.RecipeCollapsed || automatic?.Contains(n.Id)==true;
+        bool Folded(PlannerNode n)=>(n.RecipeCollapsed || automatic?.Contains(n.Id)==true) && revealed?.Contains(n.Id)!=true;
         if(!board.Nodes.Any(Folded))return board;
         var nodes=board.Nodes.ToDictionary(n=>n.Id);
         var parentsLeft=board.Edges.GroupBy(e=>e.FromNodeId).ToDictionary(g=>g.Key,g=>g.Count());
         var ingredients=board.Edges.Where(e=>nodes.TryGetValue(e.ToNodeId,out var parent) &&
-            nodes.TryGetValue(e.FromNodeId,out var child) && IsMaterialLink(e,parent,child)).ToLookup(e=>e.ToNodeId);
+            nodes.TryGetValue(e.FromNodeId,out var child) && (IsMaterialLink(e,parent,child) || IsStationLink(e))).ToLookup(e=>e.ToNodeId);
         var hidden=new HashSet<string>();
         var pending=new Queue<string>(board.Nodes.Where(Folded).Select(n=>n.Id));
         var visited=new HashSet<string>();
@@ -576,7 +586,7 @@ public sealed partial class PlannerService : IPlannerService
         return board with {
             Nodes=board.Nodes.Where(n=>!hidden.Contains(n.Id)).ToList(),
             Edges=board.Edges.Where(e=>!hidden.Contains(e.FromNodeId) && !hidden.Contains(e.ToNodeId) &&
-                !(Folded(nodes[e.ToNodeId]) && IsMaterialLink(e,nodes[e.ToNodeId],nodes[e.FromNodeId]))).ToList(),
+                !(Folded(nodes[e.ToNodeId]) && (IsMaterialLink(e,nodes[e.ToNodeId],nodes[e.FromNodeId]) || IsStationLink(e)))).ToList(),
             Texts=board.Texts.Where(t=>t.BoundNodeId==null || !hidden.Contains(t.BoundNodeId)).ToList()
         };
     }
@@ -656,14 +666,9 @@ public sealed partial class PlannerService : IPlannerService
             topDown=PlannerRoutes.TopDown(Bounds(product),board.Nodes.Where(n=>siblings.Contains(n.Id)).Select(Bounds));
         }
         build?.Report(RecipeStep.Layout,placed.Count);
-        var offsets=PlannerLayout.Forest(placed,edges,topDown,CardTier,LayoutAspect);
-        var points=PlannerLayout.ExpandAt(root,offsets,board.Nodes,topDown,CardTier);
-        var addedNodes=new List<PlannerNode>(placed.Count-1);
-        for(int i=1;i<placed.Count;i++)
-            addedNodes.Add(placed[i] with { X=points[i].X, Y=points[i].Y });
-        var finalNodes=board.Nodes.Select(n=>n.Id==root.Id?updatedRoot with {RecipeCollapsed=false}:n).Concat(addedNodes).ToList();
-        Save(board with { Nodes=finalNodes, Edges=[..board.Edges,..edges] });
-        return (true,addedNodes.Count,WikiL10n.T($"已为「{root.Title}」展开合成树（新增 {addedNodes.Count} 个材料节点，Ctrl+Z 可撤销）。",$"Expanded recipe tree for \"{root.Title}\" (+{addedNodes.Count} nodes; Ctrl+Z to undo)."));
+        MergeRecipeTree(new PlannerForest(board),placed,edges,0,0,null,root,topDown);
+        int added=Board.Nodes.Count-board.Nodes.Count;
+        return (true,added,WikiL10n.T($"已为「{root.Title}」展开合成树（新增 {added} 个材料节点，Ctrl+Z 可撤销）。",$"Expanded recipe tree for \"{root.Title}\" (+{added} nodes; Ctrl+Z to undo)."));
     }
     public TodoTask? OrganizeNodesToTodo(IReadOnlyList<string> nodeIds,string? customTitle=null,bool pinToHud=true)
     {

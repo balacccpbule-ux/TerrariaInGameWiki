@@ -54,6 +54,7 @@ public sealed partial class AiPlannerService : IAiPlannerService, IDisposable
         if(sessions.MemoryOnly || mode==AiChatMode.FullK)return this;
         lock(settingsLock)return mode switch {AiChatMode.MinimalL=>minimal??=new(this),AiChatMode.PlannerPopup=>popup??=new(this),_=>quickTab??=new(this)};
     }
+    internal AiPlannerService NewQuickWindow()=>new(this);
     internal void ClearPortable(){if(sessions.MemoryOnly)sessions.WorldChanged();}
     internal string ReadableReply(AiStoredMessage m)=>m.Role=="assistant"?richText.CleanNarration(m.ReadableContent()):m.Content;
     private AiAssistantTurn ParseReply(string text,string world)

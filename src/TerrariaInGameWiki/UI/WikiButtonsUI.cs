@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ModLoader;
 
@@ -21,14 +20,10 @@ internal static class WikiButtonsUI
             ModContent.GetInstance<WikiUISystem>().Mod.Logger.Warn("Could not read Wiki button preferences. "+ex.Message);
         }
     }
-    internal static void NotifyOnce()
+    internal static void NotifyOnce(Version version,Action show)
     {
         try{
-            layouts.NotifyOnce(()=>{
-                string binding=WikiKeybinds.Label(nameof(WikiKeybinds.ToggleWiki));
-                Main.NewText(WikiUi.Format("百科 Tips  ·  [{0}] → 配置 → 按钮，可一键开启轻便模式，也能单独隐藏按钮。",
-                    "Wiki Tips · [{0}] → Config → Buttons. Try Lite mode or hide individual buttons.",binding),new Color(160,232,247));
-            });
+            layouts.NotifyOnce(version,show);
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){
             ModContent.GetInstance<WikiUISystem>().Mod.Logger.Warn("Could not save Wiki Tips status. "+ex.Message);
         }

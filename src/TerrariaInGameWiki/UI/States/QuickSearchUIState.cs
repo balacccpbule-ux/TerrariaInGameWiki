@@ -162,7 +162,7 @@ internal sealed class QuickSearchUIState : UIState
         detailScrollbar.Width.Set(18f, 0f);
         detailList.SetScrollbar(detailScrollbar);
 
-        chat=new AdventureChatView(AiChatMode.MinimalL,NavigateWithinMinimal,()=>{},()=>"",()=>"");
+        chat=new AdventureChatView(AiChatMode.MinimalL,NavigateWithinMinimal,()=>{},()=>"");
         toggleAi=new QuickButton(WikiUi.T("速查 / 快速 AI", "Search / AI"),()=>{if(ShowsAi)ShowSearchMode();else OpenAi();});
         toggleAi.Top.Set(4,0);toggleAi.Width.Set(88,0);toggleAi.Height.Set(24,0);
         ShowSearchMode();
@@ -340,8 +340,18 @@ internal sealed class QuickSearchUIState : UIState
         if (previous != firstHit) interactiveZones.Clear();
     }
 
+    internal void RefreshTranslation()
+    {
+        if(activeEntry==null)return;
+        float position=detailScrollbar.ViewPosition;
+        preferOriginalTranslation=false;
+        RebuildSingleDetail(activeEntry);
+        detailScrollbar.ViewPosition=position;
+    }
     private WikiEntry? expandedArticle;
     private bool preferOriginalTranslation;
+    private WikiEntry? displayedForCompanion;
+    internal WikiEntry? CompanionPage=>!ShowsAi && activeEntry!=null?displayedForCompanion:null;
 
     private void RebuildSingleDetail(WikiEntry entry, bool[]? collapsed = null, string? translationNotice = null)
     {
@@ -353,6 +363,7 @@ internal sealed class QuickSearchUIState : UIState
         var cachedTrans = translation?.Entry;
         bool showTrans = cachedTrans is not null && !preferOriginalTranslation;
         if (showTrans) display = cachedTrans!;
+        displayedForCompanion=display;
         var local=facade!=null && !showTrans && !WikiL10n.IsChinese && LocalArticle.HasChineseSource(entry)
             ?LocalArticle.Preview(entry,facade.Repository,facade.PlanningMaterials(),facade.TileDisplayName):null;
         bool brief=local!=null && !ReferenceEquals(expandedArticle,entry);
@@ -369,7 +380,7 @@ internal sealed class QuickSearchUIState : UIState
         }
         WikiTranslateBarElement? bar = null;
         var cards = new List<CollapsibleSectionCard>();
-        if ((!brief || WikiTranslateBarElement.Ready || cachedTrans!=null) && facade is not null && translation is { Total: > 0 } && (cachedTrans != null || WikiTranslationService.NeedsTranslation(entry)))
+        if (facade is not null && translation is { Total: > 0 } && (cachedTrans != null || WikiTranslationService.NeedsTranslation(entry)))
         {
             bar = new WikiTranslateBarElement(facade,entry,translation,showTrans,(nowTranslated,notice) =>
             {
@@ -599,7 +610,7 @@ internal sealed class QuickSearchUIState : UIState
         VanillaWikiTheme.DrawVanillaBox(spriteBatch, box, WikiChrome.Deep, WikiChrome.Steel, VanillaWikiTheme.WindowInnerBorder);
 
         Rectangle header = new(box.X + 2, box.Y + 2, box.Width - 4, (int)HeaderHeight);
-        VanillaWikiTheme.DrawVerticalGradient(spriteBatch, header, new Color(33,50,95), WikiChrome.Deep, bands: 6);
+        VanillaWikiTheme.DrawVerticalGradient(spriteBatch, header, WikiPalette.Classic?new Color(33,50,95):WikiPalette.Current.Card, WikiChrome.Deep, bands: 6);
         spriteBatch.Draw(px, new Rectangle(box.X + 2, header.Bottom, box.Width - 4, 1), VanillaWikiTheme.WindowBorder);
 
         string hint = !ShowsAi && activeEntry == null && results.Choices.Length > 0

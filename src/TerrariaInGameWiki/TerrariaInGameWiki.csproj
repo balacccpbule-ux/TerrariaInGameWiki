@@ -6,6 +6,10 @@
     <TmlTargets Condition="'$(TmlTargets)' == '' and Exists('$(USERPROFILE)/Documents/My Games/Terraria/tModLoader/ModSources/tModLoader.targets')">$(USERPROFILE)/Documents/My Games/Terraria/tModLoader/ModSources/tModLoader.targets</TmlTargets>
     <TmlTargets Condition="'$(TmlTargets)' == '' and Exists('Q:/SteamLibrary/steamapps/common/tModLoader/tMLMod.targets')">Q:/SteamLibrary/steamapps/common/tModLoader/tMLMod.targets</TmlTargets>
   </PropertyGroup>
+  <!-- Desktop experiment stays outside the 1.3.0 mod, including local builds. -->
+  <ItemGroup>
+    <Compile Remove="Core/Models/Companion*.cs;UI/**/*Companion*.cs" />
+  </ItemGroup>
   <Import Project="$(TmlTargets)" Condition="Exists('$(TmlTargets)')" />
   <Target Name="CheckTmlPath" BeforeTargets="PrepareForBuild" Condition="!Exists('$(TmlTargets)')">
     <Error Text="Set -p:TmlTargets=path/to/tMLMod.targets to your installed tModLoader targets." />

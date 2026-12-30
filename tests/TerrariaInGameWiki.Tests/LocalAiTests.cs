@@ -25,19 +25,46 @@ public partial class TodoPlannerTests
             (reset.ProviderPreset,reset.EndpointUrl,reset.Model,reset.ApiKey,reset.ActivePersonaId,reset.StoryPlayMode,reset.AiEnabled));
     }
 
-    [Fact]
-    public void LocalTimeoutSurvivesImportsAndExplicitCloudDefault()
+    [Theory]
+    [InlineData(45,48,6144)]
+    [InlineData(93,32,4096)]
+    [InlineData(180,12,1024)]
+    public void ConnectionsPreserveSharedRequestSettings(int seconds,int history,int tokens)
     {
-        Assert.True(AiProviderImporter.TryImport("http://127.0.0.1:1234/v1",Settings,out var local,out _));
-        Assert.Equal(("LM Studio",180,""),(local.ProviderPreset,local.TimeoutSeconds,local.ApiKey));
-        var template=AiProviderImporter.ExportTemplateJson(local with {TimeoutSeconds=95,ApiKey=FixtureKey});
+        var initial=Settings with {TimeoutSeconds=seconds,ContextWindowMessages=history,MaxOutputTokens=tokens};
+        void Check(AiPlannerSettings s)=>Assert.Equal((seconds,history,tokens),
+            (s.TimeoutSeconds,s.ContextWindowMessages,s.MaxOutputTokens));
+        foreach(var provider in AiPlannerPresets.All)
+            Check(initial.WithEndpoint(provider.Id,provider.EndpointUrl));
+        Assert.True(AiProviderImporter.TryImport("http://127.0.0.1:1234/v1",initial,out var local,out _));
+        Assert.Equal(("LM Studio",""),(local.ProviderPreset,local.ApiKey));
+        Check(local);
+        var template=AiProviderImporter.ExportTemplateJson(local with {ApiKey=FixtureKey});
         Assert.DoesNotContain(FixtureKey,template);
-        Assert.True(AiProviderImporter.TryImport(template,Settings,out var imported,out _));
-        Assert.Equal(95,imported.TimeoutSeconds);
-        Assert.True(AiProviderImporter.TryImport("""{"model":"qwen"}""",imported,out var renamed,out _));
-        Assert.Equal(95,renamed.TimeoutSeconds);
-        Assert.True(AiProviderImporter.TryImport(Settings.EndpointUrl,renamed,out var cloud,out _));
-        Assert.Equal(45,cloud.TimeoutSeconds);
+        using var exported=JsonDocument.Parse(template);
+        Assert.Equal(new[]{"api_key","endpoint","model","provider"},
+            exported.RootElement.EnumerateObject().Select(p=>p.Name).OrderBy(k=>k).ToArray());
+        Assert.True(AiProviderImporter.TryImport(template,initial,out var imported,out _));
+        Check(imported);
+        // Older connection templates bundled request preferences. Ignore them, even on a host change.
+        const string legacy="""{"provider":"Claude","model":"my-model","timeout_seconds":20,"context_window":86,"max_output_tokens":7777}""";
+        Assert.True(AiProviderImporter.TryImport(legacy,imported,out var cloud,out _));
+        Assert.Equal(("Claude","my-model"),(cloud.ProviderPreset,cloud.Model));
+        Check(cloud);
+        Assert.True(AiProviderImporter.TryImport("MODEL=my-local-model\nBASE_URL=http://localhost:1234/v1",cloud,out var fromEnv,out _));
+        Check(fromEnv);
+        Assert.True(AiProviderImporter.TryImport(Settings.EndpointUrl,fromEnv,out var returned,out _));
+        Check(returned);
+    }
+
+    [Fact]
+    public void SwitchingConnectionsKeepsImplicitTimeoutAndMigratesLegacySettingsOnlyOnce()
+    {
+        var initial=new AiPlannerSettings();
+        var loopback=initial.WithEndpoint("LM Studio","http://localhost:1234/v1");
+        Assert.Equal(initial.TimeoutSeconds,loopback.TimeoutSeconds);
+        var local=AiPlannerPresets.GetPreset("LM Studio");
+        Assert.Equal(180,local.WithEndpoint(initial.ProviderPreset,initial.EndpointUrl).TimeoutSeconds);
         using var service=Assistant((_,_)=>throw new Exception("No network"));
         var file=Path.Combine(root,"ai_settings.json");
         Directory.CreateDirectory(root);

@@ -31,6 +31,15 @@ internal sealed class ModLexicon
         ["npc:107"]=["哥布林工匠","重铸商"],["item:4956"]=["天顶","Zenith"]
     };
     private volatile LexiconData data=new();
+    // Background imports have their own per-language cache. Never put a French
+    // translation in the shared Chinese dictionary, or export it with a term pack.
+    internal AutoModFields Automatic {get;set;}=AutoModFields.Empty;
+    internal ModLexicon Snapshot(AutoModFields fields)
+    {
+        var copy=(ModLexicon)MemberwiseClone();
+        copy.Automatic=fields;
+        return copy;
+    }
     internal readonly Dictionary<string,WikiEntry> Raw;
     private readonly Dictionary<int,WikiEntry> placers=new();
     internal ModNameMode Mode=>data.Mode;
@@ -136,7 +145,8 @@ internal sealed class ModLexicon
         }
         Commit(data with {Machine=map});
     }
-    internal bool HasTranslation(WikiEntry entry)=>Translations(entry)?.Keys.Any(k=>k!=entry.Title)==true;
+    internal bool HasTranslation(WikiEntry entry)=>Translations(entry)?.Keys.Any(k=>k!=entry.Title)==true ||
+        Automatic.Entries.ContainsKey(entry.Id);
     private Dictionary<string,string>? Translations(WikiEntry entry)=>
         data.Machine.TryGetValue(entry.Id,out var m)&&m.Hash==ModText.Hash(entry)?m.Words:null;
     private static string First(params string?[] values)=>values.FirstOrDefault(v=>!string.IsNullOrWhiteSpace(v))??"";
@@ -144,11 +154,12 @@ internal sealed class ModLexicon
     internal string[] Missing(WikiEntry e)
     {
         var s=Shared(e.Id);var p=Personal(e.Id);var m=Translations(e);
+        var automatic=Automatic.Language=="zh-Hans"?Automatic.Entries.GetValueOrDefault(e.Id):null;
         bool local=WikiL10n.IsChinese && Mode!=ModNameMode.Original && OfflineModGuide.Supports(e.SourceMod);
         return ModText.Fields(e).Where(f=>ModText.Foreign(f)&&
             !(f==e.Title && First(p?.Name,s?.Name,e.Aliases.FirstOrDefault(Han),local?OfflineModGuide.Name(e):null).Length>0) &&
             !(local && f!=e.Title && OfflineModGuide.Field(e.SourceMod,f)!=null) &&
-            s?.Text?.ContainsKey(f)!=true && m?.ContainsKey(f)!=true).ToArray();
+            s?.Text?.ContainsKey(f)!=true && m?.ContainsKey(f)!=true && automatic?.ContainsKey(f)!=true).ToArray();
     }
     internal WikiEntry Apply(WikiEntry e)
     {
@@ -164,36 +175,41 @@ internal sealed class ModLexicon
         }
         var p=Personal(e.Id);var s=Shared(e.Id);
         var m=Translations(e);
+        var auto=Automatic.Entries.GetValueOrDefault(e.Id);
+        bool localized=auto!=null && Automatic.Language!="zh-Hans";
         var key=e.SourceMod=="Terraria" && e.PrimaryIcon is {VanillaId:int vanilla} icon &&
             e.Kind is WikiEntryKind.Item or WikiEntryKind.Boss or WikiEntryKind.Npc
             ?icon.Kind.ToString().ToLowerInvariant()+":"+vanilla:e.Id;
         var defaults=Nicknames.GetValueOrDefault(key)??[];
-        bool show=WikiL10n.IsChinese && Mode!=ModNameMode.Original;
-        bool local=show && OfflineModGuide.Supports(e.SourceMod);
+        bool show=(WikiL10n.IsChinese || auto!=null) && Mode!=ModNameMode.Original;
+        bool local=show && !localized && OfflineModGuide.Supports(e.SourceMod);
         var guide=local?OfflineModGuide.Find(e):null;
         string name=local?guide?.Name??OfflineModGuide.Name(e):"";
         bool localFields=local && e.RuntimeData?.Item is {} item &&
             (OfflineModGuide.Field(e.SourceMod,item.DamageType)!=null || item.Tooltip.Any(t=>OfflineModGuide.Field(e.SourceMod,t)!=null));
-        if(p==null&&s==null&&m==null&&defaults.Length==0&&name.Length==0&&!localFields)return e;
+        if(p==null&&s==null&&m==null&&auto==null&&defaults.Length==0&&name.Length==0&&!localFields)return e;
         var native=Han(e.Title)?e.Title:"";
-        string machine=m?.GetValueOrDefault(e.Title)??"";
+        string translatedName=auto?.GetValueOrDefault(e.Title)??"";
+        string machine=First(m?.GetValueOrDefault(e.Title),localized?null:translatedName);
         string wiki=e.Aliases.FirstOrDefault(Han)??"";
         string cn=First(p?.Name,native,s?.IncludesSuggestions==true?null:s?.Name,wiki,name,s?.Name,machine);
         string origin=cn==""?"":cn==p?.Name?"个人修正":cn==native?"游戏译名":cn==s?.Name&&s.IncludesSuggestions==false?"社区术语":
             cn==wiki?"百科":cn==name?"内置中文":cn==s?.Name?"社区包 · 含 AI 草稿":"AI 参考译名";
-        var aliases=e.Aliases.Concat(Merge(p,s)).Concat(defaults).Concat(guide?.Aliases??[]).Concat([e.Title,cn,name,s?.Name??"",machine])
+        var aliases=e.Aliases.Concat(Merge(p,s)).Concat(defaults).Concat(guide?.Aliases??[]).Concat([e.Title,cn,name,s?.Name??"",machine,translatedName])
             .Where(a=>a.Length>0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        string title=show&&cn.Length>0?cn:e.Title;
+        string title=!show?e.Title:localized?First(p?.Name,translatedName,e.Title):First(cn,e.Title);
         aliases.RemoveAll(a=>a==title);
         string Local(string text){
-            if(!show||!ModText.Foreign(text))return text;
-            string translated=First(s?.Text?.GetValueOrDefault(text),local?OfflineModGuide.Field(e.SourceMod,text):null,m?.GetValueOrDefault(text));
+            if(!show)return text;
+            string translated=localized?auto!.GetValueOrDefault(text)??"":
+                First(s?.Text?.GetValueOrDefault(text),local?OfflineModGuide.Field(e.SourceMod,text):null,
+                    m?.GetValueOrDefault(text),auto?.GetValueOrDefault(text));
             return translated.Length==0?text:Mode==ModNameMode.Bilingual?translated+"  /  "+text:translated;
         }
         var data=e.RuntimeData;
         List<WikiRecipe> Recipes(List<WikiRecipe> list)=>list.Select(r=>r with {Conditions=r.Conditions.Select(Local).ToList()}).ToList();
         // Name-only and built-in notes never need to copy the potentially large recipe graph.
-        if(m==null && s?.Text==null){
+        if(m==null && s?.Text==null && auto==null){
             if(localFields && data?.Item is {} it)
                 data=data with {Item=it with {Tooltip=it.Tooltip.Select(Local).ToList(),DamageType=Local(it.DamageType)}};
             if(data?.Buff is {} named)data=data with {Buff=named with {Name=title}};

@@ -16,12 +16,11 @@ internal enum WikiButton
 
 internal sealed class ButtonProfiles(string folder)
 {
-    private const WikiButton Minimal=WikiButton.Planner|WikiButton.BuildTree;
+    private const WikiButton Minimal=WikiButton.Planner|WikiButton.BuildTree|WikiButton.EditTerms;
     private static readonly WikiButton All=Enum.GetValues<WikiButton>().Aggregate((a,b)=>a|b);
     private readonly string file=Path.Combine(folder,"buttons.json");
-    private readonly string tipFile=Path.Combine(folder,"buttons-tip-121.seen");
-    private bool notified;
-    private sealed record Changes(string[]? Full=null,string[]? Light=null);
+    private Version? notified;
+    private sealed record Changes(string[]? Full=null,string[]? Light=null,bool HeaderTerms=false);
     private WikiButton fullChanges,lightChanges;
     internal WikiButton Visible(bool light)=>light ? Minimal^lightChanges : All^fullChanges;
     internal bool Customized(bool light)=>(light?lightChanges:fullChanges)!=WikiButton.None;
@@ -38,6 +37,8 @@ internal sealed class ButtonProfiles(string folder)
         }
         fullChanges=Parse(changes?.Full);
         lightChanges=Parse(changes?.Light);
+        // Old light profiles stored an explicit opt-in. Keep that visible under the new default.
+        if(changes?.HeaderTerms!=true)lightChanges&=~WikiButton.EditTerms;
     }
     // Publish only after an atomic write succeeds. None resets only the selected layout.
     internal void Change(bool light,WikiButton option)
@@ -46,15 +47,16 @@ internal sealed class ButtonProfiles(string folder)
         var full=light?fullChanges:Next(fullChanges,option);
         var lite=light?Next(lightChanges,option):lightChanges;
         static string[] Names(WikiButton options)=>Enum.GetValues<WikiButton>().Where(x=>(options&x)!=0).Select(x=>x.ToString()).ToArray();
-        UiTranslation.Write(file,JsonSerializer.Serialize(new Changes(Names(full),Names(lite))));
+        UiTranslation.Write(file,JsonSerializer.Serialize(new Changes(Names(full),Names(lite),HeaderTerms:true)));
         fullChanges=full;lightChanges=lite;
     }
-    internal void NotifyOnce(Action show)
+    internal void NotifyOnce(Version version,Action show)
     {
-        if(notified)return;
-        notified=true;
+        if(notified==version)return;
+        var tipFile=Path.Combine(folder,$"tips-{version}.seen");
+        notified=version;
         if(File.Exists(tipFile))return;
         show();
-        UiTranslation.Write(tipFile,"1.2.1");
+        UiTranslation.Write(tipFile,version.ToString());
     }
 }

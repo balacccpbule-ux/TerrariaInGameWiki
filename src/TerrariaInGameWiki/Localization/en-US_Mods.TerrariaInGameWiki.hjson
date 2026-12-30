@@ -21,6 +21,11 @@ Configs: {
 			Tooltip: "Switch to a simpler layout. Customize each layout in the wiki under Config → Buttons."
 		}
 
+		ShowComparisonHint: {
+			Label: "Comparison hint"
+			Tooltip: "Show the hint once per world visit. Shift-click another tab to compare even when the hint is off."
+		}
+
 		ShowTodoHud: {
 			Label: Keep pinned tasks on screen
 			Tooltip: View tasks in the Portable Encyclopedia. Enable this to also show pinned tasks and item counts in the corner during play.

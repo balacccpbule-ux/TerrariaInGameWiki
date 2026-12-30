@@ -31,6 +31,17 @@ public sealed class WikiHistoryManager : IWikiHistoryManager
     // Home participates in Back/Forward without introducing a fake wiki ID
     // into recent entries, search, bookmarks or persistence.
     internal void VisitHome()=>Push(null);
+
+    // The visit stack belongs to a browsing window. Bookmarks belong to the player.
+    internal sealed record Navigation(string?[] Entries, int Cursor);
+    internal Navigation CaptureNavigation() => new(history.ToArray(), cursor);
+    internal void RestoreNavigation(Navigation state)
+    {
+        history.Clear();
+        history.AddRange(state.Entries);
+        cursor = state.Cursor;
+    }
+
     private void Push(string? id)
     {
         if(cursor>=0 && CurrentEntryId==id)return;

@@ -21,6 +21,11 @@ Configs: {
 			Tooltip: "Activa la vista simplificada. Personaliza ambas vistas en la wiki desde Ajustes → Botones."
 		}
 
+		ShowComparisonHint: {
+			Label: "Consejo de comparación"
+			Tooltip: "Muestra el consejo al entrar en un mundo. Mayús + clic izquierdo en otra pestaña funciona incluso si lo desactivas."
+		}
+
 		ShowTodoHud: {
 			Label: "Mostrar tareas fijadas"
 			Tooltip: "Muestra tareas y cantidades en una esquina al jugar."

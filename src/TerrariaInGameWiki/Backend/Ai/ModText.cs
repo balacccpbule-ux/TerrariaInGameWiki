@@ -100,6 +100,12 @@ internal static class ModText
     internal static bool PreservesValues(string original,string translated)=>Tokens(original).SequenceEqual(Tokens(translated));
     internal static Dictionary<string,string> Parse(string reply,string[] fields)
     {
+        var values=ParseLines(reply,fields,"zh-Hans");
+        return fields.Select((word,i)=>(word,i)).ToDictionary(x=>x.word,x=>values[x.i]);
+    }
+
+    internal static string[] ParseLines(string reply,string[] fields,string language)
+    {
         int start=reply.IndexOf('{'),end=reply.LastIndexOf('}');
         if(start<0||end<=start)throw new InvalidDataException("Missing JSON");
         using var json=JsonDocument.Parse(reply[start..(end+1)]);
@@ -107,15 +113,26 @@ internal static class ModText
         if(root.ValueKind==JsonValueKind.Object && root.TryGetProperty("lines",out var lines))root=lines;
         if(root.ValueKind!=JsonValueKind.Object||root.EnumerateObject().Count()!=fields.Length)
             throw new InvalidDataException("Mismatched translation fields");
-        var output=new Dictionary<string,string>();
+        var output=new string[fields.Length];
         for(int i=0;i<fields.Length;i++){
             if(!root.TryGetProperty(i.ToString(),out var p)||p.ValueKind!=JsonValueKind.String
                 ||p.GetString()?.Trim() is not {Length:>0 and <=768} value ||value.Any(char.IsControl)||
-                !ModLexicon.Han(value)||!PreservesValues(fields[i],value))
+                !ValidTranslation(fields[i],value,language)||!PreservesValues(fields[i],value))
                 throw new InvalidDataException("Invalid translation or changed values: "+i);
-            output.Add(fields[i],value);
+            output[i]=value;
         }
         return output;
+    }
+
+    private static bool ValidTranslation(string original,string value,string language)
+    {
+        if(language is "zh-Hans" or "zh-Hant")return ModLexicon.Han(value);
+        if(!value.Any(char.IsLetter))return false;
+        if(language=="ja")return ModLexicon.Han(value)||value.Any(c=>c is >= '\u3040' and <= '\u30ff');
+        if(language=="ko")return value.Any(c=>c is >= '\uac00' and <= '\ud7af');
+        if(language is "ru" or "uk" or "bg")return value.Any(c=>c is >= '\u0400' and <= '\u052f');
+        if(language=="th")return value.Any(c=>c is >= '\u0e00' and <= '\u0e7f');
+        return !ModLexicon.Han(value) && (original.Length<20 || !value.Equals(original,StringComparison.OrdinalIgnoreCase));
     }
 }
 

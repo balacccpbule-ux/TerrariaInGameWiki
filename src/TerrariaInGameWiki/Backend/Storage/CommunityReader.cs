@@ -46,7 +46,7 @@ internal static partial class CommunityReader
     internal static CommunityPack ReadFile(string path,CancellationToken ct){
         var ext=Path.GetExtension(path).ToLowerInvariant();
         if(ext is not (".json" or ".html" or ".htm")||!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||path.StartsWith("//"))
-            throw Bad("请复制本机 .json 或星图 .html 文件的完整路径。","Copy a local .json or Soul Atlas .html file path.");
+            throw Bad("请复制本机资料包的完整路径。","Copy the full path to a local pack.");
         using var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         if(f.Length is <=0 or >MaxFile)throw Bad("请使用 48 MB 以内的非空文件。","Use a nonempty file up to 48 MB.");
         byte[] data=new byte[(int)f.Length];f.ReadExactly(data);
@@ -82,7 +82,7 @@ internal static partial class CommunityReader
                 return doc;
             }
         }
-        if(required)throw Bad("未找到完整星图。其他网页请先整理为 JSON 资料包。","Missing Soul Atlas data. Convert other pages to JSON packs first.");
+        if(required)throw Bad("此网页缺少可导入的数据。请先转成 JSON 资料包。","This page lacks compatible data. Convert it to a JSON pack first.");
         return JsonDocument.Parse("{}");
     }
     private static JsonElement At(this JsonElement v,string name)=>v.ValueKind==JsonValueKind.Object&&v.TryGetProperty(name,out var x)?x:default;

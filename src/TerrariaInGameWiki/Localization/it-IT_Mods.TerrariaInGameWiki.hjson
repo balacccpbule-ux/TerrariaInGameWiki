@@ -21,6 +21,11 @@ Configs: {
 			Tooltip: "Usa una vista più semplice. Personalizza le due viste nella wiki in Impostazioni → Pulsanti."
 		}
 
+		ShowComparisonHint: {
+			Label: "Suggerimento per il confronto"
+			Tooltip: "Mostra il suggerimento quando entri in un mondo. Maiusc + clic sinistro su un’altra scheda funziona anche senza il suggerimento."
+		}
+
 		ShowTodoHud: {
 			Label: "Mostra attività fissate"
 			Tooltip: "Mostra attività e quantità in un angolo durante la partita."

@@ -159,7 +159,7 @@ internal sealed partial class PlannerCanvasView
                 nodeStatuses=board.Nodes.ToDictionary(n=>n.Id,n=>EvaluateNodeLiveStatus(n,inventory));
             if(inventory is KnownMaterialCounts {Breakdown:{} sources} && sources.Table is {Synced:true} table)
             {
-                var budget=new ExchangeBudget(table);
+                var budgets=new Dictionary<string,ExchangeBudget>();
                 foreach(var node in board.Nodes)
                 {
                     int item=node.ItemId??0;
@@ -168,6 +168,8 @@ internal sealed partial class PlannerCanvasView
                     if(item<=0)continue;
                     var status=nodeStatuses[node.Id];
                     if(status.OwnedEnough || status.Craftable || status.RequiredCount<=0)continue;
+                    var scope=forest.Scope(node);
+                    if(!budgets.TryGetValue(scope,out var budget))budgets.Add(scope,budget=new ExchangeBudget(table));
                     int n=budget.Reserve(item,status.RequiredCount-status.OwnedCount);
                     if(n>0)nodeStatuses[node.Id]=status with {LiveBadge=WikiUi.T($"已有 {status.OwnedCount}/{status.RequiredCount} · 可兑 {n}",
                         $"Stock {status.OwnedCount}/{status.RequiredCount} · Buy {n}"),BadgeColor=Color.Orange};
@@ -1017,7 +1019,7 @@ internal sealed partial class PlannerCanvasView
             Terraria.ModLoader.ModContent.GetInstance<WikiUISystem>().ExpandRecipeNode(nodeId);
             return;
         }
-        if(smart && folds.IsReady(nodeId) && !node.RecipeCollapsed)
+        if(smart && (folds.IsReady(nodeId) && !node.RecipeCollapsed || folds.IsRevealed(nodeId) && node.RecipeCollapsed))
         {
             msg=expand?WikiUi.T("已展开材料。","Materials expanded."):WikiUi.T("已收起材料。","Materials folded.");
         }

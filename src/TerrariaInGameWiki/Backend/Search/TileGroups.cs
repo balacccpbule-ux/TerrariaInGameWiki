@@ -23,6 +23,9 @@ internal sealed class TileGroups
         return Rows();
     }
 
+    internal string VisibleId(string id)=>groups.TryGetValue(id,out var members) && !open.Contains(members[0].EntryId)
+        ?members[0].EntryId:id;
+
     internal PlayerSearchResults Toggle(string id)
     {
         if(groups.TryGetValue(id,out var members) && !open.Add(members[0].EntryId))

@@ -71,13 +71,14 @@ public sealed class WikiRepository : IWikiRepository
 
     // Never mutate dictionaries that a background AI lookup may still be reading.
     private volatile WikiRepository? display;
-    internal void RefreshTerms(IEnumerable<WikiEntry> values)
+    internal void RefreshTerms(IEnumerable<WikiEntry> values)=>PrepareTerms(values)();
+    internal Action PrepareTerms(IEnumerable<WikiEntry> values)
     {
         var updated=new WikiRepository([]);
         foreach(var entry in values) updated.entries[entry.Id]=entry;
         foreach(var pair in runtimeIds)updated.runtimeIds[pair.Key]=pair.Value;
         updated.Index();
-        display=updated;
+        return ()=>display=updated;
     }
     private void Index()
     {

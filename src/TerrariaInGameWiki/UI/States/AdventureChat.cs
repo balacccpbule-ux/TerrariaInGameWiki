@@ -29,31 +29,28 @@ internal static class AdventureChat
     internal static string? PendingQuestion=>inFlight;
     internal static DateTimeOffset ShowUntil {get;private set;}
     internal static void MarkReplySeen()=>ShowUntil=default;
-    private static long lastTool;
-    private static string toolLabel=WikiUi.T("正在查询百科…","Checking wiki…");
     internal static string Status=>Stage switch {
         AiActivityStage.CapturingContext=>WikiUi.T("分析存档态势…","Reading world progress…"),AiActivityStage.CompactingMemory=>WikiUi.T("整理冒险记忆…","Organizing memories…"),
-        AiActivityStage.UsingTool=>toolLabel,
-        AiActivityStage.Parsing=>WikiUi.T("解析规划…","Reading plan…"),AiActivityStage.Thinking when lastTool!=0 && Stopwatch.GetElapsedTime(lastTool).TotalSeconds<0.7=>toolLabel,
-        AiActivityStage.Thinking=>WikiUi.T($"思考规划中（{clock.Elapsed.TotalSeconds:F1}s）",$"Thinking ({clock.Elapsed.TotalSeconds:F1}s)"),
+        AiActivityStage.Parsing=>WikiUi.T("整理回答…","Preparing answer…"),
+        AiActivityStage.UsingTool or AiActivityStage.Thinking=>WikiUi.T($"思考中（{clock.Elapsed.TotalSeconds:F1}s）",$"Thinking ({clock.Elapsed.TotalSeconds:F1}s)"),
         _=>Working?WikiUi.T("准备请求…","Preparing request…"):Notice};
     internal static void Bind(WikiFacade facade)
     {
-        if(Facade!=null)Facade.AiPlanner.ToolProgress-=OnTool;
-        Facade=facade;facade.AiPlanner.ToolProgress+=OnTool;
+        Facade=facade;
         try{Settings=facade.AiPlanner.LoadSettings();Refresh();}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
         {Notice=WikiUi.T("AI 配置或会话无法读取。","Cannot read settings or chat history.");Revision++;}
     }
-    private static void OnTool(AiActivityProgress p){if(Working){Stage=p.Stage;toolLabel=p.DetailLabel;lastTool=Stopwatch.GetTimestamp();}}
     internal static void AgentAction(string id,bool? confirm)
     {
         if(Facade==null)return;
         var result=confirm is bool execute?Facade.AiPlanner.ResolveAgentConfirmation(id,execute):Facade.AiPlanner.UndoAgentAction(id);
         Refresh();Notify(result.Message);
     }
+    internal static int WorldRevision {get;private set;}
     internal static void Clear()
     {
+        WorldRevision++;
         CancelTest();PortableChat.ResetAll();
         Cancel();Session=null;Snapshot=null;Notice="";ShowUntil=default;Revision++;
     }
@@ -86,12 +83,16 @@ internal static class AdventureChat
     }
     internal static void ChangeSession(Action<IAiPlannerService> change)
     {
-        if(Facade is null)return; Cancel();change(Facade.AiPlanner);Notice="";Refresh();
+        if(Facade is null)return;
+        if(Working){Notify(WikiUi.T("请等本次回复完成后再切换会话","Wait for this reply before switching chats."));return;}
+        try{change(Facade.AiPlanner);Notice="";Refresh();}
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {Notify(WikiUi.T("无法保存会话，原窗口已保留。","Could not save chat. Current window kept."));}
     }
     internal static void Cancel()
     {
         generation++;var old=cancellation;cancellation=null;old?.Cancel();
-        inFlight=null;PendingOptions=null;regenerating=false;Stage=AiActivityStage.Idle;clock.Reset();lastTool=0;
+        inFlight=null;PendingOptions=null;regenerating=false;Stage=AiActivityStage.Idle;clock.Reset();
     }
     internal static void Post(Action action)=>pending.Enqueue(action);
     internal static void Pump(){while(pending.TryDequeue(out var apply))apply();}

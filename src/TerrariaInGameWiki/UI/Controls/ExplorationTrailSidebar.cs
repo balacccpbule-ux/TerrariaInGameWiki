@@ -22,7 +22,7 @@ namespace TerrariaInGameWiki.UI;
 /// - No misclickable X button: delete ONLY via Right-click menu or Delete key
 /// - WASD + Arrow keys directional tree navigation with synchronized Wiki jump
 /// </summary>
-internal sealed class ExplorationTrailSidebar : UIElement
+internal sealed partial class ExplorationTrailSidebar : UIElement
 {
     public sealed class TrailNode
     {
@@ -33,6 +33,16 @@ internal sealed class ExplorationTrailSidebar : UIElement
         public int? ItemId { get; init; }
         public int? NpcId { get; init; }
         public string? ParentKey { get; set; }
+        public bool IsProduct { get; set; }
+        internal int? RouteIndex;
+        internal string? GeneratedBy;
+        internal TrailRecipe Branch;
+        internal EntityRelationKind Kind;
+        internal int Needed,Covered;
+        internal int PlanCount=1;
+        internal RecipeRequirement? Requirement;
+        internal HashSet<string>? OtherProducts;
+        public bool Manual { get; set; }
         public float X { get; set; }
         public float Y { get; set; }
         public float Scale { get; set; } = 1f;
@@ -42,18 +52,79 @@ internal sealed class ExplorationTrailSidebar : UIElement
         string DefaultBoardName,
         IReadOnlyList<PlannerImportNode> Nodes,
         IReadOnlyList<PlannerImportEdge> Edges,
-        IReadOnlyList<Vector2> RelativeOffsets);
+        IReadOnlyList<Vector2>? RelativeOffsets=null)
+    {
+        // No narrow-column coordinates are persisted. Use the same left-to-right
+        // forest as a recipe created directly on the planner.
+        internal PlannerBoard SaveTo(IPlannerService planner) =>
+            planner.CreateBoardFromSubgraph(DefaultBoardName,Nodes,Edges,verticalLayout:false);
+    }
 
-    private sealed record PendingGhost(WikiEntry Entry, string? VerifiedParentKey);
+    private sealed record PendingGhost(WikiEntry Entry, string? VerifiedParentKey, bool IsProduct);
     private sealed record ContextItem(string Label, Action OnClick);
 
     private WikiFacade? facade;
     private readonly List<TrailNode> nodes = [];
     private string? activeKey;
+    private TrailPreview? preview;
+    internal WikiEntry? PreviewEntry => preview is {} card ? facade?.Repository.GetById(card.Entry.Id) : null;
+    private int PreviewHeight => collapsed || preview == null ? 0 :
+        Math.Clamp((int)(GetDimensions().Height * .39f), 180, 288);
+
+    internal bool ClosePreview()
+    {
+        if (preview == null) return false;
+        preview.Remove();
+        preview = null;
+        return true;
+    }
+
+    private void Preview(WikiEntry entry)
+    {
+        ClosePreview();
+        var selected = nodes.FirstOrDefault(n=>n.EntryId==entry.Id);
+        var peers = nodes.Where(n => n.ParentKey == selected?.ParentKey && n.IsProduct == selected?.IsProduct && (n.IsProduct || n.Branch.Number==selected?.Branch.Number)).ToList();
+        preview = new TrailPreview(TrailPreview.DisplayEntry(entry,facade), () =>
+        {
+            PlaceAndFocus(entry, null, false);
+            onJumpToEntry(new WikiLinkTarget(EntryId:entry.Id));
+        }, () => ClosePreview(),
+            peers, (id,full) =>
+            {
+                if (facade?.Repository.GetById(id) is not { } next) return;
+                PlaceAndFocus(next,null,!full);
+                if (full) onJumpToEntry(new WikiLinkTarget(EntryId:id));
+            });
+        Append(preview);
+        LayoutPreview();
+    }
+
+    private void LayoutPreview()
+    {
+        if (preview == null) return;
+        int height = PreviewHeight;
+        if (height == 0) { preview.Remove(); return; }
+        if (preview.Parent == null) Append(preview);
+        if (preview.Height.Pixels != height - 5)
+        {
+            preview.Left.Set(4,0);
+            preview.Width.Set(-8,1);
+            preview.Height.Set(height-5,0);
+            preview.Top.Set(-FooterH-height+1,1);
+        }
+        preview.Recalculate();
+    }
+
+    public override void Recalculate()
+    {
+        base.Recalculate();
+        LayoutPreview();
+    }
+
     private PendingGhost? pendingGhost;
-    private bool collapsed = true;
+    private bool collapsed;
     private int sizeTier = 2;
-    private float expandedWidth = 268f;
+    private float expandedWidth = 324f;
 
     // Right-click menu
     private readonly List<ContextItem> contextItems = [];
@@ -64,9 +135,10 @@ internal sealed class ExplorationTrailSidebar : UIElement
     private Vector2 viewOffset = new(24f, 24f);
     private float viewZoom = 0.85f;
     private string? draggingNodeKey;
-    private Vector2 dragNodeOffset;
+    private Vector2 dragNodeOffset,dragStart;
     private bool panning;
     private Vector2 panStartMouse;
+    private bool panMoved;
     private Vector2 panStartOffset;
     private bool prevLeftDown;
     private bool prevRightDown;
@@ -96,11 +168,9 @@ internal sealed class ExplorationTrailSidebar : UIElement
         set => collapsed = value;
     }
 
-    public float ExpandedWidth
-    {
-        get => expandedWidth;
-        set => expandedWidth = Math.Clamp(value, 200f, 640f);
-    }
+    internal float? ManualWidth { get; set; }
+    public float ExpandedWidth => expandedWidth;
+    internal void LayoutWidth(float panel) => expandedWidth = TrailColumnLayout.Width(panel,ManualWidth);
 
     public int SizeTier
     {
@@ -111,12 +181,16 @@ internal sealed class ExplorationTrailSidebar : UIElement
     public bool HasPendingGhost => pendingGhost is not null;
     public float DesiredWidth => collapsed ? CollapsedWidth : expandedWidth;
 
-    private (float W, float H, float StepX, float StepY) GetCardMetrics() => sizeTier switch
+    private (float W, float H) GetCardMetrics()
     {
-        1 => (88f, 38f, 108f, 68f),
-        3 => (152f, 64f, 178f, 100f),
-        _ => (116f, 50f, 138f, 84f)
-    };
+        float w = Math.Clamp((expandedWidth-90)*.65f,124f,236f);
+        return sizeTier switch
+        {
+            1 => (w*.80f,38f),
+            3 => (w*1.2f,64f),
+            _ => (w,50f)
+        };
+    }
 
     public ExplorationTrailSidebar(
         Action<WikiLinkTarget> onJumpToEntry,
@@ -138,56 +212,168 @@ internal sealed class ExplorationTrailSidebar : UIElement
 
     public void BindFacade(WikiFacade wikiFacade) => facade = wikiFacade;
 
+    // Tabs hand off their nodes without re-resolving online-only entries from the local index.
+    // Each snapshot is consumed once, on activation. The agent still uses its validated DTO.
+    internal sealed record BoardView(TrailNode[] Nodes, string? Active, Vector2 Offset, float Zoom, bool Collapsed,
+        int SizeTier, float? Width, string? PreviewId, int FirstLine);
+
+    internal BoardView CaptureBoard() => new(nodes.ToArray(), activeKey, viewOffset, viewZoom, collapsed,
+        sizeTier, ManualWidth, preview?.Entry.Id, preview?.FirstLine ?? 0);
+
+    internal void RestoreBoard(BoardView board)
+    {
+        CancelExpansion();
+        ResetInteraction();
+        ClosePreview();
+        pendingGhost = null;
+        InvalidateRoutes();nodes.Clear();
+        nodes.AddRange(board.Nodes);
+        activeKey = board.Active;
+        viewOffset = board.Offset;
+        viewZoom = board.Zoom;
+        collapsed = board.Collapsed;
+        sizeTier = board.SizeTier;
+        ManualWidth = board.Width;
+        if (board.PreviewId is { } id && facade?.Repository.GetById(id) is { } entry)
+        {
+            Preview(entry);
+            preview!.FirstLine = board.FirstLine;
+        }
+    }
+
     internal AgentTrail CaptureAgentTrail(string epoch)=>new(epoch,activeKey,nodes.Select(n=>
-        new AgentTrailNode(n.Key,n.EntryId,n.Title,n.ParentKey,n.X,n.Y,n.Scale)).ToList(),pendingGhost!=null || draggingNodeKey!=null || panning);
+        new AgentTrailNode(n.Key,n.EntryId,n.Title,n.ParentKey,n.X,n.Y,n.Scale){IsProduct=n.IsProduct}).ToList(),pendingGhost!=null || draggingNodeKey!=null || panning);
     internal void RestoreAgentTrail(AgentTrail value)
     {
+        // The agent's navigation snapshot stores positions, not recipe slots.
+        // Selecting another entry must not erase a player's quantities or routes.
+        var previous=nodes.ToDictionary(n=>n.Key);
         var restored=value.Nodes.Select(n=>{
             var entry=facade?.Repository.GetById(n.EntryId)??throw new InvalidOperationException(WikiUi.T("探索词条已不可用。","This entry is no longer available."));
+            var old=previous.GetValueOrDefault(n.Key);
+            if(old?.EntryId!=n.EntryId)old=null;
             return new TrailNode{Key=n.Key,EntryId=n.EntryId,Title=n.Title,Icon=entry.PrimaryIcon,
                 ItemId=entry.RuntimeData?.Item?.ItemId,NpcId=entry.RuntimeData?.Npc?.NpcId,
-                ParentKey=n.ParentKey,X=n.X,Y=n.Y,Scale=n.Scale};
+                ParentKey=n.ParentKey,Manual=old?.Manual??false,IsProduct=n.IsProduct,X=n.X,Y=n.Y,Scale=n.Scale,
+                RouteIndex=old?.RouteIndex,GeneratedBy=old?.GeneratedBy,Needed=old?.Needed??0,Covered=old?.Covered??0,
+                OtherProducts=old?.OtherProducts==null?null:new(old.OtherProducts)};
         }).ToArray();
-        nodes.Clear();nodes.AddRange(restored);activeKey=value.ActiveKey;pendingGhost=null;contextOpen=false;draggingNodeKey=null;
+        var byKey=restored.ToDictionary(n=>n.Key);
+        // Keep exact positions for agent undo. Only rebuild derived recipe data.
+        var tree=PlannerLayout.Hierarchy(restored.Select(n=>n.Key).ToArray(),
+            restored.Where(n=>n.ParentKey!=null).Select(n=>(n.Key,n.ParentKey!)));
+        foreach(int i in tree.Order)
+        {
+            var n=restored[i];
+            n.OtherProducts?.RemoveWhere(k=>!byKey.ContainsKey(k));
+            if(n.ParentKey is {} pk && byKey.TryGetValue(pk,out var parent) && facade!=null)
+            {
+                var product=n.IsProduct?n:parent;
+                var input=n.IsProduct?parent:n;
+                if(facade.Repository.GetById(product.EntryId) is {} result && facade.Repository.GetById(input.EntryId) is {} material)
+                {
+                    n.Kind=facade.Relations.EvaluateDirectDependency(result,material).Kind;
+                    n.Branch=TrailRecipe.Match(result.RuntimeData?.Item,material.RuntimeData,product.RouteIndex,n.Kind);
+                }
+            }
+            UpdatePlanCount(n,byKey);
+        }
+        CancelExpansion();InvalidateRoutes();ClosePreview();nodes.Clear();nodes.AddRange(restored);activeKey=value.ActiveKey;pendingGhost=null;contextOpen=false;draggingNodeKey=null;
     }
 
     public void CancelPendingGhost() => pendingGhost = null;
 
-    private string? ResolveVerifiedParent(WikiEntry child, string? preferredKey)
+    // ParentKey describes the browsing tree. An item opened from Used In consumes
+    // its parent, so its recipe arrow points in the opposite direction.
+    private (string? Parent,bool Product) ResolveLinkDirection(WikiEntry child, string? preferredKey)
     {
-        if (facade is null || nodes.Count == 0)
-            return null;
+        if (facade is null || nodes.Count == 0) return (null,false);
+        if (preferredKey != null && nodes.FirstOrDefault(n=>n.Key==preferredKey) is {} source &&
+            facade.Repository.GetById(source.EntryId) is {} parent)
+        {
+            if (facade.Relations.EvaluateDirectDependency(parent,child).Kind != EntityRelationKind.None)
+                return (preferredKey,false);
+            if (facade.Relations.EvaluateDirectDependency(child,parent).Kind
+                is EntityRelationKind.DirectIngredient or EntityRelationKind.ShimmerInput or EntityRelationKind.CraftingStation)
+                return (preferredKey,true);
+        }
         var existing = new List<(string Key, WikiEntry Entry)>(nodes.Count);
         foreach (TrailNode n in nodes)
         {
             if (facade.Repository.GetById(n.EntryId) is { } e)
                 existing.Add((n.Key, e));
         }
-        return facade.Relations.ResolveAutoParentKey(child, existing, preferredKey);
+        return (facade.Relations.ResolveAutoParentKey(child, existing, preferredKey),false);
     }
 
     /// <summary>
     /// Called when the user navigates to an entry in the Wiki view.
-    /// Does NOT auto-relayout existing nodes! Places new node gently near its verified parent or as a root.
+    /// Automatic cards form an outline. Dragged cards keep their coordinates.
     /// </summary>
     public void RecordVisit(WikiEntry entry, bool isFromLinkOrRecipe)
     {
+        ClosePreview();
         TrailNode? existing = nodes.FirstOrDefault(n => string.Equals(n.EntryId, entry.Id, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null)
+        if (existing != null)
         {
-            activeKey = existing.Key;
+            if(isFromLinkOrRecipe && existing.Key!=activeKey)
+                Connect(existing,activeKey);
+            existing.GeneratedBy=null;
+            activeKey=existing.Key;
+            if(isFromLinkOrRecipe)ArrangeColumn();
+            RevealIfNeeded(existing);
             return;
         }
-
-        string? verifiedParent = isFromLinkOrRecipe ? ResolveVerifiedParent(entry, activeKey) : null;
-        Vector2 spot = FindNonOverlappingSpotNear(verifiedParent);
-        TrailNode added = CreateTrailNode(entry, verifiedParent, spot.X, spot.Y);
+        var added=CreateTrailNode(entry,null,0,0);
         nodes.Add(added);
+        Connect(added,isFromLinkOrRecipe?activeKey:null);
         activeKey = added.Key;
+        ArrangeColumn();
+        RevealIfNeeded(added);
+    }
+
+    private void RevealIfNeeded(TrailNode node)
+    {
+        if (collapsed) return;
+        var canvas = GetCanvasRect();
+        var r = GetNodeScreenRect(node,canvas);
+        if (nodes.Count == 1 || r.Left < canvas.Left || r.Right > canvas.Right)
+            viewOffset.X += (canvas.Center.X - r.Center.X) / viewZoom;
+        if (r.Bottom > canvas.Bottom || r.Top < canvas.Top)
+            viewOffset.Y += (canvas.Center.Y - r.Center.Y) / viewZoom;
+    }
+
+    internal void ResetInteraction()
+    {
+        contextOpen = panning = false;
+        draggingNodeKey = null;
+        prevLeftDown = Main.mouseLeft;
+        prevRightDown = Main.mouseRight;
+    }
+
+    // Anchor every pick to the open article, even when comparing several siblings.
+    public void PlaceAndFocus(WikiEntry child, WikiEntry? page, bool showPreview = true)
+    {
+        ResetInteraction();
+        if (pendingGhost is { } old)
+            CommitPendingGhostAt(null);
+        if (page != null) RecordVisit(page, false);
+        RecordVisit(child, page != null);
+        if (showPreview) Preview(child);
+        TrailNode node = nodes.First(n => n.Key == activeKey);
+        var (w, h) = GetCardMetrics();
+        float scale = Math.Clamp(node.Scale <= .01f ? 1f : node.Scale, .65f, 1.8f);
+        var canvas = GetCanvasRect();
+        float fit = Math.Min((canvas.Width - 18f) / (w * scale), (canvas.Height - 18f) / (h * scale));
+        viewZoom = Math.Clamp(Math.Min(Math.Max(1.20f, viewZoom), fit), PlannerCanvasView.MinZoom, PlannerCanvasView.MaxZoom);
+        viewOffset = new Vector2(canvas.Width * .5f / viewZoom - node.X - w * scale * .5f,
+                                 canvas.Height * .5f / viewZoom - node.Y - h * scale * .5f);
+        onStatusMessage(WikiUi.Format("已定位「{0}」 · 点击节点查看词条，拖动可调整位置。",
+            "Focused {0}. Click a node to open its entry or drag to move it.", child.Title));
     }
 
     /// <summary>
-    /// Called when the user left-clicks a recipe ingredient/station/shimmer/drop slot:
+    /// Shift-click retains manual positioning for players arranging their own tree.
     /// Stays on the current Wiki page and starts free translucent ghost placement on the 2D Trail canvas!
     /// If another ghost was already pending, drops the previous one into an open spot without relayouting existing nodes.
     /// </summary>
@@ -200,9 +386,10 @@ internal sealed class ExplorationTrailSidebar : UIElement
             TrailNode? pageNode = nodes.FirstOrDefault(n => string.Equals(n.EntryId, currentPageEntry.Id, StringComparison.OrdinalIgnoreCase));
             if (pageNode is null)
             {
-                Vector2 rootSpot = FindNonOverlappingSpotNear(null);
-                pageNode = CreateTrailNode(currentPageEntry, null, rootSpot.X, rootSpot.Y);
+                pageNode = CreateTrailNode(currentPageEntry, null, 0, 0);
                 nodes.Add(pageNode);
+                Connect(pageNode,null);
+                ArrangeColumn();
             }
             activeKey = pageNode.Key;
             preferredKey = pageNode.Key;
@@ -211,31 +398,31 @@ internal sealed class ExplorationTrailSidebar : UIElement
         // If user clicked a second ingredient consecutively without dropping the previous ghost, drop previous cleanly first
         if (pendingGhost is { } prev)
         {
-            CommitPendingGhostAt(FindNonOverlappingSpotNear(prev.VerifiedParentKey));
+            CommitPendingGhostAt(null);
         }
 
         // If already on tree, highlight it instead of duplicating
         TrailNode? dup = nodes.FirstOrDefault(n => string.Equals(n.EntryId, childEntry.Id, StringComparison.OrdinalIgnoreCase));
         if (dup is not null)
         {
-            onStatusMessage($"「{childEntry.Title}」已在探索树中。");
+            PlaceAndFocus(childEntry, currentPageEntry);
             return;
         }
 
-        string? verifiedParent = ResolveVerifiedParent(childEntry, preferredKey);
+        var (verifiedParent,product) = ResolveLinkDirection(childEntry, preferredKey);
         if (collapsed)
         {
             collapsed = false;
             onLayoutChanged();
         }
 
-        pendingGhost = new PendingGhost(childEntry, verifiedParent);
+        pendingGhost = new PendingGhost(childEntry, verifiedParent,product);
         onStatusMessage(verifiedParent is not null
             ? $"移动鼠标到右侧 2D 探索树左键自由放置「{childEntry.Title}」（继续点下一个材料将自动落位，不打乱已有布局）。"
             : $"「{childEntry.Title}」无直接前置父节点，可自由放置为独立节点（右键取消）。");
     }
 
-    private void CommitPendingGhostAt(Vector2 worldPos)
+    private void CommitPendingGhostAt(Vector2? worldPos)
     {
         if (pendingGhost is not { } ghost)
             return;
@@ -245,8 +432,13 @@ internal sealed class ExplorationTrailSidebar : UIElement
             return;
 
         // Place strictly at chosen position WITHOUT triggering auto-relayout!
-        TrailNode added = CreateTrailNode(ghost.Entry, ghost.VerifiedParentKey, worldPos.X, worldPos.Y);
+        TrailNode added = CreateTrailNode(ghost.Entry, ghost.VerifiedParentKey, worldPos?.X ?? 0, worldPos?.Y ?? 0);
+        added.Manual = worldPos.HasValue;
+        added.IsProduct = ghost.IsProduct;
         nodes.Add(added);
+        Connect(added, ghost.VerifiedParentKey);
+        if(added.Manual)ReserveRow(added);
+        ArrangeColumn();
         // Keep activeKey on the parent so consecutive picks stay anchored to the parent item!
         if (ghost.VerifiedParentKey is null)
             activeKey = added.Key;
@@ -270,48 +462,51 @@ internal sealed class ExplorationTrailSidebar : UIElement
         };
     }
 
-    private Vector2 FindNonOverlappingSpotNear(string? parentKey)
+    private void ArrangeColumn()
     {
-        var (cw, ch, stepX, stepY) = GetCardMetrics();
-        float startX = 24f;
-        float startY = 24f;
-
-        if (parentKey is not null && nodes.FirstOrDefault(n => n.Key == parentKey) is { } parent)
+        InvalidateRoutes();
+        OrientChains();
+        var height = GetCardMetrics().H;
+        var last=new Dictionary<string,int>();
+        var cards=new List<TrailColumnLayout.Card>(nodes.Count);
+        var parents=nodes.Where(n=>n.ParentKey!=null).Select(n=>n.ParentKey!).ToHashSet();
+        // Show the direct ingredients together before descending into subrecipes.
+        foreach(var node in nodes.OrderBy(n=>n.ParentKey==null?0:1).ThenBy(n=>n.IsProduct?int.MaxValue:n.Branch.Number)
+            .ThenBy(n=>n.Branch.Station).ThenBy(n=>parents.Contains(n.Key)))
         {
-            int siblingCount = nodes.Count(n => n.ParentKey == parentKey);
-            int col = siblingCount % 4;
-            int row = siblingCount / 4;
-            // Spread symmetrically around parent without moving existing nodes
-            float offsetIdx = col == 0 ? 0f : (col % 2 == 1 ? (col + 1) / 2f : -col / 2f);
-            startX = parent.X + offsetIdx * stepX;
-            startY = parent.Y + (row + 1) * stepY;
-        }
-        else if (nodes.Count > 0)
-        {
-            startX = nodes.Max(n => n.X) + stepX;
-            startY = nodes.Min(n => n.Y);
-        }
-
-        // Gentle local collision nudge only for the newly added node (never moves existing nodes!)
-        float x = startX;
-        float y = startY;
-        for (int tries = 0; tries < 40; tries++)
-        {
-            bool hit = nodes.Any(n => Math.Abs(n.X - x) < cw + 8f && Math.Abs(n.Y - y) < ch + 8f);
-            if (!hit)
-                break;
-            x += stepX;
-            if ((tries + 1) % 4 == 0)
+            float gap=0;
+            if(node.ParentKey is {} p && node.Branch.Multiple && !node.IsProduct)
             {
-                x = startX;
-                y += stepY;
+                if(last.TryGetValue(p,out int prev) && prev!=node.Branch.Number)gap=14;
+                last[p]=node.Branch.Number;
             }
+            cards.Add(new(node.Key,node.ParentKey,height*node.Scale,node.Manual?node.Y:null,gap));
         }
-        return new Vector2(x, y);
+        var positions = TrailColumnLayout.Arrange(cards,out var productFirst);
+        var byKey=nodes.ToDictionary(n=>n.Key);
+        foreach(int index in productFirst)
+        {
+            var node=byKey[cards[index].Key];
+            if (positions.TryGetValue(node.Key,out var pos)) (node.X,node.Y) = (pos.X,pos.Y);
+            UpdatePlanCount(node,byKey);
+        }
+    }
+
+    private void UpdatePlanCount(TrailNode node,IReadOnlyDictionary<string,TrailNode> byKey)
+    {
+        node.PlanCount=Math.Max(1,node.Needed>0?node.Needed:node.IsProduct?node.Branch.Yield:node.Branch.Count);
+        node.Requirement=null;
+        if(!node.IsProduct && node.Kind==EntityRelationKind.DirectIngredient && node.ItemId is int id &&
+            node.ParentKey is {} pk && byKey.TryGetValue(pk,out var product) && node.OtherProducts is not {Count:>0})
+            (node.PlanCount,node.Requirement)=node.Branch.PlanSlot(
+                facade?.Repository.GetById(product.EntryId),product.PlanCount,id,node.Needed);
     }
 
     public void ClearTrail()
     {
+        CancelExpansion();
+        InvalidateRoutes();
+        ClosePreview();
         nodes.Clear();
         activeKey = null;
         pendingGhost = null;
@@ -325,50 +520,28 @@ internal sealed class ExplorationTrailSidebar : UIElement
         int idx = nodes.FindIndex(n => n.Key == key);
         if (idx < 0)
             return;
+        ClosePreview();
         string title = nodes[idx].Title;
+        CancelExpansion();
         nodes.RemoveAt(idx);
         // STRICT RULE: disconnect direct children as independent roots — NEVER reparent grandchildren onto grandparent!
         foreach (TrailNode n in nodes)
         {
-            if (n.ParentKey == key)
-                n.ParentKey = null;
+            n.OtherProducts?.Remove(key);
+            if (n.ParentKey == key) { n.ParentKey = null; n.IsProduct = false; n.Branch=default; n.Kind=default; }
         }
         if (activeKey == key)
             activeKey = nodes.Count > 0 ? nodes[^1].Key : null;
+        ArrangeColumn();
         onStatusMessage($"已从探索树移除「{title}」（其子节点已安全断开，不会越级错连）。");
     }
 
-    /// <summary>
-    /// Explicit manual uniform 2D tree redistribution using Codex's anti-crowding multi-row leaf layout!
-    /// </summary>
+    // An explicit rearrange also opts previously dragged cards back into the column.
     public void RelayoutTreeUniform(bool fitViewport)
     {
-        if (nodes.Count == 0)
-            return;
-
-        var (cw, ch, stepX, stepY) = GetCardMetrics();
-        var keys = nodes.Select(n => n.Key).ToList();
-        var keySet = new HashSet<string>(keys);
-        var edges = new List<(string FromKey, string ToKey)>();
-        foreach (TrailNode n in nodes)
-        {
-            if (n.ParentKey is string pk && pk != n.Key && keySet.Contains(pk))
-                edges.Add((n.Key, pk));
-        }
-
-        IReadOnlyDictionary<string, (float X, float Y)> layout = facade is not null
-            ? facade.Planner.ComputeUniformTreeLayout(keys, edges, cw, ch, stepX, stepY, topDown: true)
-            : PlannerLayout.ComputeUniformTreeLayout(keys, edges, cw, ch, stepX, stepY, topDown: true);
-
-        foreach (TrailNode n in nodes)
-        {
-            if (layout.TryGetValue(n.Key, out var pos))
-            {
-                n.X = pos.X;
-                n.Y = pos.Y;
-            }
-        }
-
+        if (nodes.Count == 0) return;
+        foreach (var node in nodes) node.Manual = false;
+        ArrangeColumn();
         if (fitViewport)
             FitViewportToTree();
     }
@@ -381,66 +554,74 @@ internal sealed class ExplorationTrailSidebar : UIElement
         if (canvas.Width <= 40 || canvas.Height <= 40)
             return;
 
-        var (cw, ch, _, _) = GetCardMetrics();
-        float minX = nodes.Min(n => n.X);
+        var (cw, ch) = GetCardMetrics();
+        float minX = nodes.Min(n => n.X)-20;
         float minY = nodes.Min(n => n.Y);
-        float maxX = nodes.Max(n => n.X + cw);
-        float maxY = nodes.Max(n => n.Y + ch);
+        float maxX = nodes.Max(n => n.X + cw*n.Scale);
+        float maxY = nodes.Max(n => n.Y + ch*n.Scale);
 
         float contentW = Math.Max(cw + 30f, maxX - minX + 40f);
         float contentH = Math.Max(ch + 30f, maxY - minY + 40f);
-        viewZoom = Math.Clamp(Math.Min(canvas.Width / contentW, canvas.Height / contentH), 0.25f, 1.0f);
+        viewZoom = Math.Clamp(Math.Min(canvas.Width / contentW, canvas.Height / contentH), PlannerCanvasView.MinZoom, 1.0f);
 
         float cx = (minX + maxX) * 0.5f;
         float cy = (minY + maxY) * 0.5f;
         viewOffset = new Vector2(canvas.Width * 0.5f / viewZoom - cx, canvas.Height * 0.5f / viewZoom - cy);
     }
 
-    private ExportSubgraph BuildExportSubgraph()
+    internal ExportSubgraph BuildExportSubgraph() => ExportNodes(nodes);
+    internal ExportSubgraph ExportSnapshot(BoardView? board) => ExportNodes(board?.Nodes??[]);
+
+    // Give rendering, preview, paste and both save actions a single directed
+    // edge list. Primary links win over duplicate shared-material references.
+    private static IEnumerable<TrailWires.Link> Connections(IReadOnlyList<TrailNode> source)
     {
-        var (_, _, stepX, stepY) = GetCardMetrics();
-        var importNodes = new List<PlannerImportNode>(nodes.Count);
-        var importEdges = new List<PlannerImportEdge>();
-        var offsets = new List<Vector2>(nodes.Count);
-        var validKeys = new HashSet<string>(nodes.Select(n => n.Key));
-
-        float minX = nodes.Count > 0 ? nodes.Min(n => n.X) : 0f;
-        float minY = nodes.Count > 0 ? nodes.Min(n => n.Y) : 0f;
-        float scaleX = 230f / stepX;
-        float scaleY = 114f / stepY;
-
-        foreach (TrailNode n in nodes)
+        var keys=source.Select(n=>n.Key).ToHashSet();
+        var seen=new HashSet<(string,string)>();
+        foreach(var n in source)
         {
-            float ox = (n.X - minX) * scaleX;
-            float oy = (n.Y - minY) * scaleY;
+            if(n.ParentKey is not {} parent || !keys.Contains(parent) || n.Key==parent)continue;
+            var link=new TrailWires.Link(parent,n.Key,!n.IsProduct && n.Branch.Multiple?n.Branch.Number:0,n.IsProduct,Kind:n.Kind);
+            if(seen.Add((link.Input,link.Result)))yield return link;
+        }
+        foreach(var n in source)
+            if(n.OtherProducts!=null)
+                foreach(var product in n.OtherProducts)
+                    if(n.Key!=product && keys.Contains(product) && seen.Add((n.Key,product)))
+                        yield return new(product,n.Key,0,false,true,EntityRelationKind.DirectIngredient);
+    }
+
+    private ExportSubgraph ExportNodes(IReadOnlyList<TrailNode> source)
+    {
+        var importNodes = new List<PlannerImportNode>(source.Count);
+        var importEdges = Connections(source).Select(l=>l.ToPlannerEdge()).ToArray();
+        foreach (TrailNode n in source)
+        {
+            var runtime=facade?.Repository.GetById(n.EntryId)?.RuntimeData;
             importNodes.Add(new PlannerImportNode(
                 LocalKey: n.Key,
                 Title: n.Title,
                 Icon: n.Icon,
-                LinkTarget: new WikiLinkTarget(EntryId: n.EntryId, Title: n.Title),
+                LinkTarget: new WikiLinkTarget(EntryId:n.EntryId,Title:n.Title,TileId:n.Branch.Station?runtime?.Tile?.TileId:null),
                 ItemId: n.ItemId,
-                NpcId: n.NpcId)
+                NpcId: n.NpcId,
+                Count:n.PlanCount)
             {
-                OffsetX = ox,
-                OffsetY = oy
+                MaterialRequirement=n.Requirement,
+                SelectedRecipe = n.RouteIndex is {} route && runtime?.Item?.CraftedFrom.Find(r=>r.Index==route) is {} chosen ? RecipeRoute.Key(chosen) : null
             });
-
-            offsets.Add(new Vector2(ox, oy));
-
-            if (n.ParentKey is string pKey && validKeys.Contains(pKey) && pKey != n.Key)
-                importEdges.Add(new PlannerImportEdge(n.Key, pKey, PlannerEdgeStyle.Arrow));
         }
 
-        TrailNode? root = nodes.FirstOrDefault(n => n.ParentKey is null) ?? nodes.FirstOrDefault();
-        string name = root is not null ? $"{root.Title} 路线" : WikiUi.T("探索路线","Exploration trail");
-        return new ExportSubgraph(name, importNodes, importEdges, offsets);
+        TrailNode? root = source.FirstOrDefault(n => n.ParentKey is null) ?? source.FirstOrDefault();
+        string name = root is not null ? WikiUi.Format("{0} 路线","{0} route",root.Title) : WikiUi.T("探索路线","Exploration trail");
+        return new ExportSubgraph(name, importNodes, importEdges);
     }
 
     private Rectangle GetCanvasRect()
     {
         Rectangle rect = GetDimensions().ToRectangle();
         float top = HeaderH + SubBarH + 2f;
-        return new Rectangle(rect.X + 4, rect.Y + (int)top, Math.Max(40, rect.Width - 8), Math.Max(40, rect.Height - (int)top - (int)FooterH - 4));
+        return new Rectangle(rect.X + 4, rect.Y + (int)top, Math.Max(40, rect.Width - 8), Math.Max(40, rect.Height - (int)top - (int)FooterH - PreviewHeight - 4));
     }
 
     private Vector2 WorldToScreen(Vector2 world, Rectangle canvas) =>
@@ -451,14 +632,14 @@ internal sealed class ExplorationTrailSidebar : UIElement
 
     private Rectangle GetNodeScreenRect(TrailNode node, Rectangle canvas)
     {
-        var (cw, ch, _, _) = GetCardMetrics();
+        var (cw, ch) = GetCardMetrics();
         float s = Math.Clamp(node.Scale <= 0.01f ? 1f : node.Scale, 0.65f, 1.80f);
         Vector2 sc = WorldToScreen(new Vector2(node.X, node.Y), canvas);
         return new Rectangle(
             (int)Math.Round(sc.X),
             (int)Math.Round(sc.Y),
-            Math.Max(20, (int)Math.Round(cw * s * viewZoom)),
-            Math.Max(16, (int)Math.Round(ch * s * viewZoom)));
+            Math.Max(1, (int)Math.Round(cw * s * viewZoom)),
+            Math.Max(1, (int)Math.Round(ch * s * viewZoom)));
     }
 
     private Rectangle GetContextRect()
@@ -478,17 +659,16 @@ internal sealed class ExplorationTrailSidebar : UIElement
         TrailNode? current = nodes.FirstOrDefault(n => n.Key == activeKey) ?? nodes[0];
         TrailNode? target = null;
 
-        if (dy < 0 && current.ParentKey is string pk)
-            target = nodes.FirstOrDefault(n => n.Key == pk);
-        else if (dy > 0)
-            target = nodes.Where(n => n.ParentKey == current.Key).OrderBy(n => n.X).FirstOrDefault();
-        else if (dx != 0)
+        if (dy != 0)
         {
-            var siblings = nodes.Where(n => n.ParentKey == current.ParentKey).OrderBy(n => n.X).ToList();
-            int idx = siblings.FindIndex(n => n.Key == current.Key);
-            if (idx >= 0 && idx + dx >= 0 && idx + dx < siblings.Count)
-                target = siblings[idx + dx];
+            var column = nodes.OrderBy(n=>n.Y).ThenBy(n=>n.X).ToList();
+            int index = column.IndexOf(current) + dy;
+            if (index >= 0 && index < column.Count) target = column[index];
         }
+        else if (dx < 0 && current.ParentKey != null)
+            target = nodes.FirstOrDefault(n=>n.Key == current.ParentKey);
+        else if (dx > 0)
+            target = nodes.Where(n=>n.ParentKey == current.Key).OrderBy(n=>n.Y).FirstOrDefault();
 
         // Spatial fallback if topological neighbor doesn't exist
         if (target is null)
@@ -514,14 +694,31 @@ internal sealed class ExplorationTrailSidebar : UIElement
         if (target is not null)
         {
             activeKey = target.Key;
+            RevealIfNeeded(target);
             SoundEngine.PlaySound(SoundID.MenuTick);
             onJumpToEntry(new WikiLinkTarget(EntryId: target.EntryId, Title: target.Title));
         }
     }
 
+    private void Wheel(int wheel, Vector2 cursor)
+    {
+        var canvas=GetCanvasRect();
+        float step=viewZoom<.22f?Math.Min(.06f,viewZoom*.38f):viewZoom<.5f?.06f:.12f;
+        Vector2 before=ScreenToWorld(cursor,canvas);
+        viewZoom=Math.Clamp(viewZoom+Math.Sign(wheel)*step,PlannerCanvasView.MinZoom,PlannerCanvasView.MaxZoom);
+        viewOffset+=ScreenToWorld(cursor,canvas)-before;
+    }
+
+    private void ClearSelection()
+    {
+        activeKey = null;
+        ClosePreview();
+    }
+
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
+        FinishExpansion();
         if (collapsed)
         {
             prevLeftDown = Main.mouseLeft;
@@ -556,29 +753,8 @@ internal sealed class ExplorationTrailSidebar : UIElement
         Point mouse = Main.MouseScreen.ToPoint();
         bool inCanvas = canvas.Contains(mouse);
 
-        if (inCanvas)
-        {
-            int wheel = PlayerInput.ScrollWheelDeltaForUI;
-            if (wheel != 0)
-            {
-                TrailNode? activeNode = activeKey is not null ? nodes.FirstOrDefault(n => n.Key == activeKey) : null;
-                if (activeNode is not null && GetNodeScreenRect(activeNode, canvas).Contains(mouse))
-                {
-                    float cur = activeNode.Scale <= 0.01f ? 1f : activeNode.Scale;
-                    activeNode.Scale = Math.Clamp(cur + (wheel > 0 ? 0.10f : -0.10f), 0.65f, 1.80f);
-                    onStatusMessage($"已调整「{activeNode.Title}」卡片大小：{(int)Math.Round(activeNode.Scale * 100f)}%");
-                }
-                else
-                {
-                    float step = viewZoom < 0.5f ? 0.06f : 0.10f;
-                    float nextZoom = Math.Clamp(viewZoom + (wheel > 0 ? step : -step), 0.20f, 1.80f);
-                    Vector2 before = ScreenToWorld(Main.MouseScreen, canvas);
-                    viewZoom = nextZoom;
-                    Vector2 after = ScreenToWorld(Main.MouseScreen, canvas);
-                    viewOffset += (after - before);
-                }
-            }
-        }
+        if (inCanvas && !contextOpen && PlayerInput.ScrollWheelDeltaForUI is int wheel && wheel!=0)
+            Wheel(wheel,Main.MouseScreen);
 
         bool leftDown = Main.mouseLeft;
         bool rightDown = Main.mouseRight;
@@ -608,6 +784,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
                 {
                     contextOpen = false;
                     contextItems.Clear();
+                    if (inCanvas && FindHitNode(canvas,mouse) == null) ClearSelection();
                 }
                 prevLeftDown = leftDown; prevRightDown = rightDown; return;
             }
@@ -629,7 +806,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
             }
             if (leftPressed && inCanvas)
             {
-                var (cw, ch, _, _) = GetCardMetrics();
+                var (cw, ch) = GetCardMetrics();
                 Vector2 worldPos = ScreenToWorld(Main.MouseScreen, canvas) - new Vector2(cw * 0.5f, ch * 0.5f);
                 string placedTitle = pendingGhost.Entry.Title;
                 CommitPendingGhostAt(worldPos);
@@ -648,10 +825,9 @@ internal sealed class ExplorationTrailSidebar : UIElement
                 activeKey = hitNode.Key;
                 contextItems.Clear();
                 string capturedKey = hitNode.Key;
-                string capturedEntryId = hitNode.EntryId;
-                string capturedTitle = hitNode.Title;
-                contextItems.Add(new ContextItem(WikiUi.T("📖 跳转查看词条","📖 Open entry"), () => onJumpToEntry(new WikiLinkTarget(EntryId: capturedEntryId, Title: capturedTitle))));
-                contextItems.Add(new ContextItem(WikiUi.T("🗑 删除该节点 (Del)","🗑 Remove node (Del)"), () => RemoveNodeDisconnectChildren(capturedKey)));
+                if(facade?.Repository.GetById(hitNode.EntryId)?.RuntimeData?.Item?.CraftedFrom.Count>0)
+                    contextItems.Add(new ContextItem(WikiUi.T("智能列树","Smart tree"),ExpandActive));
+                contextItems.Add(new ContextItem(WikiUi.T("删除节点 (Del)","Delete node (Del)"), () => RemoveNodeDisconnectChildren(capturedKey)));
                 contextPos = Main.MouseScreen;
                 contextOpen = true;
                 SoundEngine.PlaySound(SoundID.MenuTick);
@@ -666,7 +842,9 @@ internal sealed class ExplorationTrailSidebar : UIElement
             {
                 activeKey = hitNode.Key;
                 draggingNodeKey = hitNode.Key;
+                hitNode.GeneratedBy=null;
                 Vector2 wm = ScreenToWorld(Main.MouseScreen, canvas);
+                dragStart=Main.MouseScreen;
                 dragNodeOffset = wm - new Vector2(hitNode.X, hitNode.Y);
                 SoundEngine.PlaySound(SoundID.MenuTick);
                 onJumpToEntry(new WikiLinkTarget(EntryId: hitNode.EntryId, Title: hitNode.Title));
@@ -674,6 +852,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
             else
             {
                 panning = true;
+                panMoved = false;
                 panStartMouse = Main.MouseScreen;
                 panStartOffset = viewOffset;
             }
@@ -684,21 +863,31 @@ internal sealed class ExplorationTrailSidebar : UIElement
             if (node is not null)
             {
                 Vector2 wm = ScreenToWorld(Main.MouseScreen, canvas);
+                if (Vector2.DistanceSquared(Main.MouseScreen,dragStart)<16f)return;
+                node.Manual = true;
                 node.X = wm.X - dragNodeOffset.X;
                 node.Y = wm.Y - dragNodeOffset.Y;
             }
         }
         else if (draggingNodeKey is not null && leftReleased)
         {
+            if(nodes.Find(n=>n.Key==draggingNodeKey) is {Manual:true} moved)
+            {
+                ReserveRow(moved);
+                ArrangeColumn();
+            }
             draggingNodeKey = null;
         }
-        else if (panning && leftDown)
+        else if (panning && (leftDown || leftReleased))
         {
-            viewOffset = panStartOffset + (Main.MouseScreen - panStartMouse) / viewZoom;
-        }
-        else if (panning && leftReleased)
-        {
-            panning = false;
+            Vector2 delta = Main.MouseScreen - panStartMouse;
+            panMoved |= delta.LengthSquared() >= 16f;
+            if (panMoved) viewOffset = panStartOffset + delta / viewZoom;
+            if (leftReleased)
+            {
+                panning = false;
+                if (!panMoved && inCanvas && FindHitNode(canvas,mouse) == null) ClearSelection();
+            }
         }
 
         prevLeftDown = leftDown;
@@ -743,7 +932,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
         {
             Rectangle expandBtn = new(rect.X + 3, rect.Y + 6, Math.Max(18, rect.Width - 6), 26);
             DrawSmallBtn(spriteBatch, expandBtn, "◂", expandBtn.Contains(mouse));
-            uiClickRegions.Add(new ClickRegion(expandBtn, () => { collapsed = false; onLayoutChanged(); FitViewportToTree(); }, WikiUi.T("展开右侧 2D 探索树","Show the exploration tree")));
+            uiClickRegions.Add(new ClickRegion(expandBtn, () => { collapsed = false; onLayoutChanged(); FitViewportToTree(); }, WikiUi.T("展开临时规划板，快速切换词条","Show the temporary board to compare items")));
 
             VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("树","Tree"), new Vector2(rect.X + 6, rect.Y + 44), VanillaWikiTheme.AccentGold, 0.74f);
             VanillaWikiTheme.DrawBorderedText(spriteBatch, $"({nodes.Count})", new Vector2(rect.X + 3, rect.Y + 66), VanillaWikiTheme.TextMuted, 0.66f);
@@ -754,12 +943,15 @@ internal sealed class ExplorationTrailSidebar : UIElement
         // Row 1 Header
         Rectangle header = new(rect.X + 2, rect.Y + 2, rect.Width - 4, (int)HeaderH);
         spriteBatch.Draw(px, header, VanillaWikiTheme.HeaderBg * VanillaWikiTheme.SurfaceAlpha);
-        VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.Format("2D 探索树 ({0})","Tree ({0})",nodes.Count), new Vector2(rect.X + 8, rect.Y + 8), VanillaWikiTheme.AccentGold, 0.74f);
+        string boardTitle = WikiUi.Format("临时规划板 ({0})","Temp. board ({0})",nodes.Count);
+        if (VanillaWikiTheme.MeasureText(boardTitle,.74f).X > rect.Width-104)
+            boardTitle = WikiUi.Format("临时板 ({0})","Board ({0})",nodes.Count);
+        VanillaWikiTheme.DrawBorderedText(spriteBatch, boardTitle, new Vector2(rect.X + 8, rect.Y + 8), VanillaWikiTheme.AccentGold, 0.74f);
 
         Rectangle relayoutBtn = new(rect.Right - 94, rect.Y + 5, 64, 22);
-        DrawSmallBtn(spriteBatch, relayoutBtn, WikiUi.T("均匀重排","Arrange"), relayoutBtn.Contains(mouse), enabled: nodes.Count > 0);
+        DrawSmallBtn(spriteBatch, relayoutBtn, WikiUi.T("纵向重排","Stack"), relayoutBtn.Contains(mouse), enabled: nodes.Count > 0);
         if (nodes.Count > 0)
-            uiClickRegions.Add(new ClickRegion(relayoutBtn, () => RelayoutTreeUniform(fitViewport: true), WikiUi.T("按防拥挤 2D 网格算法均匀重排当前树","Space nodes evenly on the grid")));
+            uiClickRegions.Add(new ClickRegion(relayoutBtn, () => RelayoutTreeUniform(fitViewport: true), WikiUi.T("按分支从上到下重排，重置手动位置","Stack by branch and reset manual positions")));
 
         Rectangle foldBtn = new(rect.Right - 26, rect.Y + 5, 22, 22);
         DrawSmallBtn(spriteBatch, foldBtn, "▸", foldBtn.Contains(mouse));
@@ -769,6 +961,19 @@ internal sealed class ExplorationTrailSidebar : UIElement
         Rectangle subBar = new(rect.X + 2, rect.Y + (int)HeaderH + 2, rect.Width - 4, (int)SubBarH);
         spriteBatch.Draw(px, subBar, VanillaWikiTheme.HeaderBg * 0.78f * VanillaWikiTheme.SurfaceAlpha);
         VanillaWikiTheme.DrawBorderedText(spriteBatch, WikiUi.T("框大小:","Size"), new Vector2(subBar.X + 8, subBar.Y + 5), VanillaWikiTheme.TextMuted, 0.68f);
+        int room=subBar.Width-200;
+        if(room>=61)
+        {
+            Rectangle smart=new(subBar.Right-56-Math.Min(room,76),subBar.Y+2,Math.Min(room,76),21);
+            bool enabled=activeKey!=null || expanding!=null;
+            DrawSmallBtn(spriteBatch,smart,expanding==null?WikiUi.T("智能列树","Smart"):WikiUi.T("取消","Cancel"),smart.Contains(mouse),enabled);
+            if(enabled)uiClickRegions.Add(new(smart,ExpandActive,expanding!=null ? WikiUi.T("取消列树","Cancel expansion") : WikiUi.T("按所选配方展开，备齐的分支自动收起","Expand the selected recipe. Fold stocked branches.")));
+        }
+        if (subBar.Width >= 362)
+        {
+            string hint = WikiUi.T("滚轮缩放","Zoom: wheel");
+            VanillaWikiTheme.DrawBorderedText(spriteBatch,hint,new(subBar.X+143,subBar.Y+5),VanillaWikiTheme.TextSecondary,.65f);
+        }
         for (int tier = 1; tier <= 3; tier++)
         {
             int captured = tier;
@@ -778,6 +983,8 @@ internal sealed class ExplorationTrailSidebar : UIElement
             uiClickRegions.Add(new ClickRegion(tRect, () =>
             {
                 sizeTier = captured;
+                ArrangeColumn();
+                FitViewportToTree();
                 onSizeTierChanged(captured);
             }, WikiUi.Format("切换探索树节点大小：第 {0} 级","Node size {0}",tier)));
         }
@@ -812,13 +1019,9 @@ internal sealed class ExplorationTrailSidebar : UIElement
             begun=true;
             DrawBlueprintGrid(spriteBatch, canvas, px);
 
-            var byKey = nodes.ToDictionary(n => n.Key);
-            var nodeRects = nodes.ToDictionary(n => n.Key, n => GetNodeScreenRect(n, canvas));
+            DrawOrthogonalParentBuses(spriteBatch,px,canvas);
 
-            // Orthogonal tree-trunk bus routing (zero overlapping yellow arrowheads!)
-            DrawOrthogonalParentBuses(spriteBatch, px, byKey, nodeRects);
-
-            bool lod = viewZoom < 0.42f;
+            bool dense = viewZoom < 0.42f;
             foreach (TrailNode n in nodes)
             {
                 Rectangle nr = nodeRects[n.Key];
@@ -831,12 +1034,17 @@ internal sealed class ExplorationTrailSidebar : UIElement
 
                 Color fill = isActive ? VanillaWikiTheme.CardSelected : (isHover ? VanillaWikiTheme.CardHover : VanillaWikiTheme.CardBg);
                 Color border = isActive ? VanillaWikiTheme.AccentGold : (n.ParentKey is null ? new Color(118, 224, 255) : VanillaWikiTheme.WindowBorder);
+                if(nr.Height<8 || nr.Width<8)
+                {
+                    spriteBatch.Draw(px,nr,isActive ? VanillaWikiTheme.AccentGold : border);
+                    continue;
+                }
                 VanillaWikiTheme.DrawVanillaBox(spriteBatch, nr, fill, border, VanillaWikiTheme.WindowInnerBorder);
 
                 bool hasIcon = n.Icon is not null && n.Icon.Kind != WikiIconKind.None;
-                if (lod)
+                if (dense || nr.Height<25)
                 {
-                    int sz = Math.Max(14, Math.Min(nr.Width - 6, nr.Height - 4));
+                    int sz = Math.Max(1, Math.Min(nr.Width - 6, nr.Height - 4));
                     Rectangle ic = new(nr.X + (nr.Width - sz) / 2, nr.Y + (nr.Height - sz) / 2, sz, sz);
                     if (hasIcon)
                         VanillaWikiTheme.DrawNativeIcon(spriteBatch, n.Icon, ic, drawSlotFrame: false);
@@ -851,15 +1059,18 @@ internal sealed class ExplorationTrailSidebar : UIElement
                     float ts = Math.Clamp(0.72f * viewZoom, 0.50f, 0.88f);
                     float tx = hasIcon ? ic.Right + 5 : nr.X + 6;
                     float availW = Math.Max(10f, nr.Right - tx - 5);
-                    if (sizeTier == 1)
+                    if (sizeTier == 1 || nr.Height<34)
                     {
-                        VanillaWikiTheme.DrawBorderedText(spriteBatch, Truncate(n.Title, availW, ts), new Vector2(tx, nr.Y + (nr.Height - VanillaWikiTheme.MeasureText(n.Title, ts).Y) * 0.5f + 1f), isActive ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, ts);
+                        string amount=n.PlanCount>1 ? " ×"+n.PlanCount : "";
+                        float nameWidth=availW-VanillaWikiTheme.MeasureText(amount,ts).X;
+                        string label=nameWidth>=18 ? Truncate(n.Title,nameWidth,ts)+amount : Truncate(n.Title,availW,ts);
+                        VanillaWikiTheme.DrawBorderedText(spriteBatch,label,new Vector2(tx,nr.Y+(nr.Height-VanillaWikiTheme.MeasureText(label,ts).Y)*.5f+1f),isActive?VanillaWikiTheme.AccentGold:VanillaWikiTheme.TextPrimary,ts);
                     }
                     else
                     {
                         VanillaWikiTheme.DrawBorderedText(spriteBatch, Truncate(n.Title, availW, ts), new Vector2(tx, nr.Y + 6 * viewZoom), isActive ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextPrimary, ts);
-                        string role = n.ParentKey is null ? WikiUi.T("根节点","Root") : WikiUi.T("材料","Material");
-                        VanillaWikiTheme.DrawBorderedText(spriteBatch, role, new Vector2(tx, nr.Y + 25 * viewZoom), n.ParentKey is null ? VanillaWikiTheme.AccentGold * 0.85f : VanillaWikiTheme.TextMuted, ts * 0.84f);
+                        string role = Role(n);
+                        VanillaWikiTheme.DrawBorderedText(spriteBatch, Truncate(role,availW,ts*.84f), new Vector2(tx, nr.Y + 25 * viewZoom), n.ParentKey is null ? VanillaWikiTheme.AccentGold * 0.85f : n.Branch.Multiple ? BranchTint(n.Branch.Number) : VanillaWikiTheme.TextMuted, ts * 0.84f);
                     }
                 }
             }
@@ -867,14 +1078,17 @@ internal sealed class ExplorationTrailSidebar : UIElement
             // Free translucent ghost preview following mouse when placing a picked child item!
             if (pendingGhost is { } ghost && canvas.Contains(mouse))
             {
-                var (cw, ch, _, _) = GetCardMetrics();
+                var (cw, ch) = GetCardMetrics();
                 int gw = Math.Max(20, (int)Math.Round(cw * viewZoom));
                 int gh = Math.Max(16, (int)Math.Round(ch * viewZoom));
                 Rectangle gr = new(mouse.X - gw / 2, mouse.Y - gh / 2, gw, gh);
 
                 if (ghost.VerifiedParentKey is string pk && nodeRects.TryGetValue(pk, out Rectangle pr))
                 {
-                    DrawSimpleArrow(spriteBatch, px, new Vector2(gr.Center.X, gr.Top), new Vector2(pr.Center.X, pr.Bottom), VanillaWikiTheme.AccentGold * 0.85f, 2.0f);
+                    var start = new Vector2(gr.Center.X,gr.Top);
+                    var end = new Vector2(pr.Center.X,pr.Bottom);
+                    if (ghost.IsProduct) (start,end) = (end,start);
+                    DrawSimpleArrow(spriteBatch,px,start,end,VanillaWikiTheme.AccentGold*.85f,2f);
                 }
 
                 VanillaWikiTheme.DrawVanillaBox(spriteBatch, gr, VanillaWikiTheme.CardSelected * 0.55f, VanillaWikiTheme.AccentGold * 0.92f);
@@ -890,7 +1104,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
             {
                 string[] hintParagraphs =
                 [
-                    WikiUi.T("左键点配方材料：留在当前页，半透明自由放到这里（不重排）。","Click a recipe ingredient to place it here without leaving the page or moving other nodes."),
+                    WikiUi.T("左键加入，右键加入并查看。","Click to add. Right-click to add and open."),
                     WikiUi.T("WASD / 方向键移动选中并跳转，右键或 Delete 删除节点。","WASD or arrows to navigate. Right-click or Delete to remove.")
                 ];
                 float hy = canvas.Y + 14;
@@ -928,8 +1142,8 @@ internal sealed class ExplorationTrailSidebar : UIElement
 
         if (hasNodes)
         {
-            uiClickRegions.Add(new ClickRegion(newBoardBtn, () => onSaveAsNewBoard(BuildExportSubgraph()), WikiUi.T("保留完整 2D 布局单开一个新规划板","Create a board with this layout")));
-            uiClickRegions.Add(new ClickRegion(pasteBtn, () => onPasteToPlanner(BuildExportSubgraph()), WikiUi.T("切换到规划板并选位粘贴整棵 2D 树","Switch to the planner and place the entire tree")));
+            uiClickRegions.Add(new ClickRegion(newBoardBtn, () => onSaveAsNewBoard(BuildExportSubgraph()), WikiUi.T("新建规划板，按合成层级自动排版","Create a board arranged by crafting steps")));
+            uiClickRegions.Add(new ClickRegion(pasteBtn, () => onPasteToPlanner(BuildExportSubgraph()), WikiUi.T("在规划板上预览并放置这棵树","Preview and place this tree on the planner")));
             uiClickRegions.Add(new ClickRegion(clearBtn, ClearTrail, WikiUi.T("清空当前探索树","Clear this tree")));
         }
 
@@ -948,7 +1162,7 @@ internal sealed class ExplorationTrailSidebar : UIElement
         }
         else if (hoveredNode is not null && draggingNodeKey is null && !panning && pendingGhost is null)
         {
-            WikiHover.Offer(this,hoveredNode.Icon, $"{hoveredNode.Title}\n左键选中跳转/拖拽 | 右键或 Delete 删除 | WASD 方向键切换");
+            WikiHover.Offer(this,hoveredNode.Icon, hoveredNode.Title+"\n"+WikiUi.T("左键查看或拖动 · 右键打开菜单 · 方向键切换","Click to open or drag to move · Right-click for options · Arrows to switch"));
         }
         else
         {
@@ -956,54 +1170,56 @@ internal sealed class ExplorationTrailSidebar : UIElement
         }
     }
 
-    private void DrawOrthogonalParentBuses(SpriteBatch sb, Texture2D px, Dictionary<string, TrailNode> byKey, Dictionary<string, Rectangle> rects)
+    private readonly Dictionary<string,Rectangle> nodeRects=[];
+    private Dictionary<string,TrailWires.Box> routedBoxes=[];
+    private TrailWires.Path[]? routes;
+    private void InvalidateRoutes(){routes=null;nodeRects.Clear();routedBoxes.Clear();}
+
+    private TrailWires.Path[] RouteCards(int inset)
     {
-        float thick = Math.Clamp(2.2f * Math.Max(0.75f, viewZoom), 1.5f, 3.0f);
-        var groups = nodes
-            .Where(n => n.ParentKey is string pk && byKey.ContainsKey(pk))
-            .GroupBy(n => n.ParentKey!);
+        routedBoxes=nodeRects.ToDictionary(k=>k.Key,k=>new TrailWires.Box(k.Value.Left,k.Value.Top,k.Value.Right,k.Value.Bottom));
+        return TrailWires.Route(routedBoxes,Connections(nodes),inset).ToArray();
+    }
 
-        foreach (var group in groups)
+    private void DrawOrthogonalParentBuses(SpriteBatch sb,Texture2D px,Rectangle canvas)
+    {
+        foreach(var node in nodes)
         {
-            Rectangle parentR = rects[group.Key];
-            var kids = group.ToList();
-            bool allBelow = kids.All(k => rects[k.Key].Top >= parentR.Bottom + 6);
-
-            if (allBelow)
+            var r=GetNodeScreenRect(node,canvas);
+            if(!nodeRects.TryGetValue(node.Key,out var last) || r!=last)
             {
-                int minTop = kids.Min(k => rects[k.Key].Top);
-                int busY = parentR.Bottom + Math.Max(10, Math.Min(18, (minTop - parentR.Bottom) / 2));
-
-                // Single clean upward stem into parent bottom center with ONE crisp golden arrowhead!
-                DrawSimpleArrow(sb, px, new Vector2(parentR.Center.X, busY), new Vector2(parentR.Center.X, parentR.Bottom), VanillaWikiTheme.LinkColor, thick);
-
-                int minX = Math.Min(parentR.Center.X, kids.Min(k => rects[k.Key].Center.X));
-                int maxX = Math.Max(parentR.Center.X, kids.Max(k => rects[k.Key].Center.X));
-                if (maxX > minX)
-                    sb.Draw(px, new Rectangle(minX, busY - (int)(thick * 0.5f), maxX - minX + 1, Math.Max(1, (int)Math.Round(thick))), VanillaWikiTheme.LinkColor);
-
-                foreach (TrailNode k in kids)
-                {
-                    Rectangle kr = rects[k.Key];
-                    int cx = kr.Center.X;
-                    int h = Math.Max(1, kr.Top - busY);
-                    sb.Draw(px, new Rectangle(cx - (int)(thick * 0.5f), busY, Math.Max(1, (int)Math.Round(thick)), h), VanillaWikiTheme.LinkColor);
-                }
-            }
-            else
-            {
-                // Fallback for manually dragged cards above/beside parent: distributed anchors along parent edge
-                for (int i = 0; i < kids.Count; i++)
-                {
-                    Rectangle kr = rects[kids[i].Key];
-                    float frac = kids.Count == 1 ? 0.5f : 0.2f + 0.6f * i / (kids.Count - 1);
-                    Vector2 target = new(parentR.X + parentR.Width * frac, kr.Center.Y >= parentR.Center.Y ? parentR.Bottom : parentR.Top);
-                    Vector2 start = new(kr.Center.X, kr.Center.Y >= parentR.Center.Y ? kr.Top : kr.Bottom);
-                    DrawSimpleArrow(sb, px, start, target, VanillaWikiTheme.LinkColor, thick);
-                }
+                nodeRects[node.Key]=r;
+                routes=null;
             }
         }
+        int width=viewZoom>=1.25f?3:viewZoom>=.6f?2:1;
+        var wires=routes??=RouteCards(Math.Max(3,(int)(12*viewZoom)));
+        var boxes=routedBoxes;
+        foreach(var wire in wires)
+        {
+            if(wire.Bottom<canvas.Top || wire.Top>canvas.Bottom)continue;
+            Color color=wire.Secondary?new Color(180,156,242):BranchTint(wire.Branch);
+            if(wire.Links.Any(l=>l.Child==activeKey || l.Parent==activeKey))color=Color.Lerp(color,Color.White,.22f);
+            int x=wire.X;
+            sb.Draw(px,new Rectangle(x-width/2,wire.Top,width,wire.Bottom-wire.Top+1),color);
+            void Tap(string id,bool arrow,bool parent=false)
+            {
+                var box=boxes[id];
+                int side=wire.Right?box.Right:box.Left;
+                int y=parent?wire.Port:TrailWires.ChildPort(box);
+                if(arrow)DrawSimpleArrow(sb,px,new(x,y),new(side,y),color,width);
+                else sb.Draw(px,new Rectangle(Math.Min(x,side),y-width/2,Math.Abs(x-side)+1,width),color);
+            }
+            Tap(wire.Links[0].Parent,!wire.Links[0].Product,true);
+            foreach(var line in wire.Links)Tap(line.Child,line.Product);
+        }
     }
+
+    private static Color BranchTint(int index)=>(index%4) switch
+    {
+        2=>new(195,164,255),3=>new(125,233,178),0 when index>0=>new(255,188,123),
+        _=>VanillaWikiTheme.LinkColor
+    };
 
     private void DrawBlueprintGrid(SpriteBatch sb, Rectangle canvas, Texture2D px)
     {

@@ -34,7 +34,8 @@ internal static class AgentToolCatalog
     {
         var req=required.Split(' ',StringSplitOptions.RemoveEmptyEntries);
         var keys=req.Concat(optional.Split(' ',StringSplitOptions.RemoveEmptyEntries));
-        return new(name,label,desc,keys.ToDictionary(k=>k,k=>Fields[k]),req);
+        return new(name,label,desc,keys.ToDictionary(k=>k,k=>name=="get_planner_state" && k=="section"
+            ?Text("all/nodes/edges/texts/strokes"):Fields[k]),req);
     }
     internal static readonly Spec[] All=[
         S("list_installed_mods","列出已装模组","列出当前游戏已加载的全部模组名称及词条/配方数量，查模组内容前优先调用。"),
@@ -45,7 +46,7 @@ internal static class AgentToolCatalog
         S("get_workstation_storage","读取工作站周围箱子","读取有权限的魔法存储（MagicStorage）、已识别模组容器与工作站附近家园箱存、制作站和材料已足的配方；物品用 offset / limit 翻页。","","offset limit"),
         S("check_inventory_items","盘点背包材料","核对背包、随身仓、魔法存储及工作区箱中的指定材料，分别返回个人、箱存、合计与缺口。","items"),
         S("get_world_context","核对存档进度","读取真实阶段、职业、装备与本阶段推荐。"),
-        S("get_planner_state","读取规划板","读取画板概览及选定板节点与连线；各列表独立分页。","","board_id offset limit"),
+        S("get_planner_state","读取规划板","读取画板。section 选 all/nodes/edges/texts/strokes。各列表独立分页，笔迹按 part 顺序拼接。","","board_id section offset limit"),
         S("get_todo_tree","读取多级待办","按 DFS 分页，含持有量、父 ID、深度及勾选折叠。","","offset limit"),
         S("get_bookmarks_and_exploration","读取收藏与探索树","读取收藏与探索树，支持分页。","","offset limit"),
         S("create_planner_board","新建规划板","创建并选中新画板。","title"),

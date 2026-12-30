@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace TerrariaInGameWiki;
 
-public sealed class WikiFacade
+public sealed partial class WikiFacade
 {
     public static WikiFacade? Instance { get; internal set; }
     public IWikiRepository Repository { get; }
@@ -69,7 +69,7 @@ public sealed class WikiFacade
     internal AiPlannerService ChatService=>aiPlanner;
     internal (string Name,string[] Titles) ChatBoard()=>planner.ChatSummary();
     internal string[] ChatTodos()=>todos.ChatSummary();
-    internal void CloseAiPlanner(){Insights.Cancel();FieldTranslator.Stop();Translator.Dispose();aiPlanner.Dispose();}
+    internal void CloseAiPlanner(){PauseNewMods();Insights.Cancel();FieldTranslator.Stop();Translator.Dispose();aiPlanner.Dispose();}
     public ITodoService Todos => todos;
     internal bool HasEntryPin(WikiEntry entry,bool ingredients)=>todos.HasEntryPin(entry,ingredients);
     public IPlannerService Planner => planner;
@@ -235,11 +235,14 @@ public sealed class WikiFacade
         aiPlanner.Agent.OnlineLookup=(query,token)=>online.FetchAsync(new(Title:query),token);
         aiPlanner.Agent.GetWorkshopAsync=token=>workshop.CaptureAsync(ModContent.GetInstance<WikiClientConfig>().CombineWorldWorkstations,Agent.Dispatcher,token);
         FieldTranslator=new(Terms,aiPlanner);
+        NewMods=new(directory,aiPlanner.CompleteRawAsync,WikiArticleLanguage.Parse(Terraria.Localization.Language.ActiveCulture.Name));
+        loadedMods=activeItems.Mods.Keys.ToArray();
         Insights=new(directory);
         Translator=new WikiTranslationService(directory,aiPlanner,msg=>mod.Logger.Warn(msg));
     }
     internal void SelectWorld(string? key)
     {
+        if(key==null)PauseNewMods();
         scanLifetime.Cancel();scanLifetime.Dispose();scanLifetime=new();pendingWorldScan=null;
         cachedWorkshop=null;combinedMaterials=null;lastPersonal=null;magicWatch=null;
         Field.Load(key);
@@ -289,8 +292,8 @@ public sealed class WikiFacade
         if(Context.ResolveUnderCursor() is {} hit) OnInspectRequested?.Invoke(hit);
         else if(!Main.dedServ && !Main.gameMenu)
             Main.NewText(WikiL10n.T(
-                "[百科] 光标下未检测到可查目标（支持背包物品、掉落物、怪物、NPC、物块与增益）",
-                "[Wiki] Nothing inspectable under cursor (supports items, drops, enemies, NPCs, tiles & buffs)"), new Color(168, 206, 255));
+                "[百科] 未找到目标。请指向快捷栏、背包物品、掉落物、怪物、NPC、物块或增益。",
+                "[Wiki] Point at a hotbar or inventory item, drop, enemy, NPC, tile or buff."), new Color(168, 206, 255));
     }
 }
 

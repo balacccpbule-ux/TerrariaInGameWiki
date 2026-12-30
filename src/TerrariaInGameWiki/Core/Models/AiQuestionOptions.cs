@@ -14,6 +14,10 @@ public sealed record AiQuestionOptions(int Topic=-1,int Depth=0)
     internal static readonly string[] Details=["只给一条简短提示，不透露后续首领和奖励。",
         "给一个省事方案和一个提升更大的方案，说明取舍。",
         "在防剧透设置允许的范围内，列出来源、库存缺口和步骤。","根据本轮问题自动选择回答方式。"];
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? BoardId {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? BoardName {get;init;}
     public bool Automatic {get;init;}
     public bool FactOnly {get;init;}
     internal const int AutoDepth=3;
@@ -28,13 +32,13 @@ public sealed record AiQuestionOptions(int Topic=-1,int Depth=0)
             "walkthrough","step by step","how to craft","how do i craft","recipe","loadout","prepare","plan ","how to beat","how do i beat");
         bool hint=avoid || (!compare && !guide && Has("提示","方向","探索","下一步","接下来","what next","explore"));
         int depth=hint?0:compare?1:guide?2:0;
-        return new(-1,depth){Automatic=true,FactOnly=!hint&&!compare&&!guide};
+        return this with {Topic=-1,Depth=depth,Automatic=true,FactOnly=!hint&&!compare&&!guide};
     }
     internal int SafeTopic=>Topic>=0 && Topic<Topics.Length?Topic:-1;
     internal int SafeDepth=>Depth>=0 && Depth<Levels.Length?Depth:0;
     // Full chat is always free-form, including profiles written by the old topic picker.
     internal AiQuestionOptions ForMode(AiChatMode mode)=>mode==AiChatMode.FullK
-        ? this with {Topic=-1,Depth=SafeDepth} : new(SafeTopic,SafeDepth==AutoDepth?0:SafeDepth);
+        ? this with {Topic=-1,Depth=SafeDepth} : new(SafeTopic,SafeDepth==AutoDepth?0:SafeDepth){BoardId=BoardId,BoardName=BoardName};
     internal string Caption=>(Automatic?"智能 → ":"")+(FactOnly?"简答":SafeTopic<0?Levels[SafeDepth]:Topics[SafeTopic]+"  ·  "+Levels[SafeDepth]);
     internal string Description=>FactOnly?"直接回答当前问题，不额外展开攻略或泄露后续进度。":(SafeTopic<0?"":Goals[SafeTopic]+"\n")+Details[SafeDepth];
     internal string Block=>WikiL10n.IsChinese?"【本轮提问选项】"+Caption+"\n"+Description:

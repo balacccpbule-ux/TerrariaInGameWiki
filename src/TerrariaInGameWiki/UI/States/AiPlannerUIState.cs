@@ -12,7 +12,6 @@ internal sealed class AiPlannerUIState:UIState
     private bool positioned,dragging;
     private Vector2 offset;
     private string focusedTitle="",focusedContext="";
-    internal Func<string> BoardReference=()=>"";
     public event Action? OnCloseRequested;
     public event Action<WikiLinkTarget>? OpenEntry;
     internal Rectangle Bounds=>box.GetDimensions().ToRectangle();
@@ -22,7 +21,7 @@ internal sealed class AiPlannerUIState:UIState
     public override void OnInitialize()
     {
         box=AdventureLayout.Place(this,new UIElement(),0,0,410,320);
-        chat=AdventureLayout.Place(box,new AdventureChatView(AiChatMode.PlannerPopup,t=>OpenEntry?.Invoke(t),()=>{},()=>focusedContext,()=>BoardReference()),4,32,402,284);
+        chat=AdventureLayout.Place(box,new AdventureChatView(AiChatMode.PlannerPopup,t=>OpenEntry?.Invoke(t),()=>{},()=>focusedContext),4,32,402,284);
         AdventureLayout.Place(box,new AdventureButton("×",()=>OnCloseRequested?.Invoke()),372,3,32,25);
     }
 

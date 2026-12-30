@@ -26,6 +26,14 @@ internal sealed class RecipePageElement : UIElement, IReflowableElement
         RebuildRows();
     }
 
+    internal int CurrentPage => page;
+    internal void RestorePage(int index)
+    {
+        if (index == page || index < 0 || index >= PageCount) return;
+        page = index;
+        RebuildRows();
+    }
+
     private void SelectPage(int index)
     {
         if (index < 0 || index >= PageCount || index == page)

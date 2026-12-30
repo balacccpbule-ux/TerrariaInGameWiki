@@ -128,8 +128,10 @@ internal sealed partial class AgentWorkspace
             .Select(p=>(p.Key,p.Entry!)).ToArray();
         var parent=host.Relations.ResolveAutoParentKey(entry,known,preferred??current.ActiveKey);
         var p=current.Nodes.Find(n=>n.Key==parent);
-        float x=p?.X??0,y=p==null?0:p.Y+104;
-        while(current.Nodes.Any(n=>Math.Abs(n.X-x)<200 && Math.Abs(n.Y-y)<84))x+=224;
+        // A tool-created node joins the column below the existing board. Do not
+        // move existing cards or invalidate the player's undo snapshot.
+        float x=p==null?36:Math.Min(108,p.X+18);
+        float y=current.Nodes.Count==0?16:current.Nodes.Max(n=>n.Y+64*n.Scale)+TrailColumnLayout.Gap;
         var node=new AgentTrailNode(Guid.NewGuid().ToString("N"),entry.Id,entry.Title,parent,x,y);
         trail=current with {ActiveKey=node.Key,Nodes=[..current.Nodes,node]};return node.Key;
     }

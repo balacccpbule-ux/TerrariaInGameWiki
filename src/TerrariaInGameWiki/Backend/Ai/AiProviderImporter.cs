@@ -91,10 +91,7 @@ internal static class AiProviderImporter
             provider = settings.ProviderPreset,
             endpoint = settings.EndpointUrl,
             model = settings.Model,
-            api_key = includeKey ? settings.ApiKey : "",
-            context_window = settings.ContextWindowMessages,
-            max_output_tokens = settings.MaxOutputTokens,
-            timeout_seconds = settings.TimeoutSeconds
+            api_key = includeKey ? settings.ApiKey : ""
         };
         return JsonSerializer.Serialize(obj, new JsonSerializerOptions { WriteIndented = true });
     }
@@ -218,38 +215,16 @@ internal static class AiProviderImporter
                 return null;
             }
 
-            int? IntVal(params string[] keys)
-            {
-                foreach (var prop in root.EnumerateObject())
-                {
-                    foreach (var k in keys)
-                    {
-                        if (string.Equals(prop.Name, k, StringComparison.OrdinalIgnoreCase) &&
-                            prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetInt32(out int v))
-                            return v;
-                    }
-                }
-                return null;
-            }
-
             string? provider = Str("provider", "providerPreset", "provider_preset", "vendor");
             string? endpoint = Str("endpoint", "endpointUrl", "endpoint_url", "base_url", "baseUrl", "api_base", "apiBase", "url");
             string? model = Str("model", "modelName", "model_name", "default_model");
             string? key = Str("apiKey", "api_key", "key", "token", "secret");
-            int? ctx = IntVal("contextWindowMessages", "context_window", "context");
-            int? maxOut = IntVal("maxOutputTokens", "max_output_tokens", "max_tokens");
-
             if (provider == null && endpoint == null && model == null && key == null)
                 return false;
 
-            int? seconds = IntVal("timeoutSeconds", "timeout_seconds");
-            var merged = Merge(current,provider,endpoint,model,key);
-            updated = merged with
-            {
-                TimeoutSeconds = seconds ?? merged.TimeoutSeconds,
-                ContextWindowMessages = ctx ?? current.ContextWindowMessages,
-                MaxOutputTokens = maxOut ?? current.MaxOutputTokens
-            };
+            // Legacy templates may include timeout/history/token limits. They belong
+            // to General, so a pasted connection must never overwrite them.
+            updated = Merge(current,provider,endpoint,model,key);
             summary = WikiL10n.T($"已从 JSON 导入：{updated.ProviderPreset} / {updated.Model}", $"Imported JSON: {updated.ProviderPreset} / {updated.Model}");
             return true;
         }

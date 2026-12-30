@@ -16,16 +16,21 @@ internal sealed partial class WikiSettingsView
             section==Section.General
                 ? L("精简界面。到「按钮」可分别调整两套布局。","Simplify the UI. Customize each layout in Buttons.")
                 : L("两套布局分别保存。隐藏按钮不会删除数据或关闭快捷键。","Both layouts are saved. Hidden buttons keep their data and hotkeys."),
-            light,()=>{
-                var config=ModContent.GetInstance<WikiClientConfig>();
-                var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(config);
-                pending.LightweightMode=!light;
-                notice=L("未能保存布局","Could not save layout");
-                try{
-                    if(config.SaveChanges(pending)==ConfigSaveResult.Success)
-                        notice=pending.LightweightMode?L("已切换到轻便布局","Lite layout active"):L("已切换到常规布局","Regular layout active");
-                }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){}
-            });
+            light,()=>ToggleLite());
+    }
+
+    internal string ToggleLite()
+    {
+        var config=ModContent.GetInstance<WikiClientConfig>();
+        var pending=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(config);
+        pending.LightweightMode=!WikiButtonsUI.Light;
+        notice=L("未能保存布局","Could not save layout");
+        try{
+            if(config.SaveChanges(pending)==ConfigSaveResult.Success)
+                notice=pending.LightweightMode?L("已切换到轻便布局","Lite layout active"):L("已切换到常规布局","Regular layout active");
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){}
+        rebuild=true;
+        return notice;
     }
 
     private void ChangeButton(WikiButton option)
@@ -42,6 +47,19 @@ internal sealed partial class WikiSettingsView
     private void ButtonSettings()
     {
         LiteSwitch();
+        var config=ModContent.GetInstance<WikiClientConfig>();
+        Option(L("并排对比提示","Comparison hint"),
+            L("每次进世界提示一次。关掉后，仍可按住 Shift 左键点其他标签并排对比。",
+              "Show the tip once per world visit. Shift-click another tab to compare even when this is off."),
+            config.ShowComparisonHint,()=>{
+                var next=(WikiClientConfig)ConfigManager.GeneratePopulatedClone(config);
+                next.ShowComparisonHint=!config.ShowComparisonHint;
+                try {
+                    notice=config.SaveChanges(next)==ConfigSaveResult.Success ? L("已保存","Saved") : L("保存失败","Could not save");
+                } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+                    notice=L("保存失败","Could not save");
+                }
+            });
         var shown=WikiButtonsUI.Visible;
         int columns=lastWidth>=900?3:lastWidth>=520?2:1;
         void Group(string title,params (WikiButton Key,string Name)[] options)
@@ -62,8 +80,7 @@ internal sealed partial class WikiSettingsView
         }
         Group(L("导航与规划板","Navigation and planner"),
             (WikiButton.Progression,L("时期推荐","Tier Guide")),(WikiButton.Todo,L("待办任务","Todo")),
-            (WikiButton.Planner,L("规划板","Planner")),(WikiButton.Ai,L("完整 AI","Full AI")),
-            (WikiButton.QuickAi,L("快速 AI","Quick AI")),(WikiButton.TeamTasks,L("同队分工","Team tasks")));
+            (WikiButton.Planner,L("规划板","Planner")),(WikiButton.Ai,"AI"),(WikiButton.TeamTasks,L("同队分工","Team tasks")));
         Group(L("物品与词条","Item and entry actions"),
             (WikiButton.AddTask,L("加入待办","Add task")),(WikiButton.TrackRecipe,L("追踪配方","Track recipe")),
             (WikiButton.BuildTree,L("生成规划图","Build tree")),(WikiButton.UsesTree,L("用途树","Uses tree")),

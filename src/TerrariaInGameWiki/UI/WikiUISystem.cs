@@ -34,7 +34,10 @@ public sealed partial class WikiUISystem : ModSystem
     private bool savedPlayerInventory;
     private bool savedOptionsWindow;
 
-    internal void ObserveFullVisit()=>AiVisitPlayer.Current?.Observe(isOpen,isOpen && mainState?.ShowsChat==true && AdventureChat.Settings.AiEnabled,AiVisitPlayer.Now);
+#if !WIKI_LOCAL_COMPANION
+    private const bool LiveFullVisit=false;
+#endif
+    internal void ObserveFullVisit()=>AiVisitPlayer.Current?.Observe(isOpen || LiveFullVisit,LiveFullVisit || isOpen && mainState?.ShowsChat==true && AdventureChat.Settings.AiEnabled,AiVisitPlayer.Now);
     private static long FullWait=>AiVisitPlayer.Current?.WaitSeconds(AiVisitPlayer.Now)??0;
     public bool IsWikiOpen => readingNote || isOpen || isQuickOpen || isAiOpen;
 
@@ -49,6 +52,9 @@ public sealed partial class WikiUISystem : ModSystem
         On_UserInterface.Update+=GuardOtherInterface;
         On_UIElement.GetElementAt+=GuardExternalHitTest;
         On_LegacyGameInterfaceLayer.DrawSelf+=GuardInventoryLayer;
+        WikiTranslationService.PreferredTarget=static ()=>AdventureChat.Settings.WikiTargetLanguage;
+        languageInterface=new UserInterface();
+        WikiPalette.Load();
         UiLanguageSession.Start();
         WikiButtonsUI.Load();
         BuildViews();
@@ -80,7 +86,6 @@ public sealed partial class WikiUISystem : ModSystem
         aiState = new AiPlannerUIState();
         aiState.OnCloseRequested += CloseAiPlanner;
         aiState.OpenEntry += PlannerKeyword;
-        aiState.BoardReference=()=>mainState?.BoardReference()??"";
         aiState.Activate();
 
         todoHudInterface = new UserInterface();
@@ -93,6 +98,11 @@ public sealed partial class WikiUISystem : ModSystem
 
     public override void Unload()
     {
+#if WIKI_LOCAL_COMPANION
+        StopCompanion();
+#endif
+        WikiTranslationService.PreferredTarget=null;
+        DismissLanguage();
         SourcePresentation.Clear();
         WikiHorizon.Clear();
         WikiTextField.Active?.Blur();
@@ -152,14 +162,25 @@ public sealed partial class WikiUISystem : ModSystem
         isAiOpen = false;
     }
 
+    internal void ChangedBrowserWindow()
+    {
+        agentEpoch = Guid.NewGuid().ToString("N");
+        lastNonChatPage = null;
+    }
+
     public override void OnWorldUnload()
     {
+#if WIKI_LOCAL_COMPANION
+        StopCompanion();
+#endif
+        DismissLanguage();
+        promptedConnection=promptedArticle=articleVisible=promptAfterTest=false;
         ResetField();
         UiLanguageSession.Cancel();
         WikiTextField.Active?.Blur();
         CloseAiPlanner();
         readingNote=false;
-        agentEpoch=Guid.NewGuid().ToString("N");lastNonChatPage=null;mainState?.AgentTrailView.ClearTrail();
+        agentEpoch=Guid.NewGuid().ToString("N");lastNonChatPage=null;mainState?.ResetWindows();
         AdventureChat.Clear();WikiHover.Clear();pointerCapture=null;inputFilter.Clear();shieldedUis.Clear();pointerShield.Clear();
         CloseWiki();
         CloseQuickSearch();
@@ -180,7 +201,10 @@ public sealed partial class WikiUISystem : ModSystem
         if(mainState!=null)
         {
             facade.Agent.GetTrail=()=>mainState.AgentTrailView.CaptureAgentTrail(agentEpoch);
-            facade.Agent.SetTrail=t=>mainState.AgentTrailView.RestoreAgentTrail(t);
+            facade.Agent.SetTrail=t=>{
+                if(t.InstanceId!=agentEpoch)throw new InvalidOperationException(WikiUi.T("百科窗口已切换。","The wiki window changed."));
+                mainState.AgentTrailView.RestoreAgentTrail(t);
+            };
             facade.Agent.GetPage=CaptureAgentPage;facade.Agent.SetPage=RestoreAgentPage;
             facade.Agent.ViewingReceiptFrom=hash=>CaptureAgentPage().Page is ("ai" or "quick_ai" or "portable_ai" or "planner_popup") && lastNonChatPage!=null && AgentJson.Hash(AgentJson.Of(lastNonChatPage))==hash;
         }
@@ -203,7 +227,7 @@ public sealed partial class WikiUISystem : ModSystem
         {
             if(!isOpen)OpenWiki(false);
             mainState!.SwitchTab(name switch {"todo"=>WikiMainUIState.MainTab.Todo,"planner" or "planner_popup"=>WikiMainUIState.MainTab.Planner,
-                "progression"=>WikiMainUIState.MainTab.Progression,"ai"=>WikiMainUIState.MainTab.Ai,"quick_ai"=>WikiMainUIState.MainTab.QuickAi,"settings"=>WikiMainUIState.MainTab.Settings,_=>WikiMainUIState.MainTab.Wiki});
+                "progression"=>WikiMainUIState.MainTab.Progression,"ai"=>WikiMainUIState.MainTab.Ai,"quick_ai"=>WikiMainUIState.MainTab.QuickAi,"settings"=>WikiMainUIState.MainTab.Settings,"more"=>WikiMainUIState.MainTab.More,_=>WikiMainUIState.MainTab.Wiki});
             if(name=="encyclopedia"){
                 if(id!=null && boundFacade?.Repository.GetById(id) is {} e)mainState.ShowEntry(e);else mainState.ShowWelcomeScreen();}
             if(name=="planner_popup")OpenAiPlanner();
@@ -410,7 +434,13 @@ public sealed partial class WikiUISystem : ModSystem
         mainState?.NavigateTo(target);
     }
 
-    private void HandleInspectRequested(ContextResolveResult result)=>HandleOpenFullFromQuick(result.Target);
+    private void HandleInspectRequested(ContextResolveResult result)
+    {
+#if WIKI_LOCAL_COMPANION
+        if(SendInspectToCompanion(result.Target))return;
+#endif
+        HandleOpenFullFromQuick(result.Target);
+    }
 
     private void HandleOpenWikiFromHud(WikiLinkTarget target)=>WorkspaceKeyword(target);
 
@@ -449,8 +479,8 @@ public sealed partial class WikiUISystem : ModSystem
     private readonly WikiInputFilter inputFilter=new();
     private readonly WikiPointerShield pointerShield=new();
     private readonly HashSet<UserInterface> shieldedUis=[];
-    private bool HitsWindow(Point p)=>readingNote ||
-        isOpen && mainState!=null && (mainState.IsMaximized || mainState.Bounds.Contains(p)) ||
+    private bool HitsWindow(Point p)=>readingNote || languagePrompt!=null && (IsWikiOpen || languagePrompt.Bounds.Contains(p)) ||
+        isOpen && mainState!=null && (mainState.HasWindowPrompt || mainState.IsMaximized || mainState.Bounds.Contains(p)) ||
         isQuickOpen && quickState?.Bounds.Contains(p)==true ||
         isAiOpen && aiState?.Bounds.Contains(p)==true ||
         ShouldShowTodoHud() && todoHudState?.Hits(p)==true ||
@@ -468,25 +498,8 @@ public sealed partial class WikiUISystem : ModSystem
         if(layer.Name.StartsWith("Vanilla:",StringComparison.Ordinal) &&
             !WikiPointerShield.IsGuardedVanillaLayer(layer.Name))return orig(layer);
 
-        int x=Main.mouseX,y=Main.mouseY,px=PlayerInput.MouseX,py=PlayerInput.MouseY;
-        bool left=Main.mouseLeft,right=Main.mouseRight,middle=Main.mouseMiddle,x1=Main.mouseXButton1,x2=Main.mouseXButton2;
-        bool leftRelease=Main.mouseLeftRelease,rightRelease=Main.mouseRightRelease;
-        int wheel=PlayerInput.ScrollWheelDelta,uiWheel=PlayerInput.ScrollWheelDeltaForUI;
-        try
-        {
-            Main.mouseX=Main.mouseY=PlayerInput.MouseX=PlayerInput.MouseY=-10000;
-            Main.mouseLeft=Main.mouseRight=Main.mouseMiddle=Main.mouseXButton1=Main.mouseXButton2=false;
-            Main.mouseLeftRelease=Main.mouseRightRelease=false;
-            PlayerInput.ScrollWheelDelta=PlayerInput.ScrollWheelDeltaForUI=0;
-            return orig(layer);
-        }
-        finally
-        {
-            Main.mouseX=x;Main.mouseY=y;PlayerInput.MouseX=px;PlayerInput.MouseY=py;
-            Main.mouseLeft=left;Main.mouseRight=right;Main.mouseMiddle=middle;Main.mouseXButton1=x1;Main.mouseXButton2=x2;
-            Main.mouseLeftRelease=leftRelease;Main.mouseRightRelease=rightRelease;
-            PlayerInput.ScrollWheelDelta=wheel;PlayerInput.ScrollWheelDeltaForUI=uiWheel;
-        }
+        using var mask=new HiddenPointer();
+        return orig(layer);
     }
 
     // Independent UI frameworks can run their own hover/click loop before DrawSelf, without
@@ -494,7 +507,7 @@ public sealed partial class WikiUISystem : ModSystem
     private UIElement GuardExternalHitTest(On_UIElement.orig_GetElementAt orig,UIElement root,Vector2 point)
     {
         if(root.Parent==null && !Main.gameMenu && IsWikiOpen && point==Main.MouseScreen &&
-            root!=wikiInterface?.CurrentState && root!=quickInterface?.CurrentState &&
+            root!=languageInterface.CurrentState && root!=wikiInterface?.CurrentState && root!=quickInterface?.CurrentState &&
             root!=aiInterface?.CurrentState && root!=todoHudInterface?.CurrentState &&
             (pointerShield.Captured || HitsWindow(point.ToPoint())))
             return orig(root,new Vector2(-10000,-10000));
@@ -503,25 +516,11 @@ public sealed partial class WikiUISystem : ModSystem
 
     private void GuardOtherInterface(On_UserInterface.orig_Update orig,UserInterface other,GameTime time)
     {
-        if(!pointerShield.Active || other==wikiInterface || other==quickInterface || other==aiInterface || other==todoHudInterface)
+        if(!pointerShield.Active || other==languageInterface || other==wikiInterface || other==quickInterface || other==aiInterface || other==todoHudInterface)
         {shieldedUis.Remove(other);orig(other,time);return;}
         if(shieldedUis.Add(other))other.ResetLasts();
-        int x=Main.mouseX,y=Main.mouseY,px=PlayerInput.MouseX,py=PlayerInput.MouseY;
-        bool left=Main.mouseLeft,right=Main.mouseRight,middle=Main.mouseMiddle,x1=Main.mouseXButton1,x2=Main.mouseXButton2;
-        int wheel=PlayerInput.ScrollWheelDeltaForUI;
-        try
-        {
-            Main.mouseLeft=Main.mouseRight=Main.mouseMiddle=Main.mouseXButton1=Main.mouseXButton2=false;
-            PlayerInput.ScrollWheelDeltaForUI=0;
-            Main.mouseX=Main.mouseY=PlayerInput.MouseX=PlayerInput.MouseY=-10000;
-            orig(other,time);
-        }
-        finally
-        {
-            Main.mouseLeft=left;Main.mouseRight=right;Main.mouseMiddle=middle;Main.mouseXButton1=x1;Main.mouseXButton2=x2;
-            Main.mouseX=x;Main.mouseY=y;PlayerInput.MouseX=px;PlayerInput.MouseY=py;
-            PlayerInput.ScrollWheelDeltaForUI=wheel;
-        }
+        using var mask=new HiddenPointer();
+        orig(other,time);
     }
     private bool OverWiki()
     {
@@ -542,7 +541,7 @@ public sealed partial class WikiUISystem : ModSystem
         bool shielded=pointerShield.Update(hit,pressed);
         if(pressed && !shielded && WikiTextField.Active!=null)
             WikiTextField.Active.Blur();
-        bool typing=IsWikiOpen && WikiTextField.Active!=null;
+        bool typing=(IsWikiOpen || languagePrompt!=null) && WikiTextField.Active!=null;
         var keys=PlayerInput.Triggers;
         inputFilter.Apply(keys.Current.KeyStatus,keys.JustPressed.KeyStatus,keys.JustReleased.KeyStatus,keys.Old.KeyStatus,shielded,typing);
         if(!shielded)shieldedUis.Clear();
@@ -561,7 +560,7 @@ public sealed partial class WikiUISystem : ModSystem
         {
             UIElement owner=field;
             while(owner.Parent!=null)owner=owner.Parent;
-            if(owner==wikiInterface?.CurrentState || owner==quickInterface?.CurrentState || owner==aiInterface?.CurrentState)
+            if(owner==languagePrompt || owner==wikiInterface?.CurrentState || owner==quickInterface?.CurrentState || owner==aiInterface?.CurrentState)
                 field.ClaimTextInput();
             else field.Blur();
         }
@@ -576,7 +575,7 @@ public sealed partial class WikiUISystem : ModSystem
             Main.ingameOptionsWindow = savedOptionsWindow;
         }
 
-        if (!IsWikiOpen)
+        if (!IsWikiOpen && languagePrompt==null)
         {
             prevEscDown = Keyboard.GetState().IsKeyDown(Keys.Escape);
             return;
@@ -604,6 +603,7 @@ public sealed partial class WikiUISystem : ModSystem
 
     private void HandleLayeredEscapeClose()
     {
+        if(languagePrompt!=null){DismissLanguage();return;}
         if(recipeBuild!=null){CancelRecipeBuild();return;}
         if(AdventureChatView.CancelQuestion())return;
         if(readingNote){readingNote=false;return;}
@@ -650,18 +650,18 @@ public sealed partial class WikiUISystem : ModSystem
         if (Main.dedServ || Main.gameMenu)
             return;
 
+        CheckAppearance();
         UiLanguageSession.Poll();
         // Some buttons are initialized only once. Recreate them between visits, never during edits.
-        if(viewLanguage!=UiLanguageSession.Revision && !IsWikiOpen && recipeBuild==null && !AdventureChat.Working)
+        if(viewLanguage!=UiLanguageSession.Revision && languagePrompt==null && !IsWikiOpen && recipeBuild==null && !AdventureChat.Working)
         {
-            var trail=mainState?.AgentTrailView.CaptureAgentTrail(agentEpoch);
+            var restore = mainState?.PreserveWindows();
             ReleaseViews();
             BuildViews();
             if(WikiFacade.Instance is {} current)
             {
                 HandleFacadeReady(current);
-                if(trail is {Nodes.Count:>0} && trail.Nodes.All(n=>current.Repository.GetById(n.EntryId)!=null))
-                    mainState?.AgentTrailView.RestoreAgentTrail(trail);
+                if (mainState != null) restore?.Invoke(mainState);
             }
         }
 
@@ -672,17 +672,23 @@ public sealed partial class WikiUISystem : ModSystem
         var observed=CaptureAgentPage();if(observed.Page is not ("ai" or "quick_ai" or "portable_ai" or "planner_popup"))lastNonChatPage=observed;
         ObserveFullVisit();WikiTextField.Active?.DeliverSubmit();
         AdventureChat.Pump();
+#if WIKI_LOCAL_COMPANION
+        TickCompanion();
+#endif
+        if(boundFacade!=null && AdventureChat.Facade==boundFacade)boundFacade.PollNewMods(AdventureChat.Settings);
         if(recipeBuild!=null)
         {
             Main.LocalPlayer.mouseInterface=true;
             PumpRecipeBuild();
             return;
         }
+        ShowUpdateTips();
         if(readingNote)
         {
             UpdateFieldNote();
             return;
         }
+        if(TickLanguage(gameTime))return;
         UpdateCapsule();
         if(ShouldShowTodoHud())todoHudInterface?.Update(gameTime);
 
@@ -723,7 +729,11 @@ public sealed partial class WikiUISystem : ModSystem
     private bool refreshWorld;
     public override void OnWorldLoad()
     {
-        if(!Main.dedServ)UiLanguageSession.FollowGame();
+        if(!Main.dedServ)
+        {
+            UiLanguageSession.FollowGame();
+            pendingTips=true;
+        }
         refreshWorld=true;
     }
     private UserInterface? ActiveInterface()=>isAiOpen && aiState!=null &&
@@ -771,7 +781,12 @@ public sealed partial class WikiUISystem : ModSystem
             },InterfaceScaleType.UI));
             return;
         }
-        if(!isOpen && !isQuickOpen && !isAiOpen && !ShouldShowTodoHud() && !ShowCapsule)return;
+        if(languagePrompt!=null)
+        {
+            layers.Insert(cursor++,Layer("Translation",languageInterface));
+            WikiHover.Active=languagePrompt;
+        }
+        if(!isOpen && !isQuickOpen && !isAiOpen && !ShouldShowTodoHud() && !ShowCapsule && languagePrompt==null)return;
         layers.Insert(cursor,new LegacyGameInterfaceLayer("TerrariaInGameWiki: Activity and Tooltip",()=>{
             if(ShowCapsule)
             {
@@ -792,7 +807,7 @@ public sealed partial class WikiUISystem : ModSystem
             float previous=VanillaWikiTheme.SurfaceAlpha;
             try
             {
-                if(ui!=todoHudInterface)VanillaWikiTheme.SurfaceAlpha=Math.Clamp(ModContent.GetInstance<WikiClientConfig>().WikiBackgroundOpacity,0,100)/100f;
+                if(ui!=todoHudInterface && ui!=languageInterface)VanillaWikiTheme.SurfaceAlpha=Math.Clamp(ModContent.GetInstance<WikiClientConfig>().WikiBackgroundOpacity,0,100)/100f;
                 ui.Draw(Main.spriteBatch,lastUpdateTime);
             }
             finally{VanillaWikiTheme.SurfaceAlpha=previous;}

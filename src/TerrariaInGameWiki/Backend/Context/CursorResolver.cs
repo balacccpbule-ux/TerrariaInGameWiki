@@ -2,6 +2,8 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.DataStructures;
+using Terraria.GameContent;
+using Terraria.GameInput;
 using Terraria.ModLoader;
 using Terraria.ObjectData;
 
@@ -23,13 +25,34 @@ public sealed class WikiBuffHover : GlobalBuff
 
 internal sealed class CursorResolver(RecipeIndex recipes) : IContextResolver
 {
+    // The closed inventory's hotbar only sets hoverItemName. Resolve the visible
+    // slot directly, including while locked, without switching the held item.
+    internal static Terraria.Item? UiItem(out bool overHotbar)
+    {
+        overHotbar = false;
+        if (!Main.playerInventory && !Main.hideUI && !Main.mapFullscreen &&
+            !Main.LocalPlayer.ghost && TextureAssets.InventoryBack is { IsLoaded:true } background)
+        {
+            var frame = background.Value;
+            int slot = WikiInteraction.HotbarSlot(PlayerInput.MouseX, PlayerInput.MouseY, Main.UIScale,
+                Main.hotbarScale, frame.Width, frame.Height);
+            if (slot >= 0)
+            {
+                overHotbar = true;
+                return Main.LocalPlayer.inventory[slot];
+            }
+        }
+        return Main.HoverItem;
+    }
+
     private static ContextResolveResult Item(int id,string origin) =>
         new(new(ItemId:id),new(WikiIconKind.Item,RuntimeId:id),origin);
 
     public ContextResolveResult? ResolveUnderCursor()
     {
         if(Main.dedServ || Main.gameMenu) return null;
-        if(Main.HoverItem is { IsAir:false } item) return Item(item.type,"item");
+        if(UiItem(out bool overHotbar) is { IsAir:false } item) return Item(item.type,overHotbar?"hotbar":"item");
+        if(overHotbar) return null; // Empty slots still cover the world.
         if(WikiBuffHover.Current is >0 and var buff) return new(new(BuffId:buff),new(WikiIconKind.Buff,RuntimeId:buff),"buff");
         if(Main.LocalPlayer.mouseInterface) return null;
         var mouse=Main.MouseWorld;
