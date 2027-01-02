@@ -538,9 +538,9 @@ internal sealed partial class PlannerCanvasView : WikiTextField
     {
         if (facade is null || ids.Count == 0)
             return;
+        facade.BoardEditor.RemoveNodes(ids);
         foreach (string id in ids)
         {
-            facade.Planner.RemoveNode(id);
             selectedNodeIds.Remove(id);
             if (selectedNodeId == id) selectedNodeId = null;
             if (quickInspector?.NodeId == id) CloseQuickInspector();
@@ -1898,6 +1898,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
 
             bool isHovered=node==hoveredNode;
             NodeLiveStatus live = liveMap.GetValueOrDefault(node.Id);
+            if(live.Craftable && node.Status!=PlannerNodeStatus.Done)live=CraftBadge(node,live);
             bool isFrontier = frontierSet is not null && frontierSet.Contains(node.Id);
             bool inChain = highlightChain?.Contains(node.Id) ?? (frontierSet==null || isFrontier);
             float chainFade = inChain ? 1f : 0.46f;
@@ -2022,7 +2023,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                     statusTxt = node.Status == PlannerNodeStatus.InProgress ? WikiUi.T("● 进行中","● Active") : WikiUi.T("○ 未开始","○ To do");
                     stCol = node.Status == PlannerNodeStatus.InProgress ? VanillaWikiTheme.AccentGold : VanillaWikiTheme.TextMuted;
                 }
-                if(facade!=null && WikiMultiplayerSync.Assignment(facade.Planner.CurrentBoard.Id,node.Id) is {} duty){
+                if(facade!=null && WikiMultiplayerSync.Assignment(facade.Planner.ActiveBoardId,node.Id) is {} duty){
                     statusTxt=(duty.Done?"✓ ":"● ")+Main.player[duty.Player].name+" · "+statusTxt;
                     stCol=duty.Done?Color.Aquamarine:Color.Gold;
                 }
@@ -2031,7 +2032,7 @@ internal sealed partial class PlannerCanvasView : WikiTextField
                 {
                     string inputs=WikiUi.Format("材料 {0}/{1}","Inputs {0}/{1}",stage.Ready,stage.Total);
                     string both=inputs+"  ·  "+statusTxt;
-                    statusTxt=VanillaWikiTheme.MeasureText(both,textScale*.84f).X<=statusRight-tx-7?both:inputs;
+                    statusTxt=VanillaWikiTheme.MeasureText(both,textScale*.84f).X<=statusRight-tx-7?both:live.Craftable?statusTxt:inputs;
                     stCol=stage.Ready==stage.Total?new Color(103,235,166):VanillaWikiTheme.TextPrimary;
                     DrawGoalBar(spriteBatch,px,nr,node.Id,chainFade);
                 }

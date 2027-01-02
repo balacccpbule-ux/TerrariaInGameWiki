@@ -12,7 +12,6 @@ namespace TerrariaInGameWiki.UI;
 internal sealed partial class WikiMainUIState
 {
     private const int WindowBarHeight = 34;
-    private sealed record Reading(float Scroll, CollapsibleSectionCard.ReadingState[] Sections);
     private sealed class BrowserWindow
     {
         internal WikiHistoryManager.Navigation History = new([null], 0);
@@ -23,8 +22,8 @@ internal sealed partial class WikiMainUIState
         internal FilterMode Filter;
         internal int Page;
         internal float SearchOffset;
-        internal bool Original, Expanded;
-        internal readonly Dictionary<string,Reading> Places = new(StringComparer.OrdinalIgnoreCase);
+        internal bool Original, Expanded, ParallelText;
+        internal readonly Dictionary<string,ArticleReading> Places = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private readonly List<BrowserWindow> windows = [new()];
@@ -61,21 +60,14 @@ internal sealed partial class WikiMainUIState
     {
         if (currentEntry == null || editorId != null || sheet != Sheet.None || guideMod != null) return;
         var places = ActiveWindow.Places;
-        places[currentEntry.Id] = new(detailScrollbar.ViewPosition,
-            detailList.OfType<CollapsibleSectionCard>().Select(c=>c.CaptureReading()).ToArray());
+        places[currentEntry.Id]=ArticleReading.Capture(detailList,detailScrollbar);
         if (places.Count > 32) places.Remove(places.Keys.First());
     }
 
     private void ResumeReading()
     {
         if (currentEntry == null || !ActiveWindow.Places.TryGetValue(currentEntry.Id, out var saved)) return;
-        var cards = detailList.OfType<CollapsibleSectionCard>().ToArray();
-        for (int i = 0; i < cards.Length && i < saved.Sections.Length; ++i)
-            cards[i].RestoreReading(saved.Sections[i]);
-        ReflowDetailList();
-        detailScrollbar.ViewPosition = saved.Scroll;
-        detailList.SyncToScrollbar();
-        detailList.Recalculate();
+        saved.Restore(detailList,detailScrollbar,ReflowDetailList);
     }
 
     private void RememberWindow()
@@ -94,6 +86,7 @@ internal sealed partial class WikiMainUIState
         window.SearchOffset = searchScrollbar.ViewPosition;
         window.Original = preferOriginalTranslation;
         window.Expanded = expandedArticle != null;
+        window.ParallelText=parallelText;
     }
 
     private void RestoreSearchPage(int page, float offset)
@@ -125,6 +118,7 @@ internal sealed partial class WikiMainUIState
                 ? live with { Summary=currentEntry.Summary, Sections=currentEntry.Sections, Source=currentEntry.Source }
                 : live;
         preferOriginalTranslation = window.Original;
+        parallelText=window.ParallelText;
         expandedArticle = window.Expanded ? currentEntry : null;
         onlineDetailMessage = null;
         onlineFetchState = currentEntry?.Sections.Count > 0 ? OnlineFetchState.Loaded : OnlineFetchState.Idle;

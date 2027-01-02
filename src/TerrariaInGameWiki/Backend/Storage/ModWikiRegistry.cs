@@ -32,8 +32,8 @@ public sealed class ModWikiRegistry
         Register("CalamityMod","calamitymod/zh","calamitymod");
         Register("InfernumMode","infernummod","calamitymod");
         Register("CalamityHunt|HuntOfTheOldGod",Community,"calamitymod");
-        Register("ThoriumMod","thoriummod");
-        Register("Fargowiltas|FargowiltasSouls","fargosmods");
+        Register("ThoriumMod","thoriummod/zh","thoriummod");
+        Register("Fargowiltas|FargowiltasSouls","fargosmods/zh","fargosmods");
         Register("SpiritMod|SpiritReforged","spiritmod");
         Register("Redemption|ModOfRedemption","modofredemption");
         Register("StarsAbove","starsabovemod");

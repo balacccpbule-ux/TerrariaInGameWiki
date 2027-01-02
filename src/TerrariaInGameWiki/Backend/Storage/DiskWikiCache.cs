@@ -39,13 +39,19 @@ public sealed class DiskWikiCache(string directory, Func<DateTimeOffset>? clock 
 {
     private record Cached(DateTimeOffset Expiry, WikiEntry Entry);
     private DateTimeOffset Now => clock?.Invoke() ?? DateTimeOffset.UtcNow;
-    private string FileFor(string id) => Path.Combine(directory,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id)))+".json");
-    public void Put(WikiEntry entry,TimeSpan ttl) => WikiFiles.WriteJson(FileFor(entry.Id), new Cached(Now + ttl,entry));
-    public WikiEntry? Get(string id)
+    // Legacy files had no language information. Leave them intact but never serve one as a locale match.
+    internal static string Locale => WikiL10n.IsChinese ? "zh" : WikiUi.Language is "" or "zh" ? "en" : WikiUi.Language;
+    private string FileFor(string id,string locale) => Path.Combine(directory,Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(locale+"\n"+id)))+".json");
+    public void Put(WikiEntry entry,TimeSpan ttl) => Put(entry,ttl,Locale);
+    internal void Put(WikiEntry entry,TimeSpan ttl,string locale) => WikiFiles.WriteJson(FileFor(entry.Id,locale), new Cached(Now + ttl,entry));
+    public WikiEntry? Get(string id)=>Get(id,Locale);
+    internal WikiEntry? Get(string id,string locale)
     {
         try
         {
-            using var file = File.OpenRead(FileFor(id));
+            string path=FileFor(id,locale);
+            if(!File.Exists(path))return null;
+            using var file = File.OpenRead(path);
             var data = JsonSerializer.Deserialize<Cached>(file,WikiBundles.Json);
             return data?.Entry is { } entry && data.Expiry > Now && entry.Id == id ? entry : null;
         }
@@ -54,6 +60,7 @@ public sealed class DiskWikiCache(string directory, Func<DateTimeOffset>? clock 
     public IEnumerable<WikiEntry> AllEntries()
     {
         if (!Directory.Exists(directory)) yield break;
+        string locale=Locale;
         foreach (string path in Directory.EnumerateFiles(directory, "*.json"))
         {
             WikiEntry? entry = null;
@@ -61,7 +68,7 @@ public sealed class DiskWikiCache(string directory, Func<DateTimeOffset>? clock 
             {
                 using var file = File.OpenRead(path);
                 var data = JsonSerializer.Deserialize<Cached>(file, WikiBundles.Json);
-                if (data?.Entry is { } e && data.Expiry > Now) entry = e;
+                if (data?.Entry is { } e && data.Expiry > Now && path==FileFor(e.Id,locale)) entry = e;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
             if (entry != null) yield return entry;

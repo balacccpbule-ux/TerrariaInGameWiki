@@ -5,6 +5,16 @@ This **tModLoader 1.4.4** mod combines an in-game wiki, a crafting planner, a ta
 
 这是一个 **tModLoader 1.4.4** 模组，集成游戏内百科、合成规划板、待办任务和可选 AI 向导。按 **K** 打开百科，核心界面内置九种语言。
 
+## v1.3.1 · 中文速览与画板历史 / Wiki language fixes and planner history
+
+**打开词条后，中文简介会保留下来。** 联网补全优先查找中文资料。如果只找到外文，点「查看联网原文」或「对照原文」即可阅读。刷新当前词条时保留章节折叠和阅读位置。
+
+**Keep your place while reading.** Online results are cached by language. The Chinese overview stays visible when only a foreign article is available. Compare both versions or open the original. Refreshing preserves your position and collapsed sections.
+
+- **画板历史 / Board history** · 右键拖动框选，按 **Ctrl+Z** 撤销整组操作。右键画板空白处查看历史。恢复快照会影响当前世界的全部画板。Right-drag to select a group and press **Ctrl+Z** to undo a batch edit. Right-click the canvas to see snapshots. Restoring one affects every board in the current world.
+- **制作判断 / Crafting** · 材料够了仍不能合成时，查看缺少的工作站，或按提示打开背包核验。When you have enough materials, the planner can show a missing station or ask you to open your inventory to verify the recipe.
+- **快速上手 / Get started** · 首页可以试查铁锭配方。在「配置 → 按钮」开启工具收纳，在「更多 → 运行诊断」查看数据来源。Try the Iron Bar exercise on Home. Enable **Fold unused tools** in **Config → Buttons** or check your sources under **More → Diagnostics**.
+
 ## v1.3.0 · 多窗口百科与多树规划 / Wiki tabs and multi-tree planning
 
 **K** 打开百科。打开泰拉刃的词条，左键点材料速览，右键打开完整词条。想对比两件武器，开个新窗口，再按住 **Shift** 左键点另一个标签。每个窗口都有独立的临时规划板。

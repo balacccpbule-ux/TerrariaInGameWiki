@@ -6,6 +6,7 @@ namespace TerrariaInGameWiki.UI;
 
 internal static class WikiButtonsUI
 {
+    internal static ReaderPreferences Reading{get;private set;}=null!;
     private static ButtonProfiles layouts=null!;
     internal static bool Light=>ModContent.GetInstance<WikiClientConfig>()?.LightweightMode==true;
     internal static WikiButton Visible=>layouts.Visible(Light);
@@ -14,7 +15,10 @@ internal static class WikiButtonsUI
     internal static void Change(WikiButton option)=>layouts.Change(Light,option);
     internal static void Load()
     {
-        layouts=new(Path.Combine(Main.SavePath,"TerrariaInGameWiki","Interface"));
+        var folder=Path.Combine(Main.SavePath,"TerrariaInGameWiki","Interface");
+        ArticleTools.Recent.Clear();
+        layouts=new(folder);
+        Reading=new(folder);
         try{layouts.Load();}
         catch(Exception ex) when(ex is JsonException or IOException or UnauthorizedAccessException){
             ModContent.GetInstance<WikiUISystem>().Mod.Logger.Warn("Could not read Wiki button preferences. "+ex.Message);

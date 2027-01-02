@@ -60,6 +60,19 @@ internal sealed partial class WikiSettingsView
                     notice=L("保存失败","Could not save");
                 }
             });
+        var prefs=WikiButtonsUI.Reading;
+        void Store(Action change)
+        {
+            change();
+            notice=prefs.SaveFailed?L("仅在本次游戏中生效","Saved for this session only"):L("已保存","Saved");
+            rebuild=true;
+        }
+        Option(L("收起不常用工具","Fold unused tools"),
+            L("浏览 20 件物品没用过的辅助按钮移到「更多工具」，点一次就回到原位。","After 20 item views, unused shortcuts move to More tools. Use one to bring it back."),
+            prefs.AutoFold,()=>Store(prefs.ToggleFold));
+        Option(L("快捷键提示","Shortcut tips"),L("重复操作时提示一次，不记录搜索内容。","Show one tip after repeated actions. Searches are not recorded."),
+            prefs.Shortcuts,()=>Store(prefs.ToggleHints));
+        Buttons((L("重置提示和收纳记录","Reset tips and usage"),()=>Store(prefs.Reset)));
         var shown=WikiButtonsUI.Visible;
         int columns=lastWidth>=900?3:lastWidth>=520?2:1;
         void Group(string title,params (WikiButton Key,string Name)[] options)

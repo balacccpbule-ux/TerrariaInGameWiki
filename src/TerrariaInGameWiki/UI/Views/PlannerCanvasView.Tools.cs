@@ -232,7 +232,7 @@ internal sealed partial class PlannerCanvasView
             if (enough)
                 return new(true, true, false, false, owned, req, req > 1 ? WikiUi.T($"✓ 已有 {owned}/{req}", $"✓ {owned}/{req}") : WikiUi.Format("✓ 已有 {0}","✓ Owned {0}",owned), new Color(118, 242, 156));
             if (craftable)
-                return new(true, false, true, false, owned, req, WikiUi.T("✦ 目标材料齐", "✦ Craftable"), VanillaWikiTheme.AccentGold);
+                return new(true, false, true, false, owned, req, WikiUi.T("✦ 目标材料齐", "✦ Materials ready"), VanillaWikiTheme.AccentGold);
             var scope=KnownMaterialCounts.Scope(inventory);
             if(scope!=ChestCoverage.Complete)return new(true,false,false,false,owned,req,WikiUi.T($"已核实 {owned}/{req} · {KnownMaterialCounts.Label(scope)}",$"Verified {owned}/{req}"),Color.Khaki);
             return new(true, false, false, false, owned, req, node.MaterialRequirement != null ? WikiUi.Format("还缺 {0}（{1}/{2}）","Need {0} ({1}/{2})",req-owned,owned,req) : WikiUi.Format("库存 {0}/{1}","Stock {0}/{1}",owned,req), VanillaWikiTheme.TextMuted,Math.Max(0,req-owned-(allocation?.FromPlanned??0)));

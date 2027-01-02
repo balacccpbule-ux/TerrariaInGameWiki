@@ -47,6 +47,7 @@ internal sealed partial class PlannerCanvasView
     {
         BeginMenu(pos,board.Name,L("画板","Board"));
         Add(Glyph.Edit,L("重命名","Rename"),()=>OpenBoardRenamer(board));
+        Add(Glyph.Board,L("画板历史","Board history"),()=>OpenHistory(pos),sub:true);
         Add(Glyph.Trash,L("删除画板","Delete board"),()=>{
             facade!.Planner.DeleteBoard(board.Id);
             onStatusMessage(L($"已删除画板「{board.Name}」。","Board deleted."));
@@ -63,6 +64,7 @@ internal sealed partial class PlannerCanvasView
         if(AdventureChat.Settings.AiEnabled)Add(Glyph.Ask,L("快速 AI","Quick AI"),()=>OnOpenAiPlannerRequested?.Invoke());
         Add(Glyph.Fit,L("居中全览","Fit to view"),FitAllNodes,group:true);
         Add(Glyph.Home,L("回到原点","Reset view"),ReturnToOrigin);
+        Add(Glyph.Board,L("画板历史","Board history"),()=>OpenHistory(screenPos),sub:true);
     }
 
     private void OpenSelectionMenu(Vector2 pos)
@@ -71,7 +73,7 @@ internal sealed partial class PlannerCanvasView
         BeginMenu(pos,L($"已选 {ids.Count} 个节点",$"{ids.Count} nodes selected"));
         Add(Glyph.Todo,L("整理为分级待办","Create task tree"),()=>OrganizeSelectionToTodo(ids));
         Add(Glyph.Done,L("全部标记完成","Complete selected"),()=>{
-            foreach(var id in ids)facade!.Planner.SetNodeStatusWithCascade(id,PlannerNodeStatus.Done);
+            facade!.BoardEditor.CompleteNodes(ids);
             onStatusMessage(L($"已完成 {ids.Count} 个节点。",$"Completed {ids.Count} nodes."));
         },L("含前置","Inputs"));
         Add(Glyph.Select,L("取消选择","Deselect"),()=>{selectedNodeIds.Clear();selectedNodeId=null;});

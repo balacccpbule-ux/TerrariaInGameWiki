@@ -1,6 +1,7 @@
 namespace TerrariaInGameWiki;
 
 internal enum RoutePriority { Balanced, MissingKinds, Quantity, ReadyHere }
+internal enum BoardCraft { Ready, Unknown, Station, Condition, TakeOut }
 internal sealed record RouteCheck(WikiRecipe Recipe,int Crafts,long[] Owned,long[] Offered,int[] Away,string[] Blocked,
     string[] Unknown,bool Listed)
 {
@@ -8,6 +9,8 @@ internal sealed record RouteCheck(WikiRecipe Recipe,int Crafts,long[] Owned,long
     internal long Shortage=>Recipe.Ingredients.Select((i,n)=>(long)i.Stack*Crafts-Owned[n]).Sum();
     internal long TakeOut=>Owned.Select((n,i)=>Math.Max(0,n-Offered[i])).Sum();
     internal bool Direct=>Offered.Select((v,i)=>v>=(long)Recipe.Ingredients[i].Stack*Crafts).All(x=>x);
+    internal BoardCraft BoardState=>!Direct ? BoardCraft.TakeOut : Listed ? BoardCraft.Ready :
+        Away.Length>0 ? BoardCraft.Station : Blocked.Length>0 ? BoardCraft.Condition : BoardCraft.Unknown;
     internal static RouteCheck Evaluate(WikiRecipe recipe,int count,IReadOnlyDictionary<int,int> inventory,
         IReadOnlyDictionary<int,int> available,Func<int,bool> adjacent,Func<int,bool?> condition,bool listed)
     {

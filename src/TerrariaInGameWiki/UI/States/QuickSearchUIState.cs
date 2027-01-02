@@ -33,8 +33,11 @@ internal sealed class QuickSearchUIState : UIState
     private int selectedIndex;
     private int todoScrollOffset;
     private CancellationTokenSource? enrichCts;
-    private readonly ConcurrentQueue<(string EntryId, OnlineLookupResult Result)> pendingEnrich = new();
+    private readonly ConcurrentQueue<(CancellationToken Token,string EntryId, OnlineLookupResult Result)> pendingEnrich = new();
     private string? onlineNote;
+    private bool parallelText;
+    private string lookupState="Idle";
+    private long lookupStarted;
 
     private UIElement rootBox = null!;
     private VanillaSearchInput searchInput = null!;
@@ -246,6 +249,7 @@ internal sealed class QuickSearchUIState : UIState
         CancelEnrich();
         ShowsAi=false;chat.Blur();interactiveZones.Clear();activeEntry = entry;
         expandedArticle=null;
+        parallelText=false;lookupState="Idle";
         preferOriginalTranslation = false;
         onlineNote = null;
         searchInput.Blur();
@@ -258,10 +262,19 @@ internal sealed class QuickSearchUIState : UIState
         ApplyGeometry();
         RebuildSingleDetail(entry);
 
-        if (!WikiUISystem.ApplyingAgentPage && entry.Sections.Count == 0 && facade is not null && ModContent.GetInstance<WikiClientConfig>().EnableOnlineFallback)
+        if (!WikiUISystem.ApplyingAgentPage && entry.Sections.Count==0)Lookup(entry,false);
+    }
+
+    private void Lookup(WikiEntry entry,bool refresh)
+    {
+        if (facade is not null && ModContent.GetInstance<WikiClientConfig>().EnableOnlineFallback)
         {
+            CancelEnrich();
+            var place=refresh?ArticleReading.Capture(detailList,detailScrollbar):null;
+            lookupState="Loading";lookupStarted=Environment.TickCount64;
             onlineNote = WikiUi.T("正在后台联网拉取 wiki.gg 正文...","Checking wiki.gg...");
             RebuildSingleDetail(entry);
+            place?.Restore(detailList,detailScrollbar,ReflowDetail);
             var cts = new CancellationTokenSource();
             enrichCts = cts;
             CancellationToken token = cts.Token;
@@ -270,11 +283,12 @@ internal sealed class QuickSearchUIState : UIState
             {
                 try
                 {
-                    OnlineLookupResult res = await captured.TryEnrichOnlineDetailedAsync(entry, token).ConfigureAwait(false);
+                    OnlineLookupResult res = await (refresh ? captured.RefreshArticleAsync(entry,token) : captured.TryEnrichOnlineDetailedAsync(entry, token)).ConfigureAwait(false);
                     if (!token.IsCancellationRequested)
-                        pendingEnrich.Enqueue((entry.Id, res));
+                        pendingEnrich.Enqueue((token,entry.Id,res));
                 }
-                catch { }
+                catch (OperationCanceledException) { }
+                catch { pendingEnrich.Enqueue((token,entry.Id,new(OnlineLookupStatus.NetworkOrRateLimited,entry,WikiUi.T("请求失败","Lookup failed")))); }
             }, token);
         }
     }
@@ -358,21 +372,21 @@ internal sealed class QuickSearchUIState : UIState
         detailList.Clear();
         detailScrollbar.ViewPosition = 0f;
 
-        WikiEntry display = entry;
         var translation = facade?.Translator.Inspect(entry);
         var cachedTrans = translation?.Entry;
-        bool showTrans = cachedTrans is not null && !preferOriginalTranslation;
-        if (showTrans) display = cachedTrans!;
+        var view=facade==null ? new LocalArticle.View(entry) :
+            LocalArticle.Present(entry,translation,facade.Repository,facade.PlanningMaterials,facade.TileDisplayName,
+                ReferenceEquals(expandedArticle,entry),preferOriginalTranslation);
+        bool canPair=translation?.Entry!=null || view.ToggleLabel!=null;
+        var display=parallelText && canPair
+            ? ArticleReview.Compare(LocalArticle.Present(entry,translation,facade!.Repository,facade.PlanningMaterials,facade.TileDisplayName).Entry,entry)
+            : view.Entry;
+        bool brief=view.Brief && !parallelText;
         displayedForCompanion=display;
-        var local=facade!=null && !showTrans && !WikiL10n.IsChinese && LocalArticle.HasChineseSource(entry)
-            ?LocalArticle.Preview(entry,facade.Repository,facade.PlanningMaterials(),facade.TileDisplayName):null;
-        bool brief=local!=null && !ReferenceEquals(expandedArticle,entry);
-        if(brief)display=local!;
 
         detailList.Add(new MinimalHeaderCard(display));
-        if(local!=null)
+        if(!parallelText && view.ToggleLabel is {} label)
         {
-            string label=brief?WikiUi.T("展开中文原文","Show original article (Chinese)"):WikiUi.T("返回本地速览","Back to local overview");
             detailList.Add(new WikiMainUIState.GuideRow(1,(label,()=>{
                 expandedArticle=brief?entry:null;
                 RebuildSingleDetail(entry);
@@ -382,16 +396,20 @@ internal sealed class QuickSearchUIState : UIState
         var cards = new List<CollapsibleSectionCard>();
         if (facade is not null && translation is { Total: > 0 } && (cachedTrans != null || WikiTranslationService.NeedsTranslation(entry)))
         {
-            bar = new WikiTranslateBarElement(facade,entry,translation,showTrans,(nowTranslated,notice) =>
+            bar = new WikiTranslateBarElement(facade,entry,translation,view.Translated,(nowTranslated,notice) =>
             {
                 if (!ReferenceEquals(activeEntry,entry)) return;
                 float position = detailScrollbar.ViewPosition;
                 preferOriginalTranslation = !nowTranslated;
+                parallelText=false;
                 RebuildSingleDetail(entry,cards.Select(card=>card.Collapsed).ToArray(),notice);
                 detailScrollbar.ViewPosition = position;
-            },translationNotice);
+            },translationNotice,brief);
             detailList.Add(bar);
         }
+        detailList.Add(ArticleTools.Row(entry,lookupState, lookupState=="Loading" ? null : ()=>Lookup(entry,true),
+            parallelText,canPair ? ()=>{parallelText=!parallelText;RebuildSingleDetail(entry);} : null,
+            msg=>Main.NewText(msg),translation?.Entry!=null));
         foreach (UIElement rtCard in RuntimeDataCardBuilder.BuildCards(display, NavigateWithinMinimal, ReflowDetail))
             detailList.Add(rtCard);
         for (int i=0; i<display.Sections.Count; i++)
@@ -403,7 +421,7 @@ internal sealed class QuickSearchUIState : UIState
             cards.Add(card);
             detailList.Add(card);
         }
-        if (!brief && display.Sections.Count == 0 && !string.IsNullOrWhiteSpace(onlineNote))
+        if (!string.IsNullOrWhiteSpace(onlineNote) && lookupState!="Loading")
         {
             detailList.Add(new VanillaCalloutElement(
                 new CalloutBlock(CalloutKind.Note, WikiUi.T("联网补全状态", "Online Enrichment"), [new ParagraphBlock([new TextInline(onlineNote)])]),
@@ -488,12 +506,16 @@ internal sealed class QuickSearchUIState : UIState
     {
         while (pendingEnrich.TryDequeue(out var item))
         {
-            if (activeEntry is null || item.EntryId != activeEntry.Id)
+            if (item.Token.IsCancellationRequested || activeEntry is null || item.EntryId != activeEntry.Id)
                 continue;
+            var place=ArticleReading.Capture(detailList,detailScrollbar);
+            lookupState=item.Result.Status.ToString();
+            ArticleTools.Record(activeEntry.SourceMod,item.Result,lookupStarted);
             if (item.Result.Status == OnlineLookupStatus.Success && item.Result.Entry is { } enriched && enriched.Sections.Count > 0)
             {
+                expandedArticle=ReferenceEquals(expandedArticle,activeEntry)?enriched:null;
                 activeEntry = enriched;
-                onlineNote = null;
+                onlineNote = item.Result.FallbackPreserved?WikiUi.T("已保留本地中文正文。","Kept the cached Chinese article."):null;
                 RebuildSingleDetail(enriched);
             }
             else
@@ -501,6 +523,7 @@ internal sealed class QuickSearchUIState : UIState
                 onlineNote = string.IsNullOrWhiteSpace(item.Result.Message) ? WikiUi.T("暂未获取到联网正文。","Online article unavailable.") : item.Result.Message;
                 RebuildSingleDetail(activeEntry);
             }
+            place.Restore(detailList,detailScrollbar,ReflowDetail);
         }
 
         if(hasPortableChat && !AdventureChat.Settings.AiEnabled)

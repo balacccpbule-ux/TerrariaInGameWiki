@@ -34,6 +34,7 @@ public sealed class MediaWikiOnlineProvider : IOnlineWikiProvider
         this.log=log; this.client=client??Shared;
     }
 
+    internal bool Supports(string mod)=>sites.GetEndpoints(mod).Count!=0;
     public async Task<WikiEntry?> FetchAsync(WikiLinkTarget target,CancellationToken cancellationToken=default)
     {
         if(!enabled() || cancellationToken.IsCancellationRequested) return null;
@@ -55,12 +56,18 @@ public sealed class MediaWikiOnlineProvider : IOnlineWikiProvider
     public async Task<WikiEntry?> TryEnrichOnlineAsync(WikiEntry entry,CancellationToken cancellationToken=default) =>
         (await TryEnrichOnlineDetailedAsync(entry,cancellationToken).ConfigureAwait(false)).Entry;
 
-    public async Task<OnlineLookupResult> TryEnrichOnlineDetailedAsync(WikiEntry entry,CancellationToken cancellationToken=default)
+    public Task<OnlineLookupResult> TryEnrichOnlineDetailedAsync(WikiEntry entry,CancellationToken cancellationToken=default)
+        =>Enrich(entry,cancellationToken,false);
+
+    internal Task<OnlineLookupResult> RefreshAsync(WikiEntry entry,CancellationToken token)=>Enrich(entry,token,true);
+
+    private async Task<OnlineLookupResult> Enrich(WikiEntry entry,CancellationToken cancellationToken,bool refresh)
     {
         if(!enabled()) return new(OnlineLookupStatus.Disabled,entry,"联网补查已关闭。");
         if(cancellationToken.IsCancellationRequested) return new(OnlineLookupStatus.NetworkOrRateLimited,entry,"本次查询已取消。");
-        if(entry.Sections.Any(s=>s.Blocks.Count>0)) return new(OnlineLookupStatus.AlreadyHasContent,entry,"已有词条正文。");
-        var result=await FetchBody(entry,cancellationToken).ConfigureAwait(false);
+        if(entry.Sections.Any(s=>s.Blocks.Count>0) && !(refresh && entry.Source.Origin==WikiOrigin.OnlineCache))
+            return new(OnlineLookupStatus.AlreadyHasContent,entry,"已有词条正文。");
+        var result=await FetchBody(entry,cancellationToken,refresh).ConfigureAwait(false);
         if(result.Status!=OnlineLookupStatus.Success || result.Entry is not {} body) return result with {Entry=entry};
         return result with {Entry=entry with {Summary=body.Summary,Sections=body.Sections,Source=body.Source}};
     }
@@ -151,8 +158,10 @@ public sealed class MediaWikiOnlineProvider : IOnlineWikiProvider
         return best is null ? null : await ParsePage(entry,api,best,prefix,token).ConfigureAwait(false);
     }
 
-    private async Task<OnlineLookupResult> FetchBody(WikiEntry entry,CancellationToken caller)
+    private readonly ConcurrentDictionary<string,DateTimeOffset> missingApis=new();
+    private async Task<OnlineLookupResult> FetchBody(WikiEntry entry,CancellationToken caller,bool refresh=false)
     {
+        string locale=DiskWikiCache.Locale;
         var endpoints=sites.GetEndpoints(entry.SourceMod);
         if(endpoints.Count==0) return new(OnlineLookupStatus.UnsupportedMod,null,"尚未配置此模组的 Wiki 站点。");
         using var budget=CancellationTokenSource.CreateLinkedTokenSource(caller);
@@ -165,18 +174,20 @@ public sealed class MediaWikiOnlineProvider : IOnlineWikiProvider
         {
             await gate.WaitAsync(token).ConfigureAwait(false);
             acquired=true;
-            var saved=await Task.Run(()=>cache.Get(entry.Id),token).ConfigureAwait(false);
-            if(saved?.Sections is {} sections && sections.Any(s=>s.Blocks.Count>0))
-                return new(OnlineLookupStatus.Success,saved,"已读取本地 Wiki 缓存。");
+            var saved=await Task.Run(()=>cache.Get(entry.Id,locale),token).ConfigureAwait(false);
+            if(!refresh && saved?.Sections is {} sections && sections.Any(s=>s.Blocks.Count>0))
+                return new(OnlineLookupStatus.Success,saved,"已读取本地 Wiki 缓存。"){FromCache=true};
             foreach(var address in endpoints)
             {
                 var api=new Uri(address); host=api.Host;
+                if(locale!="zh" && api.AbsolutePath=="/zh/api.php" && api.Host.EndsWith(".wiki.gg",StringComparison.OrdinalIgnoreCase))continue;
+                if(!refresh && missingApis.TryGetValue(address,out var retry) && retry>DateTimeOffset.UtcNow)continue;
                 if(unavailable.Contains(host)) continue;
                 if(retryAfter.TryGetValue(host,out var until) && until>DateTimeOffset.UtcNow)
                     return new(OnlineLookupStatus.NetworkOrRateLimited,null,"站点正在退避，请稍后再试。");
                 WikiEntry? body;
                 try { body=await AtSite(entry,api,token).ConfigureAwait(false); answered=true; }
-                catch(MissingEndpoint) { continue; }
+                catch(MissingEndpoint) { missingApis[address]=DateTimeOffset.UtcNow.AddHours(1); continue; }
                 catch(OperationCanceledException) when(!token.IsCancellationRequested)
                 {
                     Warn(host,"Timed out"); unavailable.Add(host); continue;
@@ -187,7 +198,11 @@ public sealed class MediaWikiOnlineProvider : IOnlineWikiProvider
                 }
                 if(body is null) continue;
                 token.ThrowIfCancellationRequested();
-                try { await Task.Run(()=>cache.Put(body,TimeSpan.FromDays(7)),token).ConfigureAwait(false); }
+                missingApis.TryRemove(address,out _);
+                var prior=saved??(refresh && entry.Source.Origin==WikiOrigin.OnlineCache?entry:null);
+                if(locale=="zh" && prior!=null && LocalArticle.ChineseProse(prior.Summary) && !LocalArticle.ChineseProse(body.Summary))
+                    return new(OnlineLookupStatus.Success,prior,"保留已有的中文正文。"){FromCache=true,FallbackPreserved=true};
+                try { await Task.Run(()=>cache.Put(body,TimeSpan.FromDays(7),locale),token).ConfigureAwait(false); }
                 catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { Warn(host,ex.Message); }
                 return new(OnlineLookupStatus.Success,body,"已取得 Wiki 正文。");
             }

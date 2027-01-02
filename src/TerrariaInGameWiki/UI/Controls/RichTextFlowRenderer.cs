@@ -664,6 +664,7 @@ internal sealed class CollapsibleSectionCard : UIElement, IReflowableElement
     }
 
     public string Heading => heading;
+    internal bool ContainsRecipes=>children.Any(c=>c is RecipePageElement or RecipeRowElement);
     internal bool Collapsed => collapsed;
     internal sealed record ReadingState(string Heading, bool Collapsed, int RecipePage, (bool Expanded, string Filter)? Grid);
     internal ReadingState CaptureReading() => new(heading, collapsed,

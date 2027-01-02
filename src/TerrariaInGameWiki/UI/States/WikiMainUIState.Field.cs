@@ -38,6 +38,7 @@ internal sealed partial class WikiMainUIState
     }
     private void OpenSheet(Sheet which)
     {
+        if(which!=Sheet.None)WikiButtonsUI.Reading.Use(which.ToString());
         CancelPendingEnrich();BlurSearch();CloseSheet();sheet=which;
         detailStock=null;sheetTick=Environment.TickCount64+1300;
         RebuildDetailView();
@@ -64,22 +65,35 @@ internal sealed partial class WikiMainUIState
         Sheet.Notes=>WikiButtonsUI.Has(WikiButton.Notes),
         _=>true
     };
+    private bool revealTools;
     private void FieldShortcuts(WikiEntry entry)
     {
         if(entry.RuntimeData?.Item is not {} it)return;
+        var prefs=WikiButtonsUI.Reading;
         var actions=new List<(string,Action)>();
-        if(it.CraftedFrom.Count>0 && ShowSheet(Sheet.Route))
-            actions.Add((T("合成诊断","Craft check"),()=>OpenSheet(Sheet.Route)));
-        else if(ShowSheet(Sheet.Sources))
-            actions.Add((T("来源追溯","Find source"),()=>OpenSheet(Sheet.Sources)));
-        if(ShowSheet(Sheet.Stock))actions.Add((T("库存定位","Locate"),()=>OpenSheet(Sheet.Stock)));
-        if(ShowSheet(Sheet.Goals))
-            actions.Add((T("随身手册","Field guide"),()=>OpenSheet(WikiUISystem.ShiftDown && ShowSheet(Sheet.Compare)?Sheet.Compare:Sheet.Goals)));
-        else{
-            if(ShowSheet(Sheet.Compare))actions.Add((T("装备对比","Compare"),()=>OpenSheet(Sheet.Compare)));
-            if(ShowSheet(Sheet.Notes))actions.Add((T("攻略分享","Guides"),()=>OpenSheet(Sheet.Notes)));
+        var extra=new List<(string,Action)>();
+        void Add(Sheet key,string title)
+        {
+            if(!ShowSheet(key))return;
+            var row=prefs.Folded(key.ToString())?extra:actions;
+            row.Add((title,()=>{
+                var page=key==Sheet.Goals && WikiUISystem.ShiftDown && ShowSheet(Sheet.Compare)?Sheet.Compare:key;
+                OpenSheet(page);
+            }));
         }
+        if(it.CraftedFrom.Count>0 && ShowSheet(Sheet.Route))Add(Sheet.Route,T("合成诊断","Craft check"));
+        else Add(Sheet.Sources,T("来源追溯","Find source"));
+        Add(Sheet.Stock,T("库存定位","Locate"));
+        if(ShowSheet(Sheet.Goals))Add(Sheet.Goals,T("随身手册","Field guide"));
+        else{
+            Add(Sheet.Compare,T("装备对比","Compare"));
+            Add(Sheet.Notes,T("攻略分享","Guides"));
+        }
+        if(extra.Count>0)actions.Add((revealTools?T("收起工具","Show less"):T("更多工具","More tools")+$" ({extra.Count})",()=>{
+            RememberReading();revealTools=!revealTools;RebuildDetailView();ResumeReading();
+        }));
         if(actions.Count>0)Commands(actions.Count,actions.ToArray());
+        if(revealTools && extra.Count>0)Commands(extra.Count,extra.ToArray());
     }
     private void DrawSheet(WikiEntry e,ItemRuntimeInfo item)
     {

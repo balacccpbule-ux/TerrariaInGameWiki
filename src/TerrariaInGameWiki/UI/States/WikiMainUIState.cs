@@ -45,6 +45,7 @@ internal sealed partial class WikiMainUIState : UIState
     private OnlineFetchState onlineFetchState = OnlineFetchState.Idle;
     private string? onlineDetailMessage;
     private WikiEntry? expandedArticle;
+    private bool parallelText;
     private bool preferOriginalTranslation;
     private WikiEntry? displayedForCompanion;
     internal WikiEntry? CompanionPage=>activeTab==MainTab.Wiki && currentEntry!=null?displayedForCompanion:null;
@@ -290,7 +291,7 @@ internal sealed partial class WikiMainUIState : UIState
             button.Top.Set(8f,0);button.Height.Set(28f,0);
             windowRoot.Append(button);
         }
-        moreButton=new VanillaIconButton(WikiUi.T("更多","More"),WikiUi.T("词条翻译和社区资料库","Translation and community library"),()=>SwitchTab(MainTab.More));
+        moreButton=new VanillaIconButton(WikiUi.T("更多","More"),WikiUi.T("翻译、资料库与运行诊断","Translation, library and diagnostics"),()=>SwitchTab(MainTab.More));
         liteButton=new VanillaIconButton(WikiUi.T("轻便","Lite"),WikiUi.T("切换轻便模式 · 在配置的按钮页自定义","Toggle Lite mode. Customize in Config → Buttons."),()=>{
             statusHint=configPage.ToggleLite();
             liteButton.HighlightGold=WikiButtonsUI.Light;
@@ -557,10 +558,13 @@ internal sealed partial class WikiMainUIState : UIState
             hintBeforeChat=null;
         }
         activeTab = tab;
+        tipUntil=0;
+        if(tab==MainTab.Planner && WikiButtonsUI.Reading.Hint("planner"))
+            ReaderTip(WikiUi.T("右键拖动框选 · Ctrl+Z 撤销 · Ctrl+Y 重做","Right-drag to select · Ctrl+Z undo · Ctrl+Y redo"));
         if(tab==MainTab.Progression)statusHint=WikiUi.T("悬停查看材料与来源，右键查看百科。","Hover for materials and sources. Right-click to open the wiki.");
         if(tab==MainTab.Todo)statusHint=WikiUi.T("置顶需要追踪的任务，开启边角待办即可在游戏中查看。","Pin a task and turn on the HUD to see its materials while playing.");
         if(tab==MainTab.Planner)statusHint=WikiUi.T("悬停高亮路线，点击标签定位，按 F 高亮下一步。","Hover to trace a path, click a label to zoom in, or press F to highlight next steps.");
-        if(tab==MainTab.More)statusHint=WikiUi.T("词条翻译与社区资料库","Translation and community library");
+        if(tab==MainTab.More)statusHint=WikiUi.T("翻译、资料库与运行诊断","Translation, library and diagnostics");
         if(tab==MainTab.Settings)statusHint=WikiUi.T("本地检索、规划板和待办无需 AI。","Search, planning and tasks work without AI.");
         if(tab==MainTab.Wiki && currentEntry==null && guideMod==null)statusHint=StartHint();
         if(tab==MainTab.Wiki && currentEntry!=null && guideMod==null && sheet==Sheet.None)
@@ -992,8 +996,17 @@ internal sealed partial class WikiMainUIState : UIState
         bool fromLink = nextNavigationIsLink;
         nextNavigationIsLink = false;
         currentEntry = entry;
+        revealTools=false;
+        if(!WikiUISystem.ApplyingAgentPage && entry.RuntimeData?.Item!=null)
+        {
+            var prefs=WikiButtonsUI.Reading;
+            prefs.Visit();
+            if(!fromLink && !practicing && prefs.Hint("lookup"))
+                ReaderTip(WikiUi.Format("鼠标指向背包或快捷栏物品，按 {0} 直接查词。","Point at an inventory or hotbar item and press {0} to inspect.",WikiKeybinds.Label("InspectUnderCursor")));
+        }
         LayoutWindowBar();
         expandedArticle=null;
+        parallelText=false;
         preferOriginalTranslation = false;
         if(!WikiUISystem.ApplyingAgentPage)trailSidebar?.RecordVisit(entry, fromLink);
         onlineFetchState = entry.Sections.Count > 0 ? OnlineFetchState.Loaded : OnlineFetchState.Idle;
@@ -1019,6 +1032,8 @@ internal sealed partial class WikiMainUIState : UIState
         while (pendingEnrichCompletions.TryDequeue(out _)) { }
     }
 
+    private bool manualRefresh;
+    private long enrichStarted;
     private void TriggerOnlineEnrich(WikiEntry targetEntry, bool isManualRetry)
     {
         if (facade is null)
@@ -1036,13 +1051,17 @@ internal sealed partial class WikiMainUIState : UIState
         }
 
         CancelPendingEnrich();
+        if(isManualRetry)RememberReading();
         onlineFetchState = OnlineFetchState.Loading;
         onlineDetailMessage = null;
-        statusHint = WikiUi.Format("正在从官方 Wiki 联网加载「{0}」正文...","Loading {0} from the wiki…",targetEntry.Title);
+        if(isManualRetry)statusHint=WikiUi.T("正在刷新此词条…","Refreshing this entry…");
         RebuildDetailView();
+        if(isManualRetry)ResumeReading();
 
         var cts = new CancellationTokenSource();
         enrichCts = cts;
+        manualRefresh=isManualRetry;
+        enrichStarted=Environment.TickCount64;
         CancellationToken token = cts.Token;
         WikiFacade capturedFacade = facade;
 
@@ -1050,7 +1069,7 @@ internal sealed partial class WikiMainUIState : UIState
         {
             try
             {
-                OnlineLookupResult lookup = await capturedFacade.TryEnrichOnlineDetailedAsync(targetEntry, token).ConfigureAwait(false);
+                OnlineLookupResult lookup = await (isManualRetry ? capturedFacade.RefreshArticleAsync(targetEntry,token) : capturedFacade.TryEnrichOnlineDetailedAsync(targetEntry, token)).ConfigureAwait(false);
                 if (!token.IsCancellationRequested)
                     pendingEnrichCompletions.Enqueue(new EnrichCompletion(token,targetEntry.Id, lookup));
             }
@@ -1074,13 +1093,18 @@ internal sealed partial class WikiMainUIState : UIState
 
             RememberReading();
             OnlineLookupResult res = completion.Result;
+            ArticleTools.Record(currentEntry.SourceMod,res,enrichStarted);
             if (res.Status == OnlineLookupStatus.Success && res.Entry is { } enriched && enriched.Sections.Count > 0)
             {
+                bool original=ReferenceEquals(expandedArticle,currentEntry);
                 currentEntry = facade?.Repository.GetById(enriched.Id) is {Names:not null} localized
                     ?localized with {Summary=enriched.Summary,Sections=enriched.Sections,Source=enriched.Source}:enriched;
+                expandedArticle=original ? currentEntry : null;
                 onlineFetchState = OnlineFetchState.Loaded;
                 onlineDetailMessage = null;
-                statusHint = WikiUi.Format("已联网补充「{0}」正文（已写入 7 天本地缓存）","Loaded {0} · Cached locally for 7 days",enriched.Title);
+                if(manualRefresh)statusHint=res.FallbackPreserved
+                    ? WikiUi.T("未找到更新的中文正文，保留已有中文。","Kept the cached Chinese article.")
+                    : WikiUi.T("词条已刷新","Article refreshed");
                 RebuildDetailView();
             }
             else if (res.Status == OnlineLookupStatus.Disabled)
@@ -1096,7 +1120,7 @@ internal sealed partial class WikiMainUIState : UIState
                 onlineDetailMessage = string.IsNullOrWhiteSpace(res.Message)
                     ? WikiUi.T("未能从官方 wiki.gg 获取到对应正文，已保留可读取的游戏数据。","No matching wiki.gg page. Showing game data.")
                     : res.Message;
-                statusHint = $"「{currentEntry.Title}」：{onlineDetailMessage}";
+                if(manualRefresh)statusHint=WikiUi.T("刷新失败，已保留当前内容。","Refresh failed. Keeping the current content.");
                 RebuildDetailView();
             }
             ResumeReading();
@@ -1372,6 +1396,27 @@ internal sealed partial class WikiMainUIState : UIState
         detailScrollbar.ViewPosition = 0f;
 
         detailList.Add(new WelcomeBannerCard(totalEntryCount, offlineEntryCount));
+        if(WikiButtonsUI.Reading.OfferTour && facade.Repository.ResolveLink(new(ItemId:ItemID.IronBar)) is {} sample)
+            Commands(2,(WikiUi.T("试一试 · 查铁锭配方","Try it · Iron Bar"),()=>{
+                filterMode=FilterMode.All;
+                pickerQuery=pickerSource=selectedSourceMod=null;
+                searchInput.Placeholder=SearchLabel;
+                searchInput.SetText(sample.Title,false);
+                UpdateFilterChipHighlights();
+                RefreshSearchResults();
+                searchInput.Blur();
+                practicing=true;
+                NavigateTo(new(EntryId:sample.Id));
+            }),(WikiUi.T("跳过引导","Skip tour"),()=>{
+                practicing=false;
+                WikiButtonsUI.Reading.FinishTour();RebuildWelcomeView();
+            }));
+        if(WikiButtonsUI.Has(WikiButton.Planner) && facade.BoardEditor.ResumeTarget is {} resume)
+            Commands(1,(WikiUi.Format("继续规划  ·  {0}","Resume  ·  {0}",resume.Name),()=>{
+                if(facade.Planner.ActiveBoardId!=resume.Id && !facade.Planner.SwitchBoard(resume.Id))return;
+                SwitchTab(MainTab.Planner);
+                plannerView.ResumeCamera();
+            }));
         if(WikiButtonsUI.Has(WikiButton.FieldGuide) && Book.Goal is {} pin && facade.Repository.GetById(pin) is {} goal)
             Commands(1,(WikiUi.T("追踪目标   ›   ","Goal   ›   ")+goal.Title,()=>NavigateTo(new(EntryId:pin))));
         if(WikiButtonsUI.Has(WikiButton.Progression|WikiButton.Planner|WikiButton.Todo))
@@ -1390,19 +1435,6 @@ internal sealed partial class WikiMainUIState : UIState
                 onOpenPlanner: () => SwitchTab(MainTab.Planner),
                 onOpenTodo: () => SwitchTab(MainTab.Todo)));
         }
-
-        void TryTorch()
-        {
-            filterMode=FilterMode.All;
-            pickerQuery=pickerSource=selectedSourceMod=null;
-            searchInput.Placeholder=SearchLabel;
-            searchInput.SetText(facade.Repository.ResolveLink(new(ItemId:ItemID.Torch))?.Title??"Torch",false);
-            UpdateFilterChipHighlights();
-            RefreshSearchResults();
-            searchInput.Blur();
-            NavigateTo(new(ItemId:ItemID.Torch));
-        }
-        Commands(1,(WikiUi.T("试一试   ›   查看火把配方和缺少的材料","Try it   ›   Check the Torch recipe and missing materials"),TryTorch));
 
         // Recent & Bookmarks quick jump
         List<WikiInline> quickLinks = [];
@@ -1465,24 +1497,17 @@ internal sealed partial class WikiMainUIState : UIState
         }
 
         WikiEntry capturedEntry = currentEntry;
-        WikiEntry displayEntry = capturedEntry;
         var translation = facade?.Translator.Inspect(capturedEntry);
         var cachedTrans = translation?.Entry;
-        bool showTrans = cachedTrans is not null && !preferOriginalTranslation;
-        if (showTrans) displayEntry = cachedTrans!;
+        var view=facade==null ? new LocalArticle.View(capturedEntry) :
+            LocalArticle.Present(capturedEntry,translation,facade.Repository,facade.PlanningMaterials,facade.TileDisplayName,
+                ReferenceEquals(expandedArticle,capturedEntry),preferOriginalTranslation);
+        bool canPair=translation?.Entry!=null || view.ToggleLabel!=null;
+        var displayEntry=parallelText && canPair
+            ? ArticleReview.Compare(LocalArticle.Present(capturedEntry,translation,facade!.Repository,facade.PlanningMaterials,facade.TileDisplayName).Entry,capturedEntry)
+            : view.Entry;
+        bool brief=view.Brief && !parallelText;
         displayedForCompanion=displayEntry;
-        var local=facade!=null && !showTrans && !WikiL10n.IsChinese && LocalArticle.HasChineseSource(capturedEntry)
-            ?LocalArticle.Preview(capturedEntry,facade.Repository,facade.PlanningMaterials(),facade.TileDisplayName):null;
-        bool brief=local!=null && !ReferenceEquals(expandedArticle,capturedEntry);
-        if(brief)displayEntry=local!;
-        if(facade!=null && capturedEntry.SourceMod!="Terraria" && capturedEntry.RuntimeData!=null &&
-            displayEntry.Sections.Count==0 && string.IsNullOrWhiteSpace(displayEntry.Summary))
-        {
-            string label=capturedEntry.SourceMod==OfflineModGuide.Classic?
-                WikiUi.T("经典灾厄 1.4.5.7 · 本局数据","Calamity Classic 1.4.5.7 · In-game data"):
-                WikiUi.T("本局数据","In-game data");
-            displayEntry=displayEntry with {Summary=label+"\n"+ModArticle.Describe(capturedEntry,facade.Repository,facade.TileDisplayName)};
-        }
 
         var headerCard = new EntryHeaderCard(
             displayEntry,
@@ -1493,12 +1518,18 @@ internal sealed partial class WikiMainUIState : UIState
             onEditTerms: WikiButtonsUI.Has(WikiButton.EditTerms) && facade?.Terms.Raw.ContainsKey(capturedEntry.Id)==true
                 ? () => OpenTerms(capturedEntry) : null);
         detailList.Add(headerCard);
-        RefreshEntryPins();
-        AddModTools(capturedEntry);
-
-        if(local!=null)
+        if(PracticingHere)
         {
-            string label=brief?WikiUi.T("展开中文原文","Show original article (Chinese)"):WikiUi.T("返回本地速览","Back to local overview");
+            GuideText(WikiUi.T("找到合成方式，左键点铁矿速览，或右键打开它的词条。","In Recipes, left-click Iron Ore to preview it, or right-click to open its entry."),Gold);
+            Commands(2,(WikiUi.T("定位合成方式","Find recipes"),()=>{
+                if(detailList.OfType<CollapsibleSectionCard>().FirstOrDefault(c=>c.ContainsRecipes) is {} recipe)
+                    JumpToSection(recipe);
+            }),(WikiUi.T("结束引导","End tour"),FinishPractice));
+        }
+        RefreshEntryPins();
+
+        if(!parallelText && view.ToggleLabel is {} label)
+        {
             detailList.Add(new WikiMainUIState.GuideRow(1,(label,()=>{
                 expandedArticle=brief?capturedEntry:null;
                 RebuildDetailView();
@@ -1507,16 +1538,21 @@ internal sealed partial class WikiMainUIState : UIState
         WikiTranslateBarElement? bar = null;
         if (facade is not null && translation is { Total: > 0 } && (cachedTrans != null || WikiTranslationService.NeedsTranslation(capturedEntry)))
         {
-            bar = new WikiTranslateBarElement(facade,capturedEntry,translation,showTrans,(nowTranslated,notice) =>
+            bar = new WikiTranslateBarElement(facade,capturedEntry,translation,view.Translated,(nowTranslated,notice) =>
             {
                 if (!ReferenceEquals(currentEntry,capturedEntry)) return;
                 float position = detailScrollbar.ViewPosition;
                 preferOriginalTranslation = !nowTranslated;
+                parallelText=false;
                 RebuildDetailView(currentSectionCards.Select(card=>card.Collapsed).ToArray(),notice);
                 detailScrollbar.ViewPosition = position;
-            },translationNotice);
+            },translationNotice,brief);
             detailList.Add(bar);
         }
+        detailList.Add(ArticleTools.Row(capturedEntry,onlineFetchState.ToString(),
+            onlineFetchState==OnlineFetchState.Loading ? null : ()=>TriggerOnlineEnrich(capturedEntry,true),
+            parallelText,canPair ? ()=>{ parallelText=!parallelText; RebuildDetailView(); } : null, msg=>{tipUntil=0;statusHint=msg;},translation?.Entry!=null));
+        AddModTools(brief ? displayEntry : capturedEntry);
 
         for (int i=0; i<displayEntry.Sections.Count; i++)
         {
@@ -1566,10 +1602,28 @@ internal sealed partial class WikiMainUIState : UIState
         ReflowDetailList();
     }
 
+    private bool practicing;
+    private bool PracticingHere=>practicing && WikiButtonsUI.Reading.OfferTour && currentEntry?.Id=="item:"+ItemID.IronBar;
+    private string tip="";
+    private long tipUntil;
+    private void ReaderTip(string text){tip=text;tipUntil=Environment.TickCount64+5800;}
+    private void FinishPractice()
+    {
+        practicing=false;
+        WikiButtonsUI.Reading.FinishTour();
+        RememberReading();RebuildDetailView();ResumeReading();
+    }
     private void VisitRecipe(WikiLinkTarget target,WikiRecipe recipe,bool open)
     {
+        bool learned=PracticingHere && facade?.Repository.ResolveLink(target) is {} part && part.Id!=currentEntry!.Id;
         if(currentEntry!=null)trailSidebar.SelectRoute(currentEntry,recipe);
         if(open)OpenFromTrailSlot(target);else HandlePickToTrail(target);
+        if(learned){
+            FinishPractice();
+            ReaderTip(WikiUi.T("已加入右侧临时板。点节点就能回看。","On your temporary board. Click the node to revisit it."));
+        }
+        else if(!open && WikiButtonsUI.Reading.Hint("preview"))
+            ReaderTip(WikiUi.T("右键点配方中的图标，直接打开对应词条。","Right-click a recipe icon to go straight to its entry."));
     }
 
     private void OpenFromTrailSlot(WikiLinkTarget target)
@@ -2029,7 +2083,7 @@ internal sealed partial class WikiMainUIState : UIState
         Rectangle footer = new(win.X + 2, win.Bottom - (int)FooterHeight - 2, win.Width - 4, (int)FooterHeight);
         spriteBatch.Draw(px, footer, WikiChrome.Deep*alpha);
         spriteBatch.Draw(px, new Rectangle(win.X + 2, footer.Y, win.Width - 4, 1), VanillaWikiTheme.DividerColor);
-        string footerText=statusHint;
+        string footerText=Environment.TickCount64<tipUntil?tip:statusHint;
 #if WIKI_LOCAL_COMPANION
         if(OperatingSystem.IsWindows() && ModContent.GetInstance<WikiUISystem>().LaunchNotice is {Length:>0} message)footerText=message;
 #endif

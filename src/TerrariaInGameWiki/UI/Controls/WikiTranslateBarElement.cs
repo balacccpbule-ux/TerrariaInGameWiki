@@ -16,6 +16,7 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
     private readonly WikiEntry original;
     private readonly Action<bool,string?> refresh;
     private readonly bool showingTranslated;
+    private readonly bool localOverview;
     private readonly string language = WikiTranslationService.CurrentTargetLang;
     private WikiTranslationView view;
     internal static bool Ready=>AdventureChat.Settings.AiEnabled && AiPlannerService.IsConfigured(AdventureChat.Settings);
@@ -28,12 +29,13 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
     private readonly List<(Rectangle Rect,Action Click)> actions = [];
 
     internal WikiTranslateBarElement(WikiFacade facade, WikiEntry original, WikiTranslationView view,
-        bool showingTranslated, Action<bool,string?> refresh, string? message = null)
+        bool showingTranslated, Action<bool,string?> refresh, string? message = null, bool localOverview = false)
     {
         this.facade = facade;
         this.original = original;
         this.view = view;
         this.showingTranslated = showingTranslated;
+        this.localOverview = localOverview;
         this.refresh = refresh;
         this.message = message;
         cacheRevision = facade.Translator.CacheRevision;
@@ -121,7 +123,8 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
         base.Update(gameTime);
         if(!autoStarted && !translating && view.Entry==null && message==null && language==WikiTranslationService.CurrentTargetLang)
         {
-            WikiUISystem.SawForeignArticle();
+            // A cached foreign page isn't being read until the player opens it. Keep opted-in auto translation.
+            if(!localOverview) WikiUISystem.SawForeignArticle();
             // Do not bill players for transient results or UI that was built but never opened.
             if(Ready && AdventureChat.Settings.AutoTranslateWiki && ++visibleTicks>=24)
             {
@@ -141,6 +144,9 @@ internal sealed class WikiTranslateBarElement : UIElement, IReflowableElement
         bool hasCache = view.Entry != null;
         int done = refreshProgress ?? view.Completed, total = view.Total;
         string status = translating ? WikiUi.T("翻译中","Translating") :
+            localOverview ? (original.Source.Origin==WikiOrigin.OnlineCache
+                ? WikiUi.T("联网正文 · 已译","Wiki article · Translated")
+                : WikiUi.T("离线原文 · 已译","Offline article · Translated")) :
             !showingTranslated ? WikiUi.T("原文","Original") : WikiUi.T("已翻译","Translated");
         status += WikiUi.T($" {done}/{total} 章",$" {done}/{total}");
         if (message != null) status += "  ·  " + message;

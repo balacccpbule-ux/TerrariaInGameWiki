@@ -20,6 +20,8 @@ public sealed partial class WikiFacade
     public DiskWikiCache Cache { get; }
     private readonly MediaWikiOnlineProvider online;
     public IOnlineWikiProvider Online => online;
+    internal bool HasOnlineSource(string mod)=>online.Supports(mod);
+    internal Task<OnlineLookupResult> RefreshArticleAsync(WikiEntry e,CancellationToken token)=>online.RefreshAsync(e,token);
     public IProgressionAdvisor Progression { get; }
     private readonly TodoService todos;
     private readonly PlannerService planner;
@@ -73,6 +75,7 @@ public sealed partial class WikiFacade
     public ITodoService Todos => todos;
     internal bool HasEntryPin(WikiEntry entry,bool ingredients)=>todos.HasEntryPin(entry,ingredients);
     public IPlannerService Planner => planner;
+    internal PlannerService BoardEditor=>planner;
     internal IReadOnlyList<PlannerNode> PlanRecipe(WikiRecipe recipe,int count=1) =>
         planner.GenerateSelectedRecipeTree(recipe.ResultId,RecipeRoute.Key(recipe),count);
     internal bool TrackRecommendation(int itemId,WikiRecipe? recipe)=>todos.TrackRecommendation(itemId,recipe);

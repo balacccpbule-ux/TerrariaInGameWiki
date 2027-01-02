@@ -11,7 +11,7 @@ namespace TerrariaInGameWiki.UI;
 
 internal sealed partial class WikiSettingsView:UIElement
 {
-    private enum Section { General, Connection, Persona, Limits, Translation, Library, Buttons }
+    private enum Section { General, Connection, Persona, Limits, Translation, Library, Buttons, Diagnostics }
     private Section section;
     private readonly List<AdventureButton> tabs=[];
     // UIList's default sort can reorder rows whose CompareTo returns zero.
@@ -31,7 +31,7 @@ internal sealed partial class WikiSettingsView:UIElement
     private static string L(string zh,string en)=>WikiUi.T(zh,en);
 
     private readonly Action<bool> navigateGroup;
-    private static bool IsMore(Section page)=>page is Section.Translation or Section.Library;
+    private static bool IsMore(Section page)=>page is Section.Translation or Section.Library or Section.Diagnostics;
     internal WikiSettingsView(Action<bool> navigateGroup)
     {
         this.navigateGroup=navigateGroup;
@@ -327,7 +327,7 @@ internal sealed partial class WikiSettingsView:UIElement
         float position=scroll.ViewPosition;
         list.Clear();
         bool more=IsMore(section);
-        float stride=(lastWidth-20f)/(more?2:tabs.Count-2);
+        float stride=(lastWidth-20f)/Enum.GetValues<Section>().Count(p=>IsMore(p)==more);
         int column=0;
         for(int i=0;i<tabs.Count;i++)
         {
@@ -344,6 +344,7 @@ internal sealed partial class WikiSettingsView:UIElement
                 Section.Limits=>L("使用限制","Usage limits"),
                 Section.Library=>L("资料库","Library"),
                 Section.Buttons=>L("按钮","Buttons"),
+                Section.Diagnostics=>L("运行诊断","Diagnostics"),
                 _=>L("词条翻译","Translation")
             };
             tabs[i].Left.Set(13+column++*stride,0);
@@ -358,6 +359,7 @@ internal sealed partial class WikiSettingsView:UIElement
             case Section.Limits: Limits();break;
             case Section.Translation: Translation(Settings);break;
             case Section.Library: LibraryPage();break;
+            case Section.Diagnostics: DiagnosticsPage();break;
             case Section.Buttons: ButtonSettings();break;
         }
         Recalculate();list.Recalculate();scroll.ViewPosition=position;

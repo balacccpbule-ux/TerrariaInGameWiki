@@ -8,6 +8,7 @@ using Xunit.Abstractions;
 
 namespace TerrariaInGameWiki.Tests;
 
+[Collection("Isolated locale")]
 public sealed class OnlineWikiTests(ITestOutputHelper output) : IDisposable
 {
     private readonly string folder=Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory,"online-"+Guid.NewGuid().ToString("N"))).FullName;
@@ -22,9 +23,9 @@ public sealed class OnlineWikiTests(ITestOutputHelper output) : IDisposable
     [Theory]
     [InlineData("Terraria","terraria.wiki.gg",2)]
     [InlineData("calamitymod","calamitymod.wiki.gg",2)]
-    [InlineData("ThoriumMod","thoriummod.wiki.gg",1)]
-    [InlineData("Fargowiltas","fargosmods.wiki.gg",1)]
-    [InlineData("FargowiltasSouls","fargosmods.wiki.gg",1)]
+    [InlineData("ThoriumMod","thoriummod.wiki.gg",2)]
+    [InlineData("Fargowiltas","fargosmods.wiki.gg",2)]
+    [InlineData("FargowiltasSouls","fargosmods.wiki.gg",2)]
     public void RoutesAreOrderedAndScoped(string mod,string host,int count)
     {
         var sites=ModWikiRegistry.Endpoints(mod);
@@ -63,6 +64,93 @@ public sealed class OnlineWikiTests(ITestOutputHelper output) : IDisposable
     }
     private static HttpResponseMessage Json(string obj) => new(HttpStatusCode.OK) {
         Content=new StringContent(obj,Encoding.UTF8,"application/json") };
+
+    private static WikiEntry LiveSoul(int defense = 100) => new()
+    {
+        Id="item:FargowiltasSouls/EternitySoul", Title="永恒之魂", EnglishTitle="Soul of Eternity",
+        SourceMod="FargowiltasSouls", Kind=WikiEntryKind.Item, Source=new(WikiOrigin.RuntimeOnly),
+        PrimaryIcon=new(WikiIconKind.Item, ModFullName:"FargowiltasSouls/EternitySoul",RuntimeId:5955),
+        RuntimeData=new(Item:new(5955,"FargowiltasSouls",0,"",0,1,0,defense,1,0,
+            ["增加防御力"],[],[],[],null,[]) { Accessory=true })
+    };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChineseOverviewSurvivesEnglishWikiAndDiskCache(bool cacheHit)
+    {
+        const string text="The Soul of Eternity is a craftable accessory.";
+        var handler = new Handler(_ => Json(JsonSerializer.Serialize(new {
+            parse=new {title="Soul of Eternity",text=$"<p>{text}</p><h2>Notes</h2><p>More information.</p>",revid=123}
+        })));
+        using var http=new HttpClient(handler);
+        MediaWikiOnlineProvider Open(IWikiRepository repo)=>new(new DiskWikiCache(folder),repo,()=>true,client:http);
+        if(cacheHit)
+        {
+            var old=LiveSoul(80);
+            await Open(new WikiRepository([old])).TryEnrichOnlineAsync(old);
+        }
+        var live=LiveSoul();
+        var repo=new WikiRepository([live]);
+        var entry=(await Open(repo).TryEnrichOnlineAsync(live))!;
+        var preview=LocalArticle.Present(entry,null,repo,NoStock,_=>"");
+        var visible=preview.Entry;
+        Assert.True(preview.Brief);
+        Assert.NotNull(preview.ToggleLabel);
+        Assert.Equal(LocalArticle.Present(live,null,repo,NoStock,_=>"").Entry.Summary,visible.Summary);
+        Assert.Same(entry,LocalArticle.Present(entry,null,repo,NoStock,_=>"",expanded:true).Entry);
+        Assert.Contains("防御 +100",visible.Summary);
+        Assert.Contains("饰品",visible.Summary);
+        Assert.Equal(WikiOrigin.RuntimeOnly,visible.Source.Origin);
+        Assert.Same(live.RuntimeData,visible.RuntimeData);
+        Assert.Empty(visible.Sections);
+        Assert.Equal(text,entry.Summary);
+        Assert.Equal("Notes",entry.Sections[1].Heading);
+        Assert.True(WikiTranslationService.NeedsTranslation(entry,"zh-Hans"));
+        Assert.Equal(text,new DiskWikiCache(folder).Get(live.Id)!.Summary);
+        Assert.Single(handler.Requests);
+    }
+
+    private static IReadOnlyDictionary<int,int> NoStock()=>throw new InvalidOperationException("Unexpected inventory scan");
+
+    [Fact]
+    public void LocalOverviewDoesNotReplaceChineseWikiOrEnglishClientsOrUnmatchedWebPages()
+    {
+        var live=LiveSoul();
+        var repo=new WikiRepository([live]);
+        var chinese=live with {Summary="击败 Boss 后可在 NPC 处购买。",Source=new(WikiOrigin.OnlineCache)};
+        var english=chinese with {Summary="Soul of Eternity is a powerful accessory."};
+        var web=english with {Id="online:FargowiltasSouls:Other",RuntimeData=null};
+        Assert.Same(chinese,LocalArticle.Present(chinese,null,repo,NoStock,_=>"").Entry);
+        Assert.Same(web,LocalArticle.Present(web,null,repo,NoStock,_=>"").Entry);
+        var previous=WikiL10n.IsChineseProvider;
+        try
+        {
+            WikiL10n.IsChineseProvider=()=>false;
+            var view=LocalArticle.Present(english,null,repo,NoStock,_=>"");
+            Assert.Same(english,view.Entry);
+            Assert.Null(view.ToggleLabel);
+        }
+        finally { WikiL10n.IsChineseProvider=previous; }
+    }
+
+    [Fact]
+    public void PreservesLocalChineseTextUntilTranslatedAndRespectsExplicitOriginal()
+    {
+        var local=LiveSoul() with {Summary="本地中文说明"};
+        var repo=new WikiRepository([local]);
+        var web=local with {Summary="The 永恒之魂 is a powerful craftable accessory.",Source=new(WikiOrigin.OnlineCache)};
+        var draft=web with {Sections=[new("notes","备注",[new ParagraphBlock([new TextInline("第一段已翻译")])])]};
+        WikiTranslationView partial=new(draft,new(){[0]=WikiChapterState.Pending,[1]=WikiChapterState.Ready});
+        var translated=draft with {Summary="已翻译的完整介绍"};
+        WikiTranslationView full=new(translated,new(){[0]=WikiChapterState.Ready,[1]=WikiChapterState.Ready});
+        Assert.Equal(local.Summary,LocalArticle.Present(web,null,repo,NoStock,_=>"").Entry.Summary);
+        var pending=LocalArticle.Present(web,partial,repo,NoStock,_=>"");
+        Assert.Equal(local.Summary,pending.Entry.Summary);
+        Assert.Same(draft.Sections,pending.Entry.Sections);
+        Assert.Same(translated,LocalArticle.Present(web,full,repo,NoStock,_=>"").Entry);
+        Assert.Same(web,LocalArticle.Present(web,full,repo,NoStock,_=>"",preferOriginal:true).Entry);
+    }
 
     [Fact]
     public async Task EnrichFallsBackMergesAndReusesDiskCache()
@@ -106,6 +194,10 @@ public sealed class OnlineWikiTests(ITestOutputHelper output) : IDisposable
         var provider=new MediaWikiOnlineProvider(new DiskWikiCache(folder),new WikiRepository([entry]),()=>true,client:http);
         Assert.Equal(WikiOrigin.OnlineCache,(await provider.TryEnrichOnlineAsync(entry))?.Source.Origin);
         Assert.Equal(new[]{"/zh/api.php","/api.php"},handler.Requests.Select(u=>u.AbsolutePath));
+        await provider.TryEnrichOnlineAsync(entry with {Id="another"});
+        Assert.Equal(new[]{"/zh/api.php","/api.php","/api.php"},handler.Requests.Select(u=>u.AbsolutePath));
+        await provider.RefreshAsync(entry,default);
+        Assert.Equal(2,handler.Requests.Count(u=>u.AbsolutePath=="/zh/api.php"));
     }
 
     [Fact]

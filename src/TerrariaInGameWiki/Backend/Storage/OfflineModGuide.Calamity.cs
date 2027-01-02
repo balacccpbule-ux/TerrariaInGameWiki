@@ -7,41 +7,41 @@ internal static partial class OfflineModGuide
         Home(Calamity,"灾厄 · 从地表到沙漠","先找钨钢机械凑装备。准备挑战荒漠灾虫时，去地下沙漠找风暴蚁狮，再查吊坠的合成材料。",
             "WulfrumMetalScrap,DesertMedallion,!DesertScourgeHead");
         Register(Calamity,"""
-        AquaticScourgeBag|宝藏袋（渊海灾虫）
-        AstrumAureusBag|宝藏袋（白金星舰）
-        AstrumDeusBag|宝藏袋（星神游龙）
-        BrimstoneElementalBag|宝藏袋（硫磺火元素）
-        CalamitasCloneBag|宝藏袋（灾厄之影）
-        CeaselessVoidBag|宝藏袋（无尽虚空）
-        CrabulonBag|宝藏袋（菌生蟹）
-        CryogenBag|宝藏袋（极地之灵）
-        DesertScourgeBag|宝藏袋（荒漠灾虫）
-        DevourerofGodsBag|宝藏袋（神明吞噬者）
-        DragonfollyBag|宝藏袋（痴愚金龙）
-        HiveMindBag|宝藏袋（腐巢意志）
-        LeviathanBag|宝藏袋（利维坦和阿娜希塔）
-        OldDukeBag|宝藏袋（硫海遗爵）
-        PerforatorBag|宝藏袋（血肉宿主）
-        PlaguebringerGoliathBag|宝藏袋（瘟疫使者歌莉娅）
-        PolterghastBag|宝藏袋（噬魂幽花）
-        ProvidenceBag|宝藏袋（亵渎天神）
-        RavagerBag|宝藏袋（毁灭魔像）
-        SignusBag|宝藏袋（西格纳斯）
-        SlimeGodBag|宝藏袋（史莱姆之神）
-        StormWeaverBag|宝藏袋（风暴编织者）
+        AquaticScourgeBag|宝藏袋（渊海灾虫）|击败渊海灾虫后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|渊海灾虫袋|!AquaticScourgeHead
+        AstrumAureusBag|宝藏袋（白金星舰）|击败白金星舰后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|白金星舰袋|!AstrumAureus
+        AstrumDeusBag|宝藏袋（星神游龙）|击败星神游龙后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|星神游龙袋|!AstrumDeusHead
+        BrimstoneElementalBag|宝藏袋（硫磺火元素）|击败硫磺火元素后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|硫磺火元素袋|!BrimstoneElemental
+        CalamitasCloneBag|宝藏袋（灾厄之影）|击败灾厄之影后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|灾厄之影袋|!CalamitasClone
+        CeaselessVoidBag|宝藏袋（无尽虚空）|击败无尽虚空后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|无尽虚空袋|!CeaselessVoid
+        CrabulonBag|宝藏袋（菌生蟹）|击败菌生蟹后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|菌生蟹袋|!Crabulon
+        CryogenBag|宝藏袋（极地之灵）|击败极地之灵后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|极地之灵袋|!Cryogen
+        DesertScourgeBag|宝藏袋（荒漠灾虫）|击败荒漠灾虫后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|荒漠灾虫袋|!DesertScourgeBody
+        DevourerofGodsBag|宝藏袋（神明吞噬者）|击败神明吞噬者后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|神明吞噬者袋|!DevourerofGodsHead
+        DragonfollyBag|宝藏袋（痴愚金龙）|击败痴愚金龙后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|痴愚金龙袋|!Dragonfolly
+        HiveMindBag|宝藏袋（腐巢意志）|击败腐巢意志后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|腐巢意志袋|!HiveMind
+        LeviathanBag|宝藏袋（利维坦和阿娜希塔）|先查阿娜希塔与利维坦的遭遇条件。打完后在下方核对开袋产物。||!Anahita,!Leviathan
+        OldDukeBag|宝藏袋（硫海遗爵）|击败硫海遗爵后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|硫海遗爵袋|!OldDuke
+        PerforatorBag|宝藏袋（血肉宿主）|击败血肉宿主后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|血肉宿主袋|!PerforatorHive
+        PlaguebringerGoliathBag|宝藏袋（瘟疫使者歌莉娅）|击败瘟疫使者歌莉娅后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|瘟疫使者歌莉娅袋|!PlaguebringerGoliath
+        PolterghastBag|宝藏袋（噬魂幽花）|击败噬魂幽花后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|噬魂幽花袋|!Polterghast
+        ProvidenceBag|宝藏袋（亵渎天神）|先查亵渎核心和亵渎天神。刷指定掉落时，要一起核对战斗区域和难度。||ProfanedCore,!Providence
+        RavagerBag|宝藏袋（毁灭魔像）|击败毁灭魔像后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|毁灭魔像袋|!RavagerBody
+        SignusBag|宝藏袋（西格纳斯）|击败西格纳斯后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|西格纳斯袋|!Signus
+        SlimeGodBag|宝藏袋（史莱姆之神）|击败史莱姆之神后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|史莱姆之神袋|!SlimeGodCore
+        StormWeaverBag|宝藏袋（风暴编织者）|击败风暴编织者后，先核对难度和掉落条件。打开下方的开袋产物，点目标物品可继续查合成用途。|风暴编织者袋|!StormWeaverHead
         WulfrumMetalScrap|钨钢金属废料|开局在地表找钨钢机械。做钨钢套还需要能源核心，别把拆平台当成唯一来源。|钨钢,钨钢废料,钨钢碎片|EnergyCore,WulfrumHat,!WulfrumDrone
         EnergyCore|能源核心|做钨钢装备缺核心时，留意钨钢增幅器和附近带电的机械。看掉落条件再刷。|能量核心|!WulfrumAmplifier,WulfrumJacket
         !WulfrumAmplifier|钨钢增幅器|周围的钨钢机械可能被强化。需要能源核心时，可以先把附近的机械引过来。||EnergyCore,WulfrumMetalScrap
-        !WulfrumRover|钨钢漫步者
+        !WulfrumRover|钨钢漫步者|开荒时沿地表寻找。点掉落表里的钨钢废料，可以比较第一批装备。||WulfrumMetalScrap,!WulfrumAmplifier
         !WulfrumDrone|钨钢无人机|地表可遇到的钨钢机械。收集废料时留意空中目标。||WulfrumMetalScrap
-        !WulfrumHovercraft|钨钢悬浮坦克
-        !WulfrumGyrator|钨钢回转器
+        !WulfrumHovercraft|钨钢悬浮坦克|留意空中的钨钢机械，带一把有射程的武器。下方列出了本局掉落。||WulfrumMetalScrap
+        !WulfrumGyrator|钨钢回转器|遇到时先跳过它的冲撞。需要钨钢材料时，可以把它和其他钨钢机械一起标在规划板上。||WulfrumMetalScrap
         WulfrumHat|钨钢工程帽|钨钢套的头部。做齐三件前先核对能源核心数量，尤其适合想试召唤路线的玩家。|钨钢头盔,钨钢套|WulfrumJacket,WulfrumOveralls,EnergyCore
         WulfrumJacket|钨钢夹克|与工程帽、工装裤搭配。用合成树检查还缺多少废料和核心。|钨钢套|WulfrumHat,WulfrumOveralls
         WulfrumOveralls|钨钢工装裤|钨钢套的腿部，和另外两件共用材料。|钨钢套|WulfrumHat,WulfrumJacket
-        WulfrumBattery|钨钢电池
-        WulfrumFusionCannon|试作型钨钢聚变炮
-        WulfrumAcrobaticsPack|钨钢杂技背包
+        WulfrumBattery|钨钢电池|准备召唤师装备时，先对照饰品说明和现有召唤加成，再看下方来源。||WulfrumMetalScrap
+        WulfrumFusionCannon|试作型钨钢聚变炮|钨钢装备相关武器。若找不到独立配方，先看钨钢套装效果和模组按键。||WulfrumMetalScrap
+        WulfrumAcrobaticsPack|钨钢杂技背包|练习机动时先在空地试用。若按键没有反应，检查模组按键是否冲突。||WulfrumMetalScrap
         WulfrumRod|钨钢钓竿
         WulfrumPlatform|钨钢平台
         WulfrumPlating|钨钢镀砖
@@ -50,8 +50,8 @@ internal static partial class OfflineModGuide
         DesertMedallion|荒漠吊坠|在沙漠使用，召唤荒漠灾虫。吊坠可以重复用，离开沙漠会让它狂暴。|沙漠吊坠,沙漠勋章,荒漠灾虫召唤物|!DesertScourgeHead,StormlionMandible
         !DesertScourgeHead|荒漠灾虫|在沙漠用荒漠吊坠开战。先铺一层长平台，等头部钻出地面时横向躲开，穿透攻击可同时命中多节。|沙漠灾虫,沙虫,荒漠蠕虫|DesertMedallion,PearlShard,SeaRemains
         !DesertScourgeBody,!DesertScourgeTail|荒漠灾虫|这是虫体的一节。召唤方法和开荒建议见头部词条。||!DesertScourgeHead
-        !DesertNuisanceHead|黄沙恶虫
-        !Cnidrion|卧龙海马
+        !DesertNuisanceHead|黄沙恶虫|荒漠灾虫战中的小型蠕虫。沿平台横移，让虫身排成一线再用穿透武器。||!DesertScourgeHead
+        !Cnidrion|卧龙海马|在地下沙漠保持距离，利用通道躲开飞行物。点掉落物可查看能提前做哪些装备。||DesertMedallion
         !GiantClam|巨像蛤|探索沙漠下方的沉沦之海时，留意水底的大贝壳。动手前先准备水下呼吸和退路。|大蛤蜊|SeaPrism,Navystone
         PearlShard|珍珠碎片|准备做胜潮套时，先把珍珠碎片和海边捡到的材料合成海洋残渣。||SeaRemains,!DesertScourgeHead
         SeaRemains|海洋残渣|制作胜潮套的中间材料。到海边一起收集珊瑚、海星和贝壳。|胜潮锭|PearlShard,VictideBreastplate
@@ -71,7 +71,7 @@ internal static partial class OfflineModGuide
         !Cryogen|极地之灵|在雪原使用极寒之匙。优先准备抗寒和机动装备，注意护盾与本体的区别。|冰块,冰灵|CryoKey,CryonicBar
         Seafood|海鲜饵料|在硫磺海使用可召唤渊海灾虫。离开硫磺海会让它狂暴。||!AquaticScourgeHead
         !AquaticScourgeHead|渊海灾虫|在硫磺海使用海鲜饵料。先解决硫磺海的环境伤害，再考虑沿海面铺平台。|海虫|Seafood,CausticTear
-        !AquaticScourgeBody,!AquaticScourgeBodyAlt,!AquaticScourgeTail|渊海灾虫
+        !AquaticScourgeBody,!AquaticScourgeBodyAlt,!AquaticScourgeTail|渊海灾虫|这部分和头部共用一场战斗。查召唤条件、攻略和掉落时请看头部词条。||!AquaticScourgeHead
         CausticTear|腐蚀之泪|在硫磺海引发酸雨事件。想挑战渊海灾虫时要用海鲜饵料。|酸雨召唤物|Seafood
         CharredIdol|焦炭玩偶|在硫磺火崖召唤硫磺火元素，离开该群落会令其狂暴。||!BrimstoneElemental
         !BrimstoneElemental|硫磺火元素|召唤物是焦炭玩偶。先在硫磺火崖准备一条不落入熔岩的移动路线。|硫火元素|CharredIdol
@@ -90,22 +90,22 @@ internal static partial class OfflineModGuide
         TitanHeart|泰坦之心|可带到星辉信标处用于挑战星神游龙。||AstralBeaconItem
         Starcore|星核|在星辉信标处使用，召唤星神游龙。可重复使用。||AstralBeaconItem,!AstrumDeusHead
         !AstrumDeusHead|星神游龙|从星辉信标开始准备，先查泰坦之心或星核的来源。|星神,星龙|AstralBeaconItem,Starcore
-        !AstrumDeusBody,!AstrumDeusTail|星神游龙
+        !AstrumDeusBody,!AstrumDeusTail|星神游龙|这是星神游龙的躯干或尾部，召唤与掉落请从头部查看。||!AstrumDeusHead
         ProfanedShard|亵渎碎片|在神圣之地或地狱召唤亵渎守卫。要挑战天神本体，接着查亵渎晶核。||!ProfanedGuardianCommander,ProfanedCore
         !ProfanedGuardianCommander|统御守卫|亵渎守卫战的首领之一。先观察三名守卫的分工，优先处理支援单位。|亵渎守卫|ProfanedShard,ProfanedCore
-        !ProfanedGuardianDefender|神石守卫
-        !ProfanedGuardianHealer|圣晶守卫
+        !ProfanedGuardianDefender|神石守卫|这是亵渎守卫中的一员。开战条件和后续路线见守卫统帅。||!ProfanedGuardianCommander
+        !ProfanedGuardianHealer|圣晶守卫|这是亵渎守卫中的一员。开战条件和后续路线见守卫统帅。||!ProfanedGuardianCommander
         ProfanedCore|亵渎晶核|在神圣之地或地狱使用，召唤亵渎天神。记得先查看守卫的掉落。||!Providence,ProfanedShard
         !Providence|亵渎天神，普罗维登斯|先挑战亵渎守卫，获取晶核后在神圣之地或地狱使用。|亵渎天神,普罗维登斯,普神|ProfanedCore,DivineGeode
         ExoticPheromones|奇异信息素|在丛林召唤痴愚金龙。离开丛林会狂暴。||!Dragonfolly
         !Dragonfolly|痴愚金龙|使用奇异信息素挑战。需要制作犽戎召唤物时，检查这里的羽毛掉落。|金龙|ExoticPheromones,YharonEgg
         !StormWeaverHead|风暴编织者|神明吞噬者的仆从之一。准备宇宙之虫时核对装甲外壳的数量。|风编|ArmoredShell,CosmicWorm
-        !StormWeaverBody,!StormWeaverTail|风暴编织者
+        !StormWeaverBody,!StormWeaverTail|风暴编织者|找不到独立掉落时，点头部查看整场战斗的资料。||!StormWeaverHead
         !CeaselessVoid|无尽虚空|准备宇宙之虫时，检查暗离子体的来源。|虚空|DarkPlasma,CosmicWorm
         !Signus|西格纳斯|准备宇宙之虫时，检查扭曲虚空的来源。|神之使徒|TwistingNether,CosmicWorm
         CosmicWorm|宇宙之虫|召唤神明吞噬者。可以收集三种仆从材料，也可以查夜明锭和天界碎片那条配方，按库存选。|神吞召唤物|!DevourerofGodsHead,ArmoredShell,DarkPlasma
         !DevourerofGodsHead|神明吞噬者|先选一条材料凑得齐的配方制作宇宙之虫。战斗时盯紧头部，击败后留好宇宙锭。|神吞,DOG|CosmicWorm,CosmiliteBar
-        !DevourerofGodsBody,!DevourerofGodsTail|神明吞噬者
+        !DevourerofGodsBody,!DevourerofGodsTail|神明吞噬者|神明吞噬者的身体部件。想刷材料时优先追踪头部的掉落列表。||!DevourerofGodsHead
         NecroplasmicBeacon|死灵魂炬|在地牢召唤噬魂幽花。拉到地表会消失。||!Polterghast
         !Polterghast|噬魂幽花|在地牢使用死灵魂炬，整理场地时不要把路线拉到地表。|幽花|NecroplasmicBeacon
         BloodwormItem|血蠕虫|在硫磺海把它当鱼饵使用，可以钓出硫海遗爵。||!OldDuke
@@ -114,19 +114,19 @@ internal static partial class OfflineModGuide
         !Yharon|重生之龙，犽戎|用龙蛋召唤。提前确认两侧火墙的位置，战后保留龙魂碎片用于冶炼。|犽戎,丛林龙,亚龙|YharonEgg,AuricBar
         !Draedon|嘉登|想挑战星流巨械，先查看密码破译器基站和解密计算机。||CodebreakerBase,DecryptionComputer
         !AresBody|XF-09 阿瑞斯|星流巨械中的多臂机体。先辨认当前开火的武器，再选择躲避方向。|星流巨械,战神|!Draedon,ExoPrism
-        !AresGaussNuke|阿瑞斯·高斯核弹发射井
-        !AresLaserCannon|阿瑞斯·镭射加农炮
-        !AresPlasmaFlamethrower|阿瑞斯·离子加农炮
-        !AresTeslaCannon|阿瑞斯·特斯拉加农炮
+        !AresGaussNuke|阿瑞斯·高斯核弹发射井|这是阿瑞斯的一件武器。准备星流巨械战时，点机体查看其他部件与战斗资料。||!AresBody,!Draedon
+        !AresLaserCannon|阿瑞斯·镭射加农炮|这是阿瑞斯的一件武器。准备星流巨械战时，点机体查看其他部件与战斗资料。||!AresBody,!Draedon
+        !AresPlasmaFlamethrower|阿瑞斯·离子加农炮|这是阿瑞斯的一件武器。准备星流巨械战时，点机体查看其他部件与战斗资料。||!AresBody,!Draedon
+        !AresTeslaCannon|阿瑞斯·特斯拉加农炮|这是阿瑞斯的一件武器。准备星流巨械战时，点机体查看其他部件与战斗资料。||!AresBody,!Draedon
         !Apollo|XS-03 阿波罗|星流巨械的双子机体之一。对照阿尔忒弥斯的攻击方位，避免被两侧夹击。|星流双子|!Artemis,!Draedon
         !Artemis|XS-01 阿尔忒弥斯|星流巨械的双子机体之一。注意另一台机体的位置。|星流双子|!Apollo,!Draedon
         !ThanatosHead|XM-05 塔纳托斯|星流巨械中的长体机体。留意发光的体节，先躲头部再找输出机会。|星流巨械,星流蠕虫|!Draedon,ExoPrism
-        !ThanatosBody1,!ThanatosBody2,!ThanatosTail|XM-05 塔纳托斯
+        !ThanatosBody1,!ThanatosBody2,!ThanatosTail|XM-05 塔纳托斯|这是塔纳托斯的一节，查看头部或嘉登了解整场星流巨械战。||!ThanatosHead,!Draedon
         !SupremeCalamitas|至尊女巫，灾厄|先查看诅咒祭坛和祭魂瓮。荒芜之眼对应的是灾厄之影。|至尊灾厄,灾厄女巫,女巫本体|AltarOfTheAccursedItem,CeremonialUrn,AshesofAnnihilation
         CeremonialUrn|祭魂瓮|带到诅咒祭坛使用，适合再次挑战至尊女巫。||AltarOfTheAccursedItem,!SupremeCalamitas
         AltarOfTheAccursedItem|诅咒祭坛|挑战至尊女巫的交互装置。交互前检查背包中的祭品。||AshesofCalamity,CeremonialUrn
         !PrimordialWyrmHead|始源妖龙|深渊遭遇战。先检查水下机动、照明和呼吸能力，避免在深渊随意使用传送道具。|幻海妖龙|AbyssalDivingSuit
-        !PrimordialWyrmBody,!PrimordialWyrmBodyAlt,!PrimordialWyrmTail|始源妖龙
+        !PrimordialWyrmBody,!PrimordialWyrmBodyAlt,!PrimordialWyrmTail|始源妖龙|这是始源妖龙的躯体。挑战条件与建议请看头部。||!PrimordialWyrmHead
         !BrainIllusion|大脑幻象
         !FalseBrain|假脑
         !THELORDE|领主（彩蛋）|特殊彩蛋实体。查看本地登记的数据时，不要将它当成常规流程的必打目标。|THE LORDE

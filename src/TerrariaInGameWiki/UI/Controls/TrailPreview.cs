@@ -33,10 +33,10 @@ internal sealed class TrailPreview : UIElement
     internal static WikiEntry DisplayEntry(WikiEntry entry, WikiFacade? facade)
     {
         if (facade == null) return entry;
-        if (facade.Translator.Inspect(entry)?.Entry is {} translated) return translated;
-        if (WikiL10n.IsChinese || !LocalArticle.HasChineseSource(entry)) return entry;
-        return LocalArticle.Preview(entry,facade.Repository,facade.PlanningMaterials(),facade.TileDisplayName)
-            ?? entry with { Summary = "", Sections = [] };
+        var view=LocalArticle.Present(entry,facade.Translator.Inspect(entry),facade.Repository,
+            facade.PlanningMaterials,facade.TileDisplayName);
+        return !view.Brief && !view.Translated && !WikiL10n.IsChinese && LocalArticle.HasChineseSource(entry)
+            ? entry with { Summary = "", Sections = [] } : view.Entry;
     }
 
     private void ArrangeText(int width)

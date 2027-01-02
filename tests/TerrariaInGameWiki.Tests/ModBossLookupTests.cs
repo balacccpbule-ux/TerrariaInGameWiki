@@ -63,7 +63,8 @@ public class ModBossLookupTests : IDisposable
     [Fact]
     public async Task ExactMissSearchesOnceAndCachesOnlyTheMatchedEntity()
     {
-        var e=Boss();
+        // Exercise an English-only site. Thorium has its own Chinese endpoint as of 1.3.1.
+        var e=Boss(mod:"SpiritMod");
         var handler=new Handler(q=>{
             if(q["action"]=="query")
             {

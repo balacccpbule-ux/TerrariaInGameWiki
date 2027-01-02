@@ -35,10 +35,11 @@ public sealed partial class PlannerService : IPlannerService
     {
         repo=repository;
         this.todos=todos;
+        historyWarning=warn;
         store=new(directory,"planner",()=>PlannerWorkspace.FromBoard(new()),warn,PlannerWorkspace.Read);
     }
     public void SelectWorld(string? key) { LoadWorld(key); NotifyWorldChanged(); }
-    internal void LoadWorld(string? key){store.SelectWorld(key);undoStack.Clear();redoStack.Clear();Revision++;}
+    internal void LoadWorld(string? key){store.SelectWorld(key);nextArchive=default;undoStack.Clear();redoStack.Clear();Revision++;}
     internal void NotifyWorldChanged()=>Changed?.Invoke();
     internal PlannerWorkspace ReadVersion=>store.Value;
     internal PlannerWorkspace Snapshot()=>new(ActiveBoardId,store.Value.Boards.Select(CopyBoard).ToList());
@@ -62,10 +63,11 @@ public sealed partial class PlannerService : IPlannerService
     public PlannerBoard CurrentBoard=>CopyBoard(Board);
     internal (string Name,string[] Titles) ChatSummary(){var b=Board;return (b.Name,b.Nodes.Take(16).Select(n=>n.Title).ToArray());}
     public IReadOnlyList<PlannerBoard> Boards=>store.Value.Boards.Select(CopyBoard).ToArray();
-    private void Commit(PlannerWorkspace next,bool recordUndo=true,PreparedFile? prepared=null)
+    private void Commit(PlannerWorkspace next,bool recordUndo=true,PreparedFile? prepared=null,bool archive=true)
     {
         // All board edits replace their lists. Keep the prior version; public snapshots own defensive copies.
         var previous=recordUndo && trackHistory?store.Value:null;
+        if(archive && previous!=null)ArchiveIfNeeded(previous,next);
         if(prepared==null)store.Commit(next);else store.PublishPrepared(next,prepared);
         if(previous!=null)
         {
@@ -293,15 +295,7 @@ public sealed partial class PlannerService : IPlannerService
         SetNodeStatusWithCascade(nodeId,next);
         return next;
     }
-    public bool RemoveNode(string nodeId)
-    {
-        var board=Board;
-        if(board.Nodes.Find(n=>n.Id==nodeId) is not {} node)return false;
-        Save(board with {Nodes=board.Nodes.Where(n=>n.Id!=nodeId).ToList(),
-            Edges=board.Edges.Where(e=>e.FromNodeId!=nodeId && e.ToNodeId!=nodeId).ToList(),
-            Texts=board.Texts.Select(t=>t.BoundNodeId==nodeId?t with {BoundNodeId=null,X=node.X+t.X,Y=node.Y+t.Y}:t).ToList()});
-        return true;
-    }
+    public bool RemoveNode(string nodeId)=>RemoveNodes([nodeId])!=0;
     public PlannerEdge? AddEdge(string fromNodeId,string toNodeId,string label="") =>
         AddStyledEdge(fromNodeId,toNodeId,PlannerEdgeStyle.Arrow,label);
     public PlannerEdge? AddStyledEdge(string fromNodeId,string toNodeId,PlannerEdgeStyle style,string label="")
